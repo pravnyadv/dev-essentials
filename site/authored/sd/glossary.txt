@@ -79,6 +79,7 @@ document store [document database] | A database that stores JSON-like documents 
 doubly linked list | A list where each node points to both its next and previous node, so a node can be moved or removed in constant time.
 eager loading | Asking the ORM to fetch related records in the same query instead of one query per record.
 election timeout | How long a Raft follower waits without hearing from a leader before it starts an election.
+embedding | A list of numbers that places a piece of text near other texts with a similar meaning, so a search can compare them by distance.
 envelope encryption | Encrypting data with a data key and then encrypting that data key with a separate key encryption key that is stored elsewhere.
 ephemeral port [ephemeral ports] | A temporary local port number the operating system picks for an outgoing connection.
 event loop [event loops] | A single thread that runs many tasks by switching whenever one is waiting, used by Node and Python asyncio.
@@ -187,6 +188,7 @@ ORM [ORMs, object-relational mapper] | A library that maps database rows to obje
 outbox pattern [transactional outbox, outbox] | Saving an event in a database table in the same transaction as the change, then a relay publishes it.
 pagination [paginate] | Returning a long list in small pages instead of all at once.
 partition [partitions] | One slice of a larger dataset or log, stored and served on its own. A database shard is a partition, and so is one ordered piece of a Kafka topic.
+peak factor | The number you multiply average traffic by to reach the busiest period, usually 2 to 5 for a daily pattern.
 percentile [percentiles, p50, p95, p99, 99th percentile] | The latency that a given share of requests come in at or under. The p95 is the time that 95 percent of requests meet or beat, so at most 1 in 20 is slower.
 pipes and filters [filter, filters, pipe, pipes] | A design that splits a job into small independent steps (filters) joined by channels (pipes) such as queues.
 poison message [poison messages] | A message that always makes the consumer fail, so it keeps returning to the queue unless a retry limit removes it.
@@ -194,6 +196,7 @@ polling [poll, polls] | Asking again and again, at intervals, whether something 
 presence | Whether a user is currently online, usually tracked by heartbeats that expire.
 priority queue [priority queues] | A queue where messages carry a priority and more urgent ones are handled before older, less urgent ones.
 producer [producers] | A program that adds messages to a queue or topic.
+probe [probes] | A follow-up question in a design interview that tests one part of the design, such as what changes at ten times the load or what happens when one component fails.
 pub/sub [publish and subscribe, publish/subscribe] | A pattern where a publisher sends an event to a topic and every subscriber gets its own copy.
 push notification [push notifications] | A message sent through the phone platform to alert a user whose app is not open.
 QPS [queries per second] | Requests handled per second.
@@ -214,6 +217,7 @@ request coalescing [coalesce, coalescing] | When many requests ask for the same 
 resolver [resolvers, DNS resolver] | A helper server that looks up DNS answers on your device's behalf and caches them.
 REST | An API style built around named resources and the standard HTTP methods.
 retention | How long a log keeps events before deleting them.
+retrieval-augmented generation [RAG, retrieval augmented generation] | Answering a question by first searching a document store for relevant passages, then giving those passages to a language model to write the answer.
 retry [retries] | Sending the same request again after a failure, hoping it works this time.
 Retry Storm | An antipattern where many clients retry a failing service so often that it cannot recover.
 reverse index [inverted index] | A map from each word to the pages that contain it, used to answer searches.
@@ -222,6 +226,7 @@ robots.txt | A file on a website that tells crawlers which paths they may or may
 round robin | A balancing rule where servers take turns receiving requests in a fixed order.
 round trip [round trips, RTT, round-trip time, round-trip] | One message out and one reply back, and the time that takes.
 RPC [remote procedure call, gRPC] | An API style where the client calls a function on a remote machine as if it were local.
+rubric [rubrics] | A list of the behaviours an answer should show at each level, used to score or practise an interview, not an official company standard.
 saga [sagas] | A business operation split into local transactions across services, with compensating steps to undo earlier ones if a later step fails.
 scheduler agent supervisor | A pattern with three roles: a scheduler runs the steps, agents call remote services, and a supervisor repairs steps that time out.
 semantic lock [semantic locks] | A flag on a record, such as PENDING, that tells other operations the data is in the middle of a saga.
