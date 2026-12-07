@@ -54,49 +54,6 @@ Order of events for `fib(5)` with the cache. A row that says "stores" is not a n
 | 12 | fib(3) | cache hit, returns 2 |
 | 13 | fib(5) | stores 5 |
 
-# algorithms/sets/knapsack-problem | before Code
-Worked 0/1 example with capacity 10 and four items: A (weight 1, value 1), B (weight 3, value 4), C (weight 4, value 5), D (weight 5, value 7). Cell (row, w) holds the best value using the items down to that row with room w. Each cell is the larger of "skip this item" (the cell above) and "take it" (value plus the cell above at w minus weight).
-
-| Allowed items | w=0 | w=1 | w=2 | w=3 | w=4 | w=5 | w=6 | w=7 | w=8 | w=9 | w=10 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| none | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| item A (weight 1, value 1) | 0 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
-| item B (weight 3, value 4) | 0 | 1 | 1 | 4 | 5 | 5 | 5 | 5 | 5 | 5 | 5 |
-| item C (weight 4, value 5) | 0 | 1 | 1 | 4 | 5 | 6 | 6 | 9 | 10 | 10 | 10 |
-| item D (weight 5, value 7) | 0 | 1 | 1 | 4 | 5 | 7 | 8 | 9 | 11 | 12 | 13 |
-
-The bottom right cell is 13. Walking back up, each row where the value changed shows an item that was taken: A, C, D. Example of one cell: item D at w=10 compares skipping (10) with taking (7 + the best at w=5 from the rows above, 6, which is 13).
-
-The three variants on the same items and capacity 10, found by trying every combination:
-
-| Variant | Copies of each item allowed | Best value | Items |
-| --- | --- | --- | --- |
-| 0/1 | at most 1 | 13 | A, C, D |
-| Bounded | at most 2 (here) | 14 | D x2 |
-| Unbounded | any number | 14 | D x2 |
-
-In plain words: pick how many copies xi of each item i to take (0 or 1 for 0/1). Add up value vi times xi to get the total value, and weight wi times xi to get the total weight. Maximize the first while the second stays at or below W.
-
-Warning: the Knapsack.js below is the upstream version. Its trace-back step fails on the example above (it reads a row that does not exist and throws) and picks wrong items on other inputs. Use it to see the idea, and rely on the table above. A version that matches the table and the demo:
-
-```js
-function knapsack01(items, W) { // items: [{ weight, value }]
-  const dp = [Array(W + 1).fill(0)];
-  items.forEach(({ weight, value }, k) => {
-    dp.push(dp[k].map((skip, w) => (weight <= w ? Math.max(skip, value + dp[k][w - weight]) : skip)));
-  });
-  const taken = [];
-  for (let i = items.length, w = W; i > 0; i--) {
-    if (dp[i][w] !== dp[i - 1][w]) { taken.push(items[i - 1]); w -= items[i - 1].weight; }
-  }
-  return { best: dp[items.length][W], taken };
-}
-```
-
-The unbounded method in Knapsack.js is a greedy shortcut, not dynamic programming. It takes items by value per weight and can miss the best answer: with capacity 10, item P (weight 6, value 10) and item Q (weight 5, value 8), greedy takes one P for 10, but two Q give 16. It can also add an item that does not fit. For unbounded knapsack the dynamic programming version is best[w] = max over items of (value + best[w - weight]), with best[0] = 0.
-
-The table has one row per item and one column per capacity from 0 to W, so time and space are O(n * W). Keeping only the previous row cuts space to O(W). W is a number, not a size, so doubling W doubles the work even though the input did not get longer to write.
-
 # algorithms/sets/longest-common-subsequence | before Code
 Table for `ABCDGH` (rows) and `AEDFHR` (columns), the first example above. (The code puts its first input along the columns, so its own table is this one turned on its side. The numbers and the answer are the same.) Cell (i, j) is the LCS length of the first i letters of one string and the first j of the other. When the two letters match, take the diagonal cell plus 1. Otherwise take the larger of the cell above and the cell to the left.
 
@@ -292,4 +249,108 @@ My edit distance is too high on words with repeated letters. What do I check? | 
 ```resources
 video | Minimum Edit Distance Dynamic Programming | https://www.youtube.com/watch?v=We3YDTzNXEk | Tushar Roy - Coding Made Simple | Fills the edit distance table by hand
 article | Levenshtein distance | https://en.wikipedia.org/wiki/Levenshtein_distance | Wikipedia | Definition, recursive formula and iterative matrix method
+```
+
+# algorithms/sets/knapsack-problem | replace
+The knapsack problem picks items to fit a weight limit while getting the most value, and the 0/1 version takes each item whole or not at all. It is the standard entry to dynamic programming. Interviews use it for subset sum, partition and coin change.
+
+## The idea
+
+You have n items, each with a weight and a value, and a bag that holds at most W in total weight. Greedy fails on whole items: the best value per unit of weight can block a better combination. With capacity 10, item P weighs 6 and is worth 10, and item Q weighs 5 and is worth 8, greedy takes P for 10 while two items like Q (weight 5 and value 8 each) would give 16; only the fractional version, where items can be cut, is solved by greedy.
+
+So try both choices per item and keep the better. With `best(i, w)` meaning the best value from the first i items with room w: skipping item i gives `best(i - 1, w)`; taking it, when it fits, gives `value[i] + best(i - 1, w - weight[i])`; the answer is the larger, and no items gives 0.
+
+## Step by step
+
+Three invented items with capacity 6: item 1 weighs 2 and is worth 3, item 2 weighs 3 and is worth 4, item 3 weighs 4 and is worth 5.
+
+| Items allowed | w=0 | w=1 | w=2 | w=3 | w=4 | w=5 | w=6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| none | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| item 1 | 0 | 0 | 3 | 3 | 3 | 3 | 3 |
+| items 1 to 2 | 0 | 0 | 3 | 4 | 4 | 7 | 7 |
+| items 1 to 3 | 0 | 0 | 3 | 4 | 5 | 7 | 8 |
+
+One cell by hand: items 1 to 2 at w = 6 either skip item 2 for 3, or take it for 4 plus the best from item 1 at room 3, which is 3. Reading back from the 8: item 3 is in, 2 units of room remain, row 2 at w = 2 matches the row above so item 2 is out, and row 1 wins at w = 2 so item 1 is in.
+
+Only the previous row is ever read, so one array of W + 1 cells replaces the table. The capacity loop must run downward, from W to the item's weight, so that `dp[w - weight]` still holds the value from the item before.
+
+| After | dp of 0 to 6 |
+| --- | --- |
+| nothing | 0 0 0 0 0 0 0 |
+| item 1 | 0 0 3 3 3 3 3 |
+| item 2 | 0 0 3 4 4 7 7 |
+| item 3 | 0 0 3 4 5 7 8 |
+
+At item 2 and w = 6 the code reads `dp[3]`, which still holds 3 from item 1, because the pass runs downward and has not written below index 6 yet. Upward on item 1 (weight 2) would write `dp[2] = 3` first, read it at w = 4 for 6, then at w = 6 for 9: the same item counted three times, which is the unbounded problem.
+
+```mermaid The best value for capacity 0 to 6: flat stretches where extra room changes nothing, steps where a better set of items fits
+xychart-beta
+  x-axis "capacity" [0, 1, 2, 3, 4, 5, 6]
+  y-axis "best value" 0 --> 9
+  line "best value" [0, 0, 3, 4, 5, 7, 8]
+```
+
+## Cost
+
+Time is O(n * W), one step per item per capacity. Space is O(n * W) for the table and O(W) for one row. Both are pseudo-polynomial: the cost follows W, not the number of digits used to write it. 100 items with W = 1,000,000 (invented) means 100,000,000 cells, and W = 1,000,000,000 means 100 billion, with the same input size.
+
+## In interviews
+
+Variants: partition equal subset sum (the capacity is half the total and each value equals its weight), target sum (count ways, the same table with sums), last stone weight II (the subset closest to half), and coin change (unbounded, so the capacity loop runs upward). The unbounded version fills the same row upward so an item can repeat.
+
+Edge cases: W = 0, an item heavier than W, repeated items, and a question that wants the chosen items, which needs the table. With a huge W and few items, meet in the middle over two halves instead.
+
+## Common mistake
+
+Looping the capacity upward in the one-row version. With item 1 alone (weight 2, value 3) and W = 6, the upward loop writes `dp[2] = 3`, reads it at w = 4 for 6, then reads that at w = 6 for 9, so one item is taken three times; the downward loop never reads a cell written in the same pass and gives 3, 3, 3. Also guard the read: when the item does not fit, `dp[w - weight]` is a negative index, which JavaScript turns into undefined and then NaN.
+
+# algorithms/sets/knapsack-problem | learn
+```quiz
+What does the one-row knapsack table do if the capacity loop runs upward? | It takes each item at most once, but slower ; It skips items that are too heavy ; It returns the fractional optimum ; It may take the same item more than once | 3 | An upward loop reads cells this item already wrote, so the item can be added again and again.
+With 3 items and capacity 6, how many table cells does the 0/1 recurrence fill? | About 18, one per item and capacity ; About 9, one per item plus capacity ; About 216, three choices per capacity ; About 2, one per item pair | 0 | The table has one cell per item and capacity pair, and each cell takes one step.
+The weights are given in grams instead of kilograms, so W gets 1,000 times larger. What happens? | It stays the same, since the items did not change ; It grows 1,000 times, since the work follows W ; It grows by a factor of about 20 ; It shrinks, since fewer items fit | 1 | The cost is n times W, so scaling the unit of weight scales the run time.
+```
+```interview
+What is the 0/1 knapsack recurrence, and what does each part mean? | best of i and w is the best value from the first i items with room w. The skip choice is the same table one row up at the same room. The take choice is the item's value plus the table one row up at room w minus its weight, and only when the item fits. The answer is the larger of the two, and a row of no items gives zeros. I write this recurrence first and only then pick the loop order.
+Why is the one-row version filled downward, and when would you fill it upward? | Downward keeps the cell at w minus the weight pointing at the previous item, because smaller indices are written later in the pass. Upward would read a cell already updated with the current item, which allows the item to be used again. The upward loop is exactly right for the unbounded version, where repeat use is the point. So the direction of the loop decides which problem I am solving.
+A checkout endpoint that solves knapsack with a capacity from a form field times out. What do you check? | I would log the capacity and the item count first, because the work is their product and a large capacity from a form field can explode it. If the capacity is huge but the values are small, I would index the table by value and track the smallest weight for each total value instead. If the item count is small, meet in the middle over two halves beats the table. As a last resort I would cap the capacity, return an approximate answer, and say in the response that it is approximate.
+```
+```resources
+video | 0/1 Knapsack - Two Methods - Dynamic Programming | https://www.youtube.com/watch?v=nLmhmB6NzcM | Abdul Bari | Builds the 0/1 knapsack table and traces back the chosen items
+article | Knapsack problem | https://en.wikipedia.org/wiki/Knapsack_problem | Wikipedia | Defines the variants and the dynamic programming solution
+```
+
+# foundations/bitmask-dp | learn
+```quiz
+How many distinct masks does a bitmask DP over n items have? | n squared ; 2 times n ; 2 to the n ; n times 2 | 2 | Every item is either in or out, so the count doubles with each item added.
+A table of mask and last pairs for n = 20 holds about how many cells? | About 21 million ; About 2 million ; About 1 million ; About 100 thousand | 0 | There are 1,048,576 masks and 20 possible last items, so about 21 million cells.
+The best route visits every city and stops at city 2. What is missing from the answer? | The trip back to the starting city ; The cost of the first edge taken ; The index of the last city ; The number of cities visited | 0 | The state means you are standing at city 2, so the return leg has to be added before comparing.
+```
+```interview
+What is the state in bitmask DP | The state is a mask together with a last item. The mask records which items I have used, one bit each, and last records where I am standing, because the cost of the next move depends on it. From a state I try every unused item, add the cost of the move and write the result into the larger mask. The table is manageable because there are only 2 to the n masks, which is why the technique stops at about twenty items.
+When would you use a heap or sorting instead of bitmask DP | If I only need the k best or k nearest items, a size k heap costs O of n log k and never has to remember a subset, so it wins easily over 2 to the n. I reach for bitmask DP only when the order of the items matters and I need a total over all of them, as in travelling salesman. With twenty items the table is about 21 million cells and that is fine, while twenty five gives 838 million and that is not. So the constraint on n printed in the problem is what decides it for me.
+My travelling salesman answer is 5 but the real tour costs 6, why | The state only says I am standing at a city with every city visited, so the table stops before the trip home. Taking the minimum over the last city returns a tour that ends wherever it is cheapest and never returns to the start. I fix it by adding the distance from that last city back to city 0 before I compare. In my trace the cheapest cell is 5 at city 2, and the leg home costs 1, which is exactly the missing 6.
+```
+```resources
+video | The Travelling Salesman Problem: Dynamic Programming | https://www.youtube.com/watch?v=QukpHtZMAtM | Kartik Arora | Bitmask dynamic programming applied to the travelling salesman problem
+video | Traveling Salesperson Problem and the Held-Karp Dynamic Programming Algorithm | https://www.youtube.com/watch?v=GIF6f0XMIbk | Algorithms Lab | Subset DP state, recurrence and O(2^n n^2) analysis
+article | Held-Karp algorithm | https://en.wikipedia.org/wiki/Held%E2%80%93Karp_algorithm | Wikipedia | Subset-based dynamic program for TSP
+```
+
+# foundations/interval-dp | learn
+```quiz
+Why choose the last balloon to burst instead of the first? | The first balloon is always the smallest ; The ends are fixed, so the halves split ; Bursting last always costs fewer coins ; The bursting order does not matter | 1 | With k last, its neighbours are the stretch ends, and the two sides solve independently.
+A cell for a stretch of length 3 reads cells of length 2. In what order do you fill the table? | By decreasing stretch length ; By increasing start index ; By increasing stretch length ; By increasing end index alone | 2 | Every cell must read shorter stretches that are already final, so length is the outer loop.
+For balloons 3, 1 and 5, what does the finished table report? | 35 coins ; 30 coins ; 33 coins ; 15 coins | 0 | Burst the 1 for 15, the 3 for 15 and the 5 for 5, which totals 35.
+```
+```interview
+Why does bursting the last balloon split the problem | If I pick k as the last balloon in a stretch, then when it finally bursts its neighbours are the two ends i and j, because nothing else is left standing. That fixes the coins from that burst as the product of the three values. The balloons left of k were only ever affected by i and k, and the ones right of k only by k and j, so the two halves never interact and I add their answers. That independence is what makes the interval recurrence valid, and it is why the first-balloon direction does not work.
+Interval DP costs n cubed, when is that too slow | With a few hundred elements it is fine, since 500 elements give about 125 million split checks, but I would not write it for a few thousand. The tradeoff is against a greedy or a differently shaped DP, and I compare the stated constraint to the cube before choosing. If the problem really needs every split point then the cube is the price, and the only saving comes from tighter loop bounds and a flat array, not from a different order.
+My burst balloons table gives an answer that is too small, what do I check first | I check the fill order, because a cell for a stretch of length L reads cells for shorter stretches. If the loops run over the left index and then the right index, one of those reads lands on a longer stretch that is still at its starting value. The symptom is a plausible but too small answer, and inputs with three balloons often still pass. I print the table and look for a cell that is smaller than a cell inside it, which cannot happen when the order is right.
+```
+```resources
+video | 4.3 Matrix Chain Multiplication - Dynamic Programming | https://www.youtube.com/watch?v=prx1psByp7U | Abdul Bari | Table-filling over intervals with the matrix chain recurrence
+video | DP 51. Burst Balloons - Partition DP | https://www.youtube.com/watch?v=Yz4LlDSlkns | take U forward | Interval DP on burst balloons, choosing the last balloon in a range
+article | Matrix chain multiplication | https://en.wikipedia.org/wiki/Matrix_chain_multiplication | Wikipedia | Dynamic programming solution over subchains
 ```

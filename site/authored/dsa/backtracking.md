@@ -190,36 +190,6 @@ Trace for `candidates = [2, 3, 5]`, `target = 8`: each row is a call that ends r
 | [3, 5] | 0 | save as answer |
 | [5, 5] | -2 | too far, undo last |
 
-# algorithms/uncategorized/n-queens | after Backtracking Algorithm
-Rows are numbered from 0 at the top. The trace shows the row of the queen in each column so far, searching a 4 by 4 board column by column until the first solution is found. Dead ends ("backtrack") remove the latest queen and retry.
-
-| Step | What happens | Rows of queens in columns 0, 1, ... afterwards |
-| --- | --- | --- |
-| 1 | column 0 row 0 is safe, place | 0 |
-| 2 | column 1 row 2 is safe, place | 0, 2 |
-| 3 | column 2 has no safe row, backtrack and remove the queen in column 1 | 0 |
-| 4 | column 1 row 3 is safe, place | 0, 3 |
-| 5 | column 2 row 1 is safe, place | 0, 3, 1 |
-| 6 | column 3 has no safe row, backtrack and remove the queen in column 2 | 0, 3 |
-| 7 | column 2 has no other safe row, backtrack and remove the queen in column 1 | 0 |
-| 8 | column 1 has no other safe row, backtrack and remove the queen in column 0 | none |
-| 9 | column 0 row 1 is safe, place | 1 |
-| 10 | column 1 row 3 is safe, place | 1, 3 |
-| 11 | column 2 row 0 is safe, place | 1, 3, 0 |
-| 12 | column 3 row 2 is safe, place, all 4 queens placed | 1, 3, 0, 2 |
-
-# algorithms/uncategorized/n-queens | after Naive Algorithm
-Searching every board (naive) against backtracking, which stops extending a board the moment two queens clash. "Safe placements" counts the partial boards the backtracking search builds while finding all solutions. Computed by running both searches.
-
-| n | Boards of n queens on n x n squares | Safe placements tried by backtracking | Solutions |
-| --- | --- | --- | --- |
-| 4 | 1,820 | 16 | 2 |
-| 5 | 53,130 | 53 | 10 |
-| 6 | 1,947,792 | 152 | 4 |
-| 7 | 85,900,584 | 551 | 40 |
-| 8 | 4,426,165,368 | 2,056 | 92 |
-
-
 # algorithms/sets/combination-sum | after Explanations
 The tree above is a rough sketch and does not match the code. This is the exact tree the code walks for `candidates = [2, 3]` and `target = 6`. Each line shows the numbers chosen so far and how much is left.
 
@@ -238,22 +208,6 @@ The tree above is a rough sketch and does not match the code. This is the exact 
 Answers: [2,2,2] and [3,3]. A call that reaches exactly 0 saves the answer and adds nothing more. After choosing 3, only 3 is tried again, never 2, because the code never goes back to an earlier candidate.
 
 If the question asked only how many ways there are, or the fewest numbers needed, dynamic programming would be the usual tool. Here we must list every combination, so we walk through them one by one with backtracking.
-
-# algorithms/uncategorized/n-queens | after Bitwise Solution
-Correction: in `leftDiagonal`, `column` and `rightDiagonal`, a 1 bit means that square on the current row is blocked (a queen is in that column, or a queen attacks it along a diagonal). A 0 bit means the square is still free. The code combines the three with OR and flips the result (`~`) to get the free squares. For N = 4 at row 1, after a queen in the rightmost column: column = 0001, rightDiagonal = 0010, leftDiagonal = 0000, so the blocked squares are 0011 and the free squares are 1100.
-
-The picture that belongs above is gone, so here is the trace for N = 4 (the leftmost bit is the leftmost column). Each row shows the blocked bits and the free squares.
-
-| Row | leftDiagonal | column | rightDiagonal | Free squares | The code picks |
-| --- | --- | --- | --- | --- | --- |
-| 0 | 0000 | 0000 | 0000 | 1111 | rightmost free (0001) |
-| 1 | 0000 | 0001 | 0010 | 1100 | rightmost free (0100) |
-| 2 | 0010 | 0101 | 1100 | 0000 | none: dead end, go back to row 1 |
-
-Moving to the next row shifts the masks. A queen's diagonal that points down and to the left moves one square left each row (`rightDiagonal << 1`), and the one pointing down and to the right moves one square right (`leftDiagonal >> 1`). For row 1 above: (0000 | 0001) >> 1 = 0000 and (0000 | 0001) << 1 = 0010.
-
-# algorithms/uncategorized/n-queens | before Code
-How the code below differs from the steps above. The steps place queens column by column and stop at the first solution. The JavaScript places one queen per row, keeps going after a solution, and collects every one (for 4 queens, 2 solutions). It is the same search turned sideways, because rows and columns are interchangeable on a square board. `nQueens` returns a list of boards, each a list of queen positions (row and column), not a 0/1 matrix. `nQueensBitwise` only counts solutions and returns that number (2 for N = 4, 92 for N = 8). Its helper takes five parameters, not three: `boardSize` and `solutionsCount` are bookkeeping, and the three bit masks are the ones described above.
 
 # algorithms/sets/combinations | after Combinations with repetitions
 The two formulas in words. `n!` (n factorial) means n * (n - 1) * ... * 1, so 4! = 24.
@@ -387,4 +341,83 @@ Combination sum returns [2,3] and [3,2] as two answers. What do I check? | I che
 ```resources
 video | Combination Sum - Backtracking - Leetcode 39 - Python | https://www.youtube.com/watch?v=GBKI9VSKdGg | NeetCode | Decision tree and backtracking code for reusing candidates to hit a target
 article | Backtracking | https://en.wikipedia.org/wiki/Backtracking | Wikipedia | General backtracking technique of building candidates and abandoning dead ends
+```
+
+# algorithms/uncategorized/n-queens | replace
+The n-queens problem asks for every way to place n queens on an n by n board so that no two share a row, a column or a diagonal. It is the standard interview question for backtracking: make a choice, recurse, undo. Interviewers watch whether you prune a branch as soon as it is dead and whether the safety test costs constant time.
+
+## The idea
+A queen attacks along its row, its column and its two diagonals. Placing one queen per row removes row clashes for free, so the search only tracks columns and diagonals. A set of used columns covers the vertical case. The two diagonals through a square at row `r` and column `c` are told apart by two sums: `r + c` is the same for every square on one diagonal and `r - c` on the other. Three sets therefore answer "is this square safe" in one lookup each.
+
+Take n = 4. The first solution puts queens at rows 0 to 3 in columns 1, 3, 0 and 2. Row 0 column 1 marks column 1, `r + c = 1` and `r - c = -1`; row 1 column 3, row 2 column 0 and row 3 column 2 are then free on all three counts. A second solution is the mirror image with columns 2, 0, 3, 1, and the full search finds exactly those two.
+
+```mermaid The branch that starts at row 0 column 0 dies twice, so the search undoes it and reaches the solution from row 0 column 1
+flowchart TD
+  A["row 0, column 0"] --> B["row 1, column 2"]
+  B --> C["row 2, no safe column"]
+  C --> D["undo, row 1 column 3"]
+  D --> E["row 2, column 1"]
+  E --> F["row 3, no safe column"]
+  F --> G["undo to row 0, column 1"]
+  G --> H["row 1, column 3"]
+  H --> I["row 2, column 0"]
+  I --> J["row 3, column 2, solution"]
+  class C,F bad
+  class J good
+```
+
+## Step by step
+1. Start at row 0 with three empty sets.
+2. For each column of the current row, check that the column, `r + c` and `r - c` are all absent from their sets.
+3. If the square is free, add all three, recurse into the next row, then remove all three.
+4. When the row counter reaches n, record the placement. When every column has failed, return and let the caller try its next column.
+
+Rows are numbered from 0 at the top. The trace follows the first solution on a 4 by 4 board. Trials skipped because the column itself is already used are left out, apart from the skips named in a step.
+
+| Step | Row | Tried | Result | Queens placed (row:column) |
+| --- | --- | --- | --- | --- |
+| 1 | 0 | column 0 | free, place | 0:0 |
+| 2 | 1 | column 1 | blocked, `r - c` is 0 | 0:0 |
+| 3 | 1 | column 2 | free, place | 0:0, 1:2 |
+| 4 | 2 | column 1 | blocked, `r + c` is 3 | 0:0, 1:2 |
+| 5 | 2 | column 3 | blocked, `r - c` is -1 | 0:0, 1:2 |
+| 6 | 1 | undo | row 2 had no free column | 0:0 |
+| 7 | 1 | column 3 | free, place | 0:0, 1:3 |
+| 8 | 2 | column 1 | free, place | 0:0, 1:3, 2:1 |
+| 9 | 3 | column 2 | blocked, `r - c` is 1 | 0:0, 1:3, 2:1 |
+| 10 | 2 | column 2 | blocked, `r + c` is 4 | 0:0, 1:3 |
+| 11 | 1 | undo | rows 2 and 3 both dead | 0:0 |
+| 12 | 0 | undo | row 1 exhausted | none |
+| 13 | 0 | column 1 | free, place | 0:1 |
+| 14 | 1 | column 3, after column 0 (`r + c` is 1) and column 2 (`r - c` is -1) are blocked | free, place | 0:1, 1:3 |
+| 15 | 2 | column 0 | free, place | 0:1, 1:3, 2:0 |
+| 16 | 3 | column 2 | free, place, four queens down | 0:1, 1:3, 2:0, 3:2 |
+
+Continuing the search after the first solution reaches the mirror image. Two solutions for n = 4 is the count a test should pin.
+
+The listing below keeps an array of `QueenPosition` objects instead of sets: `isSafe` scans every queen already placed and compares column, `leftDiagonal` (`r - c`) and `rightDiagonal` (`r + c`), so each test is linear in the number of queens. The sets are the faster interview form, and `nQueensBitwise` is the bit mask form.
+
+## Cost
+Each node of the search tree is a partial placement, and checking one square is three set lookups, so it costs constant time. The leaves are at most n factorial: row 0 has n choices, row 1 at most n - 1, and so on, which gives the O(n!) bound. Pruning drops a dead branch a row after it dies instead of finishing it. For n = 4 the naive method tests 1,820 ways of choosing four squares out of sixteen, while backtracking places a queen only 16 times and tests 60 squares. Space is O(n) for the three sets, the row counter and the recursion, plus O(n) per stored solution.
+
+## In interviews
+The question is usually n-queens itself, then a variant: count solutions without keeping the boards (n-queens II), return only the first board, or convert the sets to three bit masks. A diagonal shifts one square per row, so a shift replaces the set arithmetic. Edge cases: n = 1 has exactly one placement, n = 2 and n = 3 have none, and the function must return an empty list rather than crash. The weak answer checks a new square against every queen already placed, which makes each test linear and the search far slower.
+
+## Common mistake
+Forgetting to undo, or undoing a different key from the one you added. Remove `r + c` when you inserted `r - c` and one diagonal stays marked as taken, so every branch below it quietly loses its solutions. The fix is to add the three keys in one place, then remove exactly the same three after the recursive call returns, and to assert 2 solutions for n = 4 and 92 for n = 8 in a test.
+
+# algorithms/uncategorized/n-queens | learn
+```quiz
+For a 4 by 4 board, how many placements of 4 non-attacking queens exist? | None, the board is too small ; Exactly one, found by every search ; Exactly two, mirror images ; Exactly four, all distinct | 2 | The two solutions for n = 4 are mirror images, with columns 1, 3, 0, 2 and 2, 0, 3, 1.
+Which two values are constant along the diagonals through the square at row r and column c? | r + c and r - c ; r and c ; r * c and r + c ; r - c and c - r | 0 | One diagonal of a square keeps r + c fixed and the other keeps r - c fixed.
+What do the column and diagonal sets save compared with testing every placed queen? | They remove the need for recursion ; They make each safety test constant time ; They sort the board before searching ; They halve the number of rows tried | 1 | One lookup per set replaces a walk over all queens already placed, so the work per node stays constant.
+```
+```interview
+How do you place n queens so that no two attack each other? | I place one queen per row, so row clashes cannot happen. For each row I try the columns, and I keep three sets: columns used, row plus column, and row minus column. A square is safe when none of its three keys is in the matching set. Then I recurse into the next row and undo the three inserts on the way back.
+What does a bit mask version of the search buy you over the sets? | A mask packs the columns and both diagonals into three integers, and shifting moves the diagonal masks one square per row. That turns the inner loop into a few bit operations, which is why the bitwise form is the fast one. The price is that it only works up to the machine word size and the code is harder to read. In an interview I would write the sets version first and offer the mask as an optimisation.
+A solver returns a solution for n = 4 but nothing for n = 5. What do I check? | I check the undo first, because one set left holding a stale entry blocks every later branch. I remove exactly the three keys I added, after the recursive call returns. I also check the base case, which must record the placement once all n rows are filled instead of returning early. Then I print the sets before each recursive call to see the first branch that dies.
+```
+```resources
+video | N-Queens - Backtracking - Leetcode 51 | https://www.youtube.com/watch?v=Ph95IHmRp5M | NeetCode | Backtracking solution with column and diagonal sets
+article | Eight queens puzzle | https://en.wikipedia.org/wiki/Eight_queens_puzzle | Wikipedia | Puzzle history, solution counts and the backtracking approach
 ```
