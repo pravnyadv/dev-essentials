@@ -263,3 +263,105 @@ base URL | The web address your client sends API requests to. Changing it points
 router | A service such as OpenRouter that offers one API for many models from different providers, with fallback when one goes down.
 agent loop | The cycle of calling the model, running any tool it asks for, adding the result and repeating until it gives a final answer.
 checkpoint | A saved copy of an agent's state after a step, so a restart can resume from it instead of starting over.
+semantic cache [semantic caching] | A cache that looks for an earlier question with a similar meaning, using embeddings, and reuses its stored answer when the two are close enough.
+hit rate [cache hit rate] | The share of requests that a cache answers without calling the model.
+time to live [TTL] | A maximum age for a stored item, after which it is deleted even if nothing else changed.
+tenant [tenants, multi-tenant] | One customer organisation on a shared system. Data and answers must stay separated between tenants.
+confidence score | A number from 0 to 1 saying how likely an answer is to be right, built from signals such as the retrieval score and whether the retrieved text supports the answer.
+model routing [request routing, routing] | Sending each request to the model that fits it, usually a cheap model for easy requests and a large one for hard ones.
+cascade [model cascade] | A setup that asks a cheap model first and sends the request to a larger model only when a check says the first answer failed.
+personal data [PII, personally identifiable information] | Information that can identify a person, such as a name, email address, phone number, account id or home address.
+redaction [redact] | Removing or replacing personal details in text before it is stored, embedded or sent to a model.
+pseudonymisation [pseudonymise] | Replacing identifying values with placeholders such as PERSON_1, while keeping a separate mapping that can restore the real values.
+retention [data retention, retention period] | How long a system keeps data before deleting it.
+embedding inversion [vector inversion] | Recovering text from its embedding, which shows that a vector is not anonymous.
+precision at k [precision@k] | Of the k results a search returns, the share that are relevant.
+recall at k [recall@k] | Of all the relevant chunks in the corpus, the share that appear in the top k results.
+hit rate [hit at k] | The share of questions where at least one relevant result appears in the top k.
+mean average precision [MAP] | A retrieval score that measures precision at each relevant result's position and averages those values, then averages across questions.
+RAGAS | An open-source library that scores RAG systems with metrics such as faithfulness, answer relevancy, context precision and context recall.
+faithfulness | In RAG evaluation, the share of an answer's claims that the retrieved chunks actually support.
+late chunking | Embedding a long passage first, then averaging the token vectors inside each chunk, so every chunk vector carries context from its neighbours.
+hard negative | A training example that looks relevant to the question but is not, used to teach a model the difference.
+contrastive loss | A training objective that pulls matching pairs of embeddings together and pushes unrelated pairs apart.
+scalar quantization [int8 quantization] | Storing each vector number as one byte instead of four, making the index 4 times smaller at some loss of accuracy.
+binary quantization | Storing one bit per vector dimension, 32 times smaller than 32-bit floats, with a larger loss of accuracy.
+product quantization | Compressing a vector by splitting it into short sub-vectors and storing a small code for each one.
+Matryoshka embedding | An embedding trained so its first dimensions still work on their own, which lets you truncate it to save storage.
+lost in the middle | The tendency of models to use information at the start and end of a long prompt better than information in the middle.
+extractive compression | Cutting retrieved text down to the sentences that match the question while keeping the original wording.
+abstractive compression | Rewriting retrieved text as a shorter summary, which saves space but can drop facts the answer needs.
+RAPTOR | A retrieval method that clusters chunks, summarises each cluster and indexes the summaries, so broad questions can match a summary.
+HyPE | A retrieval method that generates the questions each chunk could answer and embeds those questions beside the chunk.
+time to first token [TTFT] | The time from sending a request to receiving the first token of the answer. Users feel it more than the total time.
+p95 latency [p50, p95] | A latency percentile: p95 is the time within which 95 percent of requests finish, so it shows the slow tail that an average hides.
+learned sparse retrieval [SPLADE] | A keyword-style index whose terms a model expands, so related words match without storing a dense vector per passage.
+late interaction [ColBERT] | A search method that keeps a vector per token and compares question and passage tokens at query time, a middle ground between keyword and single-vector search.
+golden set [golden questions] | A fixed set of questions with known correct answers or supporting chunks, used to score a system the same way after every change.
+groundedness [grounded] | A measure of whether every claim in an answer is supported by the text that was sent to the model.
+citation accuracy | The share of citations that point at a chunk which was actually sent and which supports the claim next to it.
+percentile [p50, p95] | A value below which a given share of measurements fall. p50 is the median and p95 is the value that 95 percent of results fall at or below, so p95 shows the slow tail.
+throughput | The number of answers or tokens finished per second under a given load.
+bootstrap | A way to estimate how much a score could vary by repeatedly resampling your own test set with replacement and recomputing the score.
+paired comparison [paired counts] | A comparison that checks each question for both systems and counts the questions where only one of them was right.
+position bias | A judge's tendency to prefer whichever answer appears first or second, rather than judging the content.
+cascade [cascades] | Trying a cheap model first and escalating to a larger model when a check on the answer fails.
+nDCG [normalized discounted cumulative gain] | A score from 0 to 1 for a ranked list that gives more credit to relevant results near the top and allows graded relevance.
+DCG [discounted cumulative gain] | The sum of each result's relevance grade divided by the log of its position plus one, before it is divided by the ideal score.
+golden set | A fixed set of questions with the passages that answer them, used to measure retrieval and answer quality on every change.
+graded relevance | Labeling a result as 2 for a direct answer, 1 for useful background and 0 for irrelevant, instead of just relevant or not.
+held-out set [hold-out set, held-out split] | Questions kept out of tuning and used once at the end, so the score reflects new questions rather than the ones you optimized for.
+top k [top-k] | The first k results of a ranked list, such as the 5 chunks that are sent to the model.
+chunk id | The unique label an index gives each chunk, logged so an answer can be traced back to its source document.
+query rewriting | Using a model to turn a vague or follow-up question into a clearer search query before retrieval.
+grounding | Tying an answer to the retrieved text, so each claim comes from the sources rather than the model's memory.
+long context | A model input window large enough to hold whole documents, rather than a few pages.
+entity [entities] | A named thing in text, such as a person, product, place or concept.
+agentic RAG | Retrieval where the model decides what to search, reads the results and may search again, instead of one fixed search.
+one-shot retrieval | A single search followed by a single answer call, with no loop and no second query.
+community summary | A short description of a cluster of related entities and relations, written while a graph index is built.
+small-to-big retrieval | Matching on small chunks but sending the larger section around each hit to the model.
+robots.txt | A plain text file at a site root that tells crawlers which paths they may not fetch.
+sitemap | An XML file that lists a site's pages so a crawler can find them without following every link.
+canonical URL [canonical link] | The one address a page names as its preferred form, so copies under other URLs can be treated as the same page.
+boilerplate | Repeated page furniture such as menus, cookie banners and footers, which carries no article content.
+content hash | A short fingerprint computed from a page's text, used to spot duplicates and skip pages that have not changed.
+headless browser | A real browser run without a visible window, used to render pages whose text is built by JavaScript.
+User-Agent | A request header a client sends to identify itself, such as a crawler name and a contact address.
+indirect prompt injection | An attack where instructions hidden in a document, web page or tool result are followed by the model, rather than typed by the user.
+poisoned chunk [poisoned document] | A retrieved passage that carries hidden instructions, planted in a file or page so it reaches other users through the index.
+pgvector | A Postgres extension that adds a vector column type and indexes for nearest-neighbor search.
+IVFFlat | A vector index that groups vectors into lists and searches only the closest lists at query time.
+operator class [operator classes] | The setting that tells a database index which distance operator it can serve. A mismatch makes the index unusable for that query.
+exact search | Comparing the query vector with every stored vector, which always returns the true nearest rows but slows as the table grows.
+Euclidean distance | The straight-line distance between two points, computed from the differences in each dimension.
+tenant [tenants] | One customer or group whose documents and users are kept apart from other customers in a shared system.
+multi-tenant [multitenant] | One deployment shared by many tenants, where each tenant may only see its own data.
+isolation | Keeping one tenant's data out of another tenant's results, prompts and caches.
+row-level security [RLS] | A database feature that adds a policy to a table, so a query can only read rows the policy allows.
+maximal marginal relevance [MMR] | A selection method that scores a candidate by its similarity to the query minus a penalty for similarity to results already chosen.
+near duplicate [near duplicates] | A result that says almost the same thing as another result, so it adds little new information.
+grounding [grounded] | Making a model answer from the excerpts it was given rather than from its own knowledge.
+refusal [refuse, refusals] | An answer that says the provided sources do not contain the information, instead of guessing.
+entailment | A check of whether one piece of text logically supports a claim made in another.
+similarity floor | A minimum similarity score below which retrieval is treated as having found nothing useful.
+citation [citations] | A reference from a claim in an answer to the excerpt that supports it.
+content hash [content hashes] | A short fingerprint computed from a piece of text, used to detect whether the text changed.
+incremental indexing | Updating only the chunks that changed, instead of rebuilding the whole index.
+upsert [upserts, upserting] | Insert a row if it does not exist, or update it if it does.
+re-index [reindex, re-indexing, re-indexed, reindexed] | Update or rebuild the search index after documents, the embedding model or the chunking rules change.
+stale chunk [stale chunks] | A chunk still in the index after its source text changed or was deleted, so it can answer with old facts.
+embedding model [embedding models] | The model that turns text into vectors. Vectors from different models cannot be compared reliably.
+bi-encoder | A model that turns a query and a document into one vector each, separately, so document vectors can be stored ahead of time and compared with a dot product.
+late interaction | A retrieval method that keeps one vector per token and scores a pair by matching each query token to its best token in the document. ColBERT is the best-known model.
+ColBERT | A late-interaction retrieval model that stores one vector per token and scores with MaxSim. Sharper than one vector per chunk, and much larger to store.
+learned sparse [sparse vector] | A search representation where a model writes a weight for vocabulary terms, including terms the text never used, and stores the weights in an inverted index. SPLADE is the common example.
+SPLADE | A learned sparse retrieval model. It scores vocabulary terms for a document, adds related terms the document did not write, and stores the result in an inverted index.
+inverted index | A table from each word to the documents that contain it, so a search touches only the words in the query. Classic keyword search is built on it.
+MaxSim | The late-interaction score: for each query token take its highest similarity against the document's token vectors, then add those best scores.
+text-to-SQL [text to query] | Turning a question in plain language into a database query, running it, and using the returned rows as the answer.
+semantic layer | A set of agreed metric and table definitions that sits between questions and the database, so a term such as active customer means one thing everywhere.
+read-only user | A database account allowed to read rows and change nothing.
+statement timeout | A limit on how long one database query may run before the database stops it.
+vision model | A model that can take images as input as well as text, such as a scan of a page or a photo.
+ColPali | A retrieval model that embeds a page image as patch vectors and scores with late interaction, so chart-heavy or scanned pages can be searched without OCR.

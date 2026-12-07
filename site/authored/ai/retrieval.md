@@ -81,6 +81,16 @@ Dimensions: the vector length. More dimensions can carry more detail and cost mo
 ## A worked example: a 20-minute bake-off
 Collect 30 real questions and note which document answers each. Embed all documents with three candidate models. For each question, check whether the right document is in the top five. Example results (invented for illustration): model X 24 out of 30, model Y 27, model Z 21. Pick Y unless X is much cheaper or faster. Repeat when your documents change character.
 
+## Fine-tuning embeddings
+
+Fine-tuning an embedding model trains it on pairs that should be close. Reach for it when your vocabulary is specialised (part numbers, legal citations, clinical terms) and hybrid search plus a reranker still leaves a measured gap on your own test questions. It is a last step, not the first.
+
+How: collect pairs of a question and the chunk that answers it. Add hard negatives, chunks that look relevant but are not, such as the same policy for another country. Generate synthetic questions from chunks, then have a person read each one, because generated questions copy the document's wording. Train with a contrastive loss, which pulls matching pairs together and pushes unrelated ones apart.
+
+The cost lands after training. A new model produces vectors in a new space, so every document needs re-embedding and the index is rebuilt. At 5 million chunks that is 5 million fresh model calls. Measure recall at k before and after on questions kept out of training, never on the pairs you trained with.
+
+Fine-tuning here means the retrieval model. Training the answering model on your data is the other meaning of the term; see [RAG or fine-tuning](/ai/docs/retrieval/rag-vs-fine-tuning).
+
 ```mermaid The bake-off: every candidate model embeds the same documents, and the same questions decide the winner
 flowchart TD
   Q[30 real questions] --> E[Embed documents with each model]
@@ -262,6 +272,10 @@ The table compares four ways to read a document. OCR is a step you add for scans
 | OCR | None by itself, it only reads characters from pixels | Extra step before parsing | Scans, with digits checked |
 | Vision model | Handles messy pages best | Most per page | Pages the others garble, with amounts checked |
 
+## Tables and scanned pages
+
+Tables and scans fail quietly. A ruled table flattened into one line leaves no chunk with a clean row, so a question about one cell has nothing to match. Repeat the column headers on every row before chunking, so a row like "2023, 4.2 million" keeps its meaning. A scanned page returns an empty string from a text parser until OCR reads the pixels, and OCR confuses 0 with O and 1 with l, so an amount or clause number can change without any error. Check totals and IDs against the page image. When layout matters more than text, retrieve the page image itself and let a vision model read it: [Multimodal and visual RAG](/ai/docs/retrieval/multimodal-and-visual-rag) covers page-image retrieval and when it beats parsed text.
+
 ## What goes wrong
 The failures are quiet. A table becomes one long line, so no chunk holds a clean row. Page numbers appear in the middle of sentences. A page returns almost nothing because it was an image.
 
@@ -285,6 +299,144 @@ You will index 5,000 pages. What is the most useful quick check first? | Compare
 
 ```story
 A team indexes their company handbook and the bot cannot answer a question about holiday pay. The answer is in a table on page 14. The parser had flattened the table into one run-on line, so no chunk ever contained a clean "holiday pay" row. Fixing the parser fixed the bot, and the model never changed.
+```
+
+# multimodal-and-visual-rag | Multimodal and visual document RAG | 3 | 13
+Some documents are pages of charts, scans and slides. You can parse them into text, or search the page image itself, and that choice decides which questions your system can answer.
+
+## Text first, or the page itself
+Parsing turns a page into text and tables, then normal chunking and embedding follow. [Parsing PDFs and messy documents](/ai/docs/retrieval/document-parsing) covers that path. It is cheap, searchable and easy to cite. It also drops what is not text: the shape of a chart, the arrow in a diagram, the column layout of a slide.
+
+Page-image retrieval keeps the page as a picture. A model such as ColPali reads the rendered page, splits it into small square patches, and stores one vector per patch. At query time each question token is compared with the page patches and the best match per token is summed, the same MaxSim rule that [Late interaction and learned sparse search](/ai/docs/retrieval/late-interaction-and-learned-sparse) describes. The retrieved page image then goes to a vision-capable model with the question, and that model reads the value out of the chart.
+
+| Approach | What it keeps | Index size | Cannot answer |
+|---|---|---|---|
+| Parse to text | Sentences, headings and tables | Small, one vector per chunk | Chart trends, layout and figure meaning |
+| Page image | Layout, charts, diagrams and fonts | Large, one vector per patch | Exact keyword matches, unless you also OCR |
+| Image caption | A model's summary of a figure | Small, one vector per caption | Details the caption left out |
+| Table as rows | Every cell, with its header | Small | Anything outside the tables |
+
+## Captions, shared spaces and tables
+Captioning is the cheapest way to index a picture. A vision model writes two sentences about each chart or photo, and you store that text with the chunk. It is easy to add and it inherits the caption model's mistakes.
+
+A shared embedding space, as in CLIP, puts images and text into one space, so a text query can find an image directly. It is good for "find a photo of a bike rack" and weak at reading small words inside a page.
+
+Tables need their header. Store each row with the column names attached, so a chunk reads "region: North, Q3 revenue: 4.2 million" rather than a column of bare numbers.
+
+## A worked example: a 200-page report
+The report has 200 pages and 40 charts. Parsed text at 500 tokens a page is 100,000 tokens, about 200 chunks, and one 1,024-number vector per chunk at 4 bytes is about 0.8 MB. It answers every question that lives in a sentence and none of the chart questions.
+
+The page-image index stores about 1,000 patch vectors per page at 128 numbers each, 2 bytes per number. That is 200 × 1,000 × 128 × 2 = 51.2 MB, roughly 60 times the text index. It can answer "which region grew fastest" by looking at the bars.
+
+Answer cost moves too. Send five retrieved pages at roughly 1,500 image tokens each and one question carries 7,500 input tokens. At 3 dollars per million input tokens that is about 2 cents, against about 2,500 tokens and under a cent for five text chunks. All 200 pages would be 200 × 1,500 = 300,000 tokens, which is why retrieval sends five. Most of the extra cost is paid per answer, not once at indexing.
+
+## What goes wrong
+OCR misreads digits, so 1,250 arrives as 1,050 and a lost decimal point changes a headline figure. Check any amount against the page image before it reaches a person.
+
+Merged table cells break the header rule. A cell spanning three columns has no region label, so the row is unreadable once flattened.
+
+Small images fail quietly. A chart rendered at 800 pixels wide has axis labels a model cannot read, so crop the chart and send it at full size. A page retrieved alone can also miss the sentence that continues on the next page, so return the neighbouring pages for the same section.
+
+## The decision rule
+For contracts, manuals and long prose, parse. For decks, scans and chart-heavy reports, measure both on your own questions: run 20 questions through each path, count correct answers, and record storage and cost per answer. Do not decide from a demo on slides. Hybrid search also only works on text, because an inverted index needs words, so a page-image index needs OCR output beside it if exact terms matter.
+
+## Try it yourself
+Take a 10-page report with three charts. Build a text index and a page-image index over it. Ask 10 questions, 4 of which need a chart, and record correct answers, cost and latency for each path. Expect the text index to win on the prose and lose on the charts, and the gap in cost to be much smaller than the gap in storage.
+
+## Common mistake
+Choosing page images for a whole corpus because a demo looked good on chart-heavy slides. If most of your documents are plain prose, you pay many times the storage and a higher cost per answer for questions text already answered.
+
+```mermaid Choose the path by document type, and send the retrieved page to a vision model only when the answer lives in the picture
+flowchart TD
+  D[Document page] --> T{Text heavy?}
+  T -->|Yes| P[Parse to text and tables]
+  T -->|No| I[Embed the page image]
+  P --> X[Text index]
+  I --> Y[Patch index]
+  X --> R[Retrieve and answer]
+  Y --> R
+  class I focus
+```
+
+```resources
+paper | ColPali: Efficient Document Retrieval with Vision Language Models | https://arxiv.org/abs/2407.01449 | Faysse et al. | Page images embedded as patch vectors and scored with late interaction.
+repo | ColPali | https://github.com/illuin-tech/colpali | Illuin Technology | Code and models for page-image retrieval over document screenshots.
+paper | Learning Transferable Visual Models From Natural Language Supervision | https://arxiv.org/abs/2103.00020 | Radford et al. | CLIP, the shared space that lets a text query find an image.
+docs | PDF support | https://docs.anthropic.com/en/docs/build-with-claude/pdf-support | Anthropic | Sending pages to a model that reads text and page images together.
+```
+
+```quiz
+What does page-image retrieval keep that text parsing loses? | The exact wording of each paragraph ; The chart shape and the page layout ; The document's file name and date | 1 | The image carries the visual structure, so charts and layout survive.
+A user wants to find a photo of a bike rack in an image library. Which approach fits? | An OCR pass over every image ; A caption for each image only ; A shared text and image space | 2 | A CLIP-style space matches a text query to image vectors directly.
+Why does a page-image index use far more space than a text index? | It stores many vectors per page, not one ; It keeps a full copy of the original file ; It re-runs OCR on every search | 0 | One vector per patch means hundreds to thousands of vectors for a single page.
+```
+
+```story
+A quarterly report arrives as a 200-page PDF, and half its meaning sits in charts: the revenue line, the share table, the map of regions. A text parser returns the sentences and a row of numbers with no labels. A vision model looking at the same page image sees the bar that doubled. Both read one file, and only one can say where the growth came from.
+```
+
+# web-and-html-ingestion | Ingesting web pages | 2 | 12
+A web page is mostly frame and a little content. Fetch politely, keep the content, and store enough metadata to cite and refresh it.
+
+## Fetch politely
+Read the site's robots.txt first. It is a plain text file at the site root that lists paths crawlers may not fetch. Respect it. Send a User-Agent that names your crawler and a contact address, so an operator can reach you. Limit yourself to a small number of requests per second, and back off when a server returns 429 or 503. Prefer the sitemap, an XML file that lists the site's pages, over following every link. A polite crawler gets blocked less and causes less damage.
+
+## Keep the main content
+Raw HTML carries navigation menus, cookie banners, sidebars, footers and related links. All of it goes into your chunks if you do not strip it. Use a main-content extractor, such as Readability or Trafilatura, which scores blocks by text density and link density and keeps the article body. Then remove the remaining repeated patterns by comparing pages from the same site.
+
+Some pages send an empty shell and fill it with a script. Your fetcher sees no text, and the page looks fine in a browser. Check by comparing the raw HTML text length with the rendered text length. If the gap is large, the page needs a headless browser, a real browser run without a visible window. That is slower and heavier, so use it only for the pages that need it. Prefer the site's own API or JSON endpoint when one exists.
+
+## Headings, URLs and duplicates
+Headings are free structure. Chunk along heading boundaries, and put the page title and heading path at the top of each chunk, so a chunk from "Returns" still says which page it came from. Normalise every URL before storing it: lowercase the host, drop tracking parameters and fragments, and pick one form for trailing slashes. The canonical link in the page head names the preferred address when a page has several addresses. Then hash the extracted text. Two URLs with the same hash are one document, and a page whose hash has not changed needs no re-embedding.
+
+## Worked example: ten pages, 60 percent boilerplate
+Ten pages each hold 500 words of article and 750 words of shared navigation, banners and footer. The raw total is 10 × 1,250 = 12,500 words. A chunker at 500 words produces 25 chunks. After main-content extraction the total is 10 × 500 = 5,000 words, or 10 chunks. That is 60 percent fewer chunks.
+
+| Setup | Words | Chunks at 500 words |
+|---|---|---|
+| Raw fetch, boilerplate kept | 12,500 | 25 |
+| After main-content extraction | 5,000 | 10 |
+
+The saving is not only storage. Those 15 boilerplate chunks are near-identical, so a question about returns can match the word "returns" in a menu and rank a navigation chunk above the real policy. De-duplication removes that noise.
+
+## Staying fresh
+Store the source URL, the fetch date and the content hash with every chunk. The URL makes a citation possible. The date tells a user how old the answer is. The hash lets the next crawl skip unchanged pages and re-embed only what moved. Pick a re-crawl schedule by how often the page changes: news daily, documentation weekly, policies monthly. Honour Last-Modified and ETag headers when the server sends them.
+
+## What goes wrong
+The symptom is an answer that quotes the cookie banner, or one that cites a price from two years ago. Check a stored chunk and see whether it starts with "Accept all cookies". A second symptom is three copies of one page from three URLs, which split the votes in search and crowd the top results. A third is a JavaScript page that produced zero chunks, which looks like a missing document rather than a parsing problem.
+
+```mermaid A site URL becomes clean chunks, with URL and fetch date kept as metadata
+flowchart TD
+  U[Site URL] --> R[Read robots and sitemap]
+  R --> F[Fetch pages politely]
+  F --> X[Extract main content]
+  X --> D[Deduplicate by content hash]
+  D --> C[Chunk by headings]
+  C --> I[(Index with URL and date)]
+  class X focus
+```
+
+## Try it yourself
+Pick a documentation site. Fetch one page raw and save the text. Run a main-content extractor on the same page. Compare the word counts and read the first 200 words of each. Then fetch the same page through a second URL with a tracking parameter and confirm your normaliser maps both to one hash. That is the whole job in miniature.
+
+## Common mistake
+Indexing the raw HTML text and hoping the model ignores the menus, which it cannot, because it reads every word.
+
+```resources
+docs | RFC 9309: Robots Exclusion Protocol | https://www.rfc-editor.org/rfc/rfc9309 | IETF | The standard behind robots.txt, including crawler rules.
+docs | Sitemaps protocol | https://www.sitemaps.org/protocol.html | sitemaps.org | The sitemap format and how crawlers use it.
+repo | Trafilatura | https://github.com/adbar/trafilatura | Adrien Barbaresi | Main-content extraction for web pages, with metadata output.
+repo | Readability | https://github.com/mozilla/readability | Mozilla | The extractor behind Firefox Reader Mode, available as a library.
+```
+
+```quiz
+A crawl returns the same footer on 10,000 pages. What happens in the index? | The vector database refuses duplicate text ; The pages are merged into one document ; The footer chunks crowd out real content in search | 2 | Repeated boilerplate matches many questions and ranks high.
+A page looks empty to your fetcher but fine in a browser. What is the likely cause? | The sitemap lists the wrong address ; The content is built by JavaScript ; The rate limit was set too low | 1 | The HTML holds a script, and the text appears only after the script runs.
+Which metadata pair lets an answer cite a page and show its age? | Chunk number and embedding model ; Page title and section heading ; Source URL and fetch date | 2 | The URL supports the citation and the date shows how current it is.
+```
+
+```story
+A team indexes a support site and the bot starts answering "how do I return an item?" with "Accept all cookies". The top result was the site's cookie banner, repeated on every page and matching the word "return". One extraction step and a duplicate check would have kept the banner out of the index entirely.
 ```
 
 # chunking | Chunking documents | 2 | 15
@@ -319,6 +471,14 @@ Take a document of 1,000 tokens, a chunk size of 400 and an overlap of 50. Each 
 3. Tokens 701 to 1,000, which is shorter because the document ends.
 
 Here the index stores 400 + 400 + 300 = 1,100 tokens for a 1,000-token document, 10 percent more. On a long document the extra approaches 400 divided by 350, about 14 percent, because the short last chunk stops mattering. That is the price of keeping boundary sentences whole.
+
+## Late chunking, and whether to overlap
+
+Overlap repeats the end of one chunk at the start of the next. At 20 percent overlap, a 500-token chunk steps forward 400 tokens each time, so a long document stores about 500 / 400 = 1.25 times its text, 25 percent more vectors and memory rather than 20. It also lets neighbouring chunks both match the same question and return as near duplicates.
+
+Overlap is often recommended, and the evidence is mixed: controlled tests on retrieval questions find small gains, none, or a loss in precision. Test it with and without on your own questions, and keep it only if recall at k rises.
+
+Late chunking removes the cause. Embed the whole section with a long-context embedding model, then average the token vectors inside each chunk. Every chunk vector then carries context from its neighbours, so a chunk reading "it grew 4 percent" is shaped like the sentence that names the product. You still split the text for the index and the prompt; the vectors are made after the split, not before. It needs an open model that exposes token vectors, since many hosted APIs return only one pooled vector per input.
 
 ```mermaid Each chunk starts 350 tokens after the previous one, so neighbors share 50 tokens
 flowchart TD
@@ -430,6 +590,22 @@ Choosing by benchmark charts rather than by what your team can operate. Operatio
 ## A worked example: sizing
 50,000 chunks of 1,536 numbers each, at 4 bytes per number, is about 300 MB of vectors. That fits in memory on a laptop, so no special cluster is needed. At 50 million chunks the same math gives 300 GB, and now index choice, sharding (splitting the vectors across several machines) and cost start to matter. Plan for the size you have, not the size you hope for.
 
+## Quantising vectors to save memory
+
+A 1,024-dimension vector stored as 32-bit floats takes 1,024 × 4 = 4,096 bytes. A million of them take 4.1 GB, before the index's own links.
+
+| Storage | Size of 1,000,000 vectors with 1,024 dimensions |
+|---|---|
+| float32 | 4.1 GB |
+| int8 scalar quantisation, 1 byte per dimension | 1.02 GB, 4 times smaller |
+| binary quantisation, 1 bit per dimension | 128 MB, 32 times smaller |
+
+Product quantisation goes further: it splits each vector into sub-vectors and stores one short code per part instead of the numbers. Separately, Matryoshka-trained embeddings can be truncated from 1,024 dimensions to 256, which cuts storage by four with a small quality loss.
+
+Each step costs some recall, because the stored vector is no longer exact. The usual repair is a two-stage search: run the compressed index for a shortlist of 100, then rescore those 100 with the full-precision vectors kept on disk. That recovers most of the accuracy for a fraction of the memory and some extra time.
+
+Measure on your own data. Compare the compressed index's top 10 with the exact top 10 for 100 questions. If recall holds, the saving is free in practice.
+
 ```resources
 repo | pgvector | https://github.com/pgvector/pgvector | pgvector | Vector search inside Postgres.
 repo | Qdrant | https://github.com/qdrant/qdrant | Qdrant | Open-source vector database with strong filtering.
@@ -451,6 +627,104 @@ Your index's top 10 matches the exact top 10 in 9 of 10 queries on average. What
 
 ```story
 Finding the closest book among ten is easy. Finding the closest among ten million, in a tenth of a second, needs an index. A vector database is the search system that keeps millions of embeddings organized so that nearest neighbors can be found quickly instead of by checking everything.
+```
+
+# pgvector-in-practice | pgvector in practice | 2 | 14
+Postgres can store embeddings with the pgvector extension, and the index you add decides how fast search runs and how often it returns the true nearest rows.
+
+## The idea
+pgvector adds a column type called `vector(n)`, where n is the number of dimensions your embedding model outputs. Each row holds the text, its embedding and labels such as tenant or date. Distance uses an operator: `<->` for Euclidean distance, `<=>` for cosine distance and `<#>` for negative inner product. Cosine distance is 1 minus cosine similarity, so smaller means closer. For negative inner product, sorting ascending puts the largest inner product first.
+
+An index makes search approximate: it skips most rows, so it is much faster on a large table, but it can miss a true nearest row. The index serves one operator class, set when you build it. Cosine uses `vector_cosine_ops`, Euclidean uses `vector_l2_ops` and inner product uses `vector_ip_ops`. A mismatch makes the index unusable, so Postgres typically scans every row. Exact search is always correct and slower as the table grows.
+
+## A small SQL example
+This table stores 1,536-dimensional embeddings, a tenant label and the chunk text. The index is HNSW with cosine distance, and the query filters by tenant before ranking.
+
+```sql
+CREATE TABLE chunks (
+  id bigserial PRIMARY KEY,
+  tenant_id text NOT NULL,
+  content text NOT NULL,
+  embedding vector(1536)
+);
+
+CREATE INDEX chunks_embedding_idx ON chunks
+  USING hnsw (embedding vector_cosine_ops)
+  WITH (m = 16, ef_construction = 64);
+
+SELECT id, content
+FROM chunks
+WHERE tenant_id = 'acme'
+ORDER BY embedding <=> $1
+LIMIT 5;
+```
+
+The `$1` parameter is the embedded question. The `WHERE` clause removes rows after the index returns them, which matters in the section on filtered queries.
+
+## Choosing an index and its settings
+There are two index types. HNSW is a graph and the usual default: fast queries, good recall, more memory. IVFFlat groups vectors into lists and searches only the closest lists at query time. It builds faster and uses less memory, but build it after the table holds data, because it learns its list centers from existing rows.
+
+| Setting | When it applies | Default | What raising it does |
+|---|---|---|---|
+| `m` | HNSW build | 16 | More links per node, better recall, more memory |
+| `ef_construction` | HNSW build | 64 | Larger candidate list, better graph, slower build |
+| `hnsw.ef_search` | HNSW query | 40 | Larger candidate list, better recall, slower query |
+| `lists` | IVFFlat build | You choose | More lists, faster search, lower recall at fixed probes |
+| `ivfflat.probes` | IVFFlat query | 1 | More lists checked, better recall, slower query |
+
+Index memory grows with rows and dimensions. At 200,000 rows and 1,536 dimensions, the raw vectors take about 1.2 GB, before the index adds its own structure. A large index that spills to disk loses much of its speed.
+
+```mermaid The query fixes a distance operator, and the index only helps when its operator class matches
+flowchart TD
+  Q[Embedded question] --> O{Which distance operator}
+  O -->|Cosine| C[Query with cosine distance]
+  C --> I{Operator class matches}
+  I -->|Yes| A[Approximate index scan]
+  I -->|No| E[Exact scan of every row]
+  A --> F[Filter applied after the scan]
+  F --> R[Top rows]
+  class I focus
+```
+
+## A worked example: exact versus approximate
+These numbers are illustrative. Suppose the table holds 200,000 chunks and you have 10 test questions where an exact scan gives the true top 10. Recall at 10 is the share of those true rows the index found.
+
+| Setup | True rows found per query, average | Recall at 10 | Median query time |
+|---|---|---|---|
+| No index, exact scan | 10 of 10 | 1.00 | 45 ms |
+| HNSW, `ef_search` 40 | 8.2 of 10 | 0.82 | 3 ms |
+| HNSW, `ef_search` 100 | 9.3 of 10 | 0.93 | 9 ms |
+
+Raising `ef_search` bought 1.1 more true rows per query and tripled the time. The right setting depends on whether a missed row costs more than 6 milliseconds. Measure on your own data, because these numbers are made up.
+
+## What goes wrong
+A filtered query can return fewer rows than you asked for. The index scan takes the nearest rows first, then the `WHERE` clause removes the ones that do not match, so `LIMIT 10` can come back with 3 rows. pgvector 0.8.0 added iterative index scans, which you can enable to keep going until enough rows pass the filter. On an older version, or with a very selective filter, fetch more candidates or build an index limited to the common filter.
+
+A second failure is a silent slow query. You added an index but searched with a different operator class, so the database ignores it. Run `EXPLAIN ANALYZE` and look for a sequential scan, which reads every row, then rebuild the index to match your `ORDER BY`.
+
+## When it is overkill
+Below about 50,000 chunks, an exact scan often returns in tens of milliseconds, always exact, with no recall to tune. Start without an index, measure, and add one when query time hurts. You avoid a second thing to tune for as long as possible.
+
+## Try it yourself
+Load 10,000 random vectors into a table, run a nearest-neighbor query without an index, then add an HNSW index and run it again. Compare `EXPLAIN ANALYZE` output and the returned rows. Drop the index, build it with the wrong operator class, and confirm the plan changes back to a sequential scan.
+
+## Common mistake
+Adding HNSW, seeing fast queries, and never measuring recall. Search looks healthy while quietly missing rows. Keep a small set of questions with the known correct row, and check whether it appears in the top 10.
+
+```resources
+docs | pgvector | https://github.com/pgvector/pgvector | pgvector contributors | Types, distance operators, HNSW and IVFFlat settings in the official README.
+docs | PostgreSQL indexes | https://www.postgresql.org/docs/current/indexes.html | PostgreSQL | How indexes work, which helps you read the query plan and understand exact scans.
+docs | EXPLAIN | https://www.postgresql.org/docs/current/sql-explain.html | PostgreSQL | How to see whether a query uses the index.
+```
+
+```quiz
+Which operator matches the `vector_cosine_ops` operator class? | `<->`, Euclidean distance ; `<=>`, cosine distance ; `<#>`, negative inner product | 1 | Cosine distance uses `<=>`, so the index must be built with `vector_cosine_ops`.
+A filtered query asks for 10 rows but returns 3. What is the likely cause? | The filter is applied after the index scan ; The table has fewer than 10 matching rows ; The embedding model returned too few dimensions | 0 | The index finds the nearest rows first and the filter removes some afterwards, which can leave fewer than the limit.
+You raise `hnsw.ef_search` from 40 to 100. What should you expect? | No change to recall, only to storage ; Better recall and a faster query ; Better recall and a slower query | 2 | A larger candidate list finds more true neighbors and costs more time.
+```
+
+```story
+A team moves 2 million support chunks into Postgres and adds an HNSW index. Searches drop from two seconds to 5 milliseconds, and everyone celebrates. A week later an agent misses a paragraph that is clearly in the database. They had tuned for speed and never checked recall.
 ```
 
 # semantic-and-hybrid-search | Semantic, keyword and hybrid search | 2 | 12
@@ -494,6 +768,10 @@ The table works the merge out for every page. A is the only page both lists like
 ## When to use which
 Product codes, names, error messages, legal citations: keyword helps most. Vague questions in natural language: semantic helps most. Do both and let fusion decide.
 
+## Where learned sparse and ColBERT fit
+
+Keyword and embedding search are not the only two choices. Learned sparse models such as SPLADE build a keyword-style index that a model has expanded, so "laptop" also matches "notebook computer", and their scores fuse with the others in the same step. ColBERT keeps a vector per token and compares question tokens against passage tokens at query time, a method called late interaction: sharper than one vector per chunk, but it stores far more and does more work per query. Both sit between BM25 and dense vectors in behaviour. [Late interaction and learned sparse retrieval](/ai/docs/retrieval/late-interaction-and-learned-sparse) covers how each works, what it costs, and when to pick one.
+
 ## How BM25 gives a score
 BM25 rests on three ideas. A rare word is worth more than a common one. A word repeated many times helps, but each repeat adds less. A very long page is slightly discounted, so it does not win just by containing more words.
 
@@ -528,6 +806,91 @@ Users type "my screen is frozen" but the page says "Application not responding".
 
 ```story
 A user searches for "ERR_4021". Semantic search returns articles about errors in general, because the code means nothing to an embedding. Keyword search finds the one page that mentions it. Another user searches "my screen is frozen" and keyword search misses the page titled "Application not responding". You want both.
+```
+
+# late-interaction-and-learned-sparse | Late interaction and learned sparse search | 3 | 14
+One vector per chunk is fast but blurs detail. Learned sparse vectors and token-level late interaction keep that detail, at a storage cost.
+
+## Three ways to represent a chunk
+Dense retrieval uses a bi-encoder: one model reads a chunk and writes one vector, often 384 to 3,072 numbers. The same model reads the question, and the two vectors are compared. The vector summarises the whole chunk, so a rare code or an exact number can fade.
+
+Classic sparse retrieval such as BM25 stores a weight per vocabulary word. A chunk becomes a list of mostly zeros, kept in an inverted index that maps a word to the chunks containing it. A search touches only the query's words. Exact terms score well; synonyms score nothing, because "sneaker" and "shoe" are separate rows.
+
+Learned sparse search sits between the two. A model such as SPLADE writes a weight for vocabulary terms, including terms the chunk never used: it can weight "shoe" for a chunk that says "sneaker", which is term expansion. The output is a sparse vector, perhaps 100 non-zero weights out of 30,000 terms, in an inverted index. Exact matching survives and some synonym matching is added.
+
+## Late interaction
+Late interaction, best known from ColBERT, stores one vector per token rather than one per chunk. A 300-token passage becomes 300 vectors of, say, 128 numbers each. Each query token is compared with every passage token and keeps its best result. That rule is MaxSim: take each query token's highest similarity against the passage, then add those maxima.
+
+The word late describes when the texts meet. A bi-encoder meets them only through two stored vectors. A cross-encoder, described in [Reranking search results](/ai/docs/retrieval/reranking), reads question and passage together in one model and is the slowest. Late interaction meets token by token at query time, so it is sharper than one vector and cheaper than a cross-encoder.
+
+$$s(q,d) = \sum_{i} \max_{j} (q_i \cdot d_j)$$
+
+## A worked example: MaxSim by hand
+Two query tokens and three passage tokens, each a made-up vector of length 1, so the dot product is the cosine. Query q1 = [1, 0] and q2 = [0, 1]. Passage A holds a1 = [0.8, 0.6], a2 = [0.6, 0.8] and a3 = [0.28, 0.96].
+
+1. q1 against A: 0.8, 0.6 and 0.28. The best is 0.8, from a1.
+2. q2 against A: 0.6, 0.8 and 0.96. The best is 0.96, from a3.
+3. Add the two best scores: 0.8 + 0.96 = 1.76.
+
+Passage B has two tokens, b1 = [0.6, 0.8] and b2 = [0.8, 0.6]. Its best for q1 is 0.8 and its best for q2 is 0.8, so it scores 1.60. Passage A wins.
+
+q1 and q2 matched different tokens of A. A single vector has to represent all three tokens at once, and the blend hides the token that matched.
+
+## The comparison
+The table sets the five methods side by side.
+
+| Method | Stores | Cost | Strength | Weakness | Role |
+|---|---|---|---|---|---|
+| BM25 | A weight per word, in an inverted index | Small, no model run | Exact terms and rare names | No synonyms, no meaning | Keyword list |
+| Learned sparse | Vocabulary weights, plus expanded terms | A model run at indexing | Terms plus some synonyms | Noise, and a bigger index | Second keyword list |
+| Dense | One vector per chunk | One vector per chunk, fast | Meaning and paraphrases | Numbers, negations and names blur | First stage over everything |
+| Late interaction | One vector per token | Heavy storage and search | Token-level detail | Cost | Rerank a shortlist |
+| Cross-encoder | Nothing, it runs per pair | One pass per pair | The most accurate | The slowest | Rerank 30 to 100 candidates |
+
+Reciprocal rank fusion, covered in [Semantic, keyword and hybrid search](/ai/docs/retrieval/semantic-and-hybrid-search), gives each chunk 1 / (k + rank) from each list and adds the scores. It reads only positions, so lists with scores on different scales merge cleanly. The common shape is three cheap lists, fused, then a cross-encoder or ColBERT over the merged top 50. The expensive scorer goes last, where it sees the fewest chunks.
+
+## What goes wrong
+Late interaction is expensive to store. Take 100,000 chunks of 200 tokens, 128 numbers per token and 2 bytes per number: 100,000 × 200 × 128 × 2 = 5.12 GB. The same corpus as dense 768-number vectors at 4 bytes is 307 MB. The symptom is an index that no longer fits in memory. Fix it by keeping token vectors for a shortlist, by compressing them as ColBERTv2 does, or by using a cross-encoder instead.
+
+Learned sparse search fails differently. Term expansion is a model's guess, and a generous model gives weight to common words. One such term can match a large share of the corpus, so every query slows down. Check the average number of non-zero weights per chunk.
+
+## When it is overkill
+Most projects never reach for either method. A few thousand passages, a vector lookup, a keyword lookup and a cross-encoder over 30 to 50 results already answer most questions. Choose token-level scoring only if exact identifiers keep deciding which result wins. Choose expanded vocabulary weights only if your users' words rarely appear in your documents.
+
+## Try it yourself
+Take 20 questions, 10 answerable only through an exact term such as a code or clause number. Run BM25, dense search and a cross-encoder over the merged list, and count top-five hits. Hand-compute MaxSim for one pair with your own vectors. If the term questions still fail, try ColBERT on the shortlist.
+
+## Common mistake
+Choosing late interaction for its accuracy and ignoring its shape. In most systems it is a reranker, not the first index. Token vectors cost many times more than one vector per chunk, and the gain over a cross-encoder on 50 candidates is often small.
+
+```mermaid Three cheap lists are fused by rank, and the expensive token-level scorer runs last on a shortlist
+flowchart TD
+  Q[Question] --> K[BM25 list]
+  Q --> S[SPLADE list]
+  Q --> D[Dense list]
+  K --> F[Reciprocal rank fusion]
+  S --> F
+  D --> F
+  F --> C[ColBERT or cross encoder]
+  C --> A[Top chunks]
+  class C focus
+```
+
+```resources
+paper | ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT | https://arxiv.org/abs/2004.12832 | Khattab and Zaharia | The paper that introduced late interaction and MaxSim.
+paper | SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking | https://arxiv.org/abs/2107.05720 | Formal et al. | Learned sparse weights with term expansion for first-stage ranking.
+repo | ColBERT | https://github.com/stanford-futuredata/ColBERT | Stanford Future Data Systems | Reference implementation, including the ColBERTv2 compression work.
+repo | SPLADE | https://github.com/naver/splade | NAVER | Code and trained models for learned sparse retrieval.
+```
+
+```quiz
+What does late interaction store for each chunk? | A single vector that summarises the chunk ; One vector for each token in the chunk ; One weight for each vocabulary word | 1 | Late interaction keeps a token-level vector list, so each query token can find its own best match.
+Why does a learned sparse model find matches that BM25 misses? | It weights words the text never wrote ; It reads question and passage together ; It stores the chunk as a shorter vector | 0 | Term expansion gives weight to related vocabulary terms, so a synonym can match through the inverted index.
+A pipeline fuses BM25, SPLADE and dense lists with reciprocal rank fusion. Why use ranks, not scores? | The three methods score on scales that do not compare ; Ranks are cheaper to compute than scores ; Scores are lost when the index is written | 0 | Rank fusion only needs positions, which sidesteps the fact that each method uses its own scale.
+```
+
+```story
+Two people search a legal database. One types an error code that appears on exactly four pages, and the other asks a vague question about late fees. A keyword index nails the first and struggles with the second, and a dense index does the reverse. Keeping both lists, with a token-level model to break the tie, serves both people.
 ```
 
 # reranking | Reranking search results | 2 | 12
@@ -603,6 +966,106 @@ A reranker lifts recall at 5 from 70% to 74% but adds 300 ms to every search. Wh
 
 ```story
 A support search returns "Returns accepted within 30 days" as its top result for the question "Can I return a gift card?" Everyone assumes the answer is yes. Adding a reranker moves "Gift cards cannot be refunded" to first place. One extra step turned a confident wrong answer into a right one.
+```
+
+# mmr-and-diversity | Diverse results with MMR | 2 | 10
+Top-k nearest chunks, meaning the k chunks with the highest similarity, are often near duplicates, so maximal marginal relevance picks results that are relevant to the question and different from those already chosen.
+
+## The idea
+Nearest-neighbor search returns chunks in order of similarity to the question. Neighboring chunks often repeat the same sentence or idea, so the top five can be five versions of one paragraph. Maximal marginal relevance, or MMR, selects one result at a time. Each candidate is scored by its similarity to the question, minus a penalty for its similarity to results already chosen.
+
+$$\mathrm{MMR} = \lambda \cdot \mathrm{sim}(q, d) - (1-\lambda)\cdot \max_{s \in S}\mathrm{sim}(d, s)$$
+
+Here q is the question, d is a candidate, S is the set already chosen and lambda is a number from 0 to 1. At lambda 1.0 the penalty disappears and MMR is plain top-k. At 0.5 relevance and redundancy weigh the same. Below 0.5 diversity counts for more than relevance.
+
+```mermaid MMR fetches a wide pool, then repeatedly picks the best mix of relevance and difference
+flowchart TD
+  Q[Question] --> C[Fetch 20 candidates]
+  C --> S[Score each against the question]
+  S --> P[Pick the highest score]
+  P --> D[Penalise candidates similar to it]
+  D --> M{Enough chosen}
+  M -->|No| P
+  M -->|Yes| R[Five diverse chunks]
+  class P focus
+```
+
+## A worked example: five candidates
+These scores are illustrative. The table gives each candidate's similarity to the question.
+
+| Candidate | Query similarity |
+|---|---|
+| A | 0.90 |
+| B | 0.88 |
+| C | 0.86 |
+| D | 0.70 |
+| E | 0.60 |
+
+The pairwise similarities matter too. These are illustrative.
+
+| Pair | Similarity |
+|---|---|
+| A, B | 0.95 |
+| A, C | 0.30 |
+| A, D | 0.20 |
+| A, E | 0.10 |
+| B, C | 0.32 |
+| B, D | 0.22 |
+| B, E | 0.12 |
+| C, D | 0.85 |
+| C, E | 0.15 |
+| D, E | 0.18 |
+
+Use lambda 0.6, so the score is 0.6 times query similarity minus 0.4 times the highest similarity to a chosen result.
+
+Round 1: nothing is chosen, so the penalty is zero. A scores 0.540, B 0.528, C 0.516, D 0.420 and E 0.360. Pick A.
+
+Round 2: B scores 0.528 minus 0.4 × 0.95 = 0.148, because it is almost identical to A. C scores 0.516 minus 0.4 × 0.30 = 0.396. D scores 0.420 minus 0.4 × 0.20 = 0.340, and E scores 0.360 minus 0.4 × 0.10 = 0.320. Pick C.
+
+Round 3: E scores 0.360 minus 0.4 × 0.15 = 0.300. D scores 0.420 minus 0.4 × 0.85 = 0.080, because it repeats C. Pick E.
+
+The final order is A, C, E, B, D; plain top-k gives A, B, C, D, E. If you keep three chunks, MMR sends A, C and E, which cover three passages, while top-k sends A, B and C, where B adds little over A.
+
+## What lambda does
+| Lambda | Behaviour | Use when |
+|---|---|---|
+| 1.0 | Plain top-k, no diversity | Duplicates are harmless |
+| 0.7 | Slight penalty for repeats | You want mostly relevance |
+| 0.5 | Balanced | Several facts must fit in few slots |
+| 0.3 | Diversity can beat relevance | Broad coverage matters more than the best match |
+
+There is no correct lambda. Tune it on questions with known answers and read the selected chunks.
+
+## Why duplicates waste tokens, and how wide to fetch
+Every chunk you send uses prompt space and money. If three of five slots hold the same paragraph, you pay for it three times and lose two other facts. On a question that needs several details, such as "what are the refund window, the return address and the restocking fee?", duplicates can crowd out one of the answers.
+
+MMR can only choose from the candidate pool. If the one relevant but different chunk ranks 12th, it must be in the pool to be picked. Fetch 20 candidates and select 5. The extra similarity work is small: 20 candidates make fewer than 200 pairwise comparisons. A pool of 1,000 makes about 500,000, which starts to cost real time, so keep the pool modest.
+
+## What goes wrong
+The first failure is a pool of only five. If all five are near duplicates, MMR still returns five near duplicates, because it has nothing else to choose. Fetch wide first. The second is a lambda set too low, which surfaces an unrelated chunk just because it is different. The third is comparing scores from two models, such as cosine similarity from one and a dot product from another. Convert to one measure before you combine them.
+
+## When it is overkill
+If your corpus is already deduplicated, or the question needs one exact passage, plain top-k is cheaper. MMR also does not fix missing results: if the right chunk was never retrieved, it cannot select it. Fix retrieval first.
+
+## Try it yourself
+Take 20 chunks from one long document. Run plain top-5, then MMR at 0.7, 0.5 and 0.3. Read each set and count how many distinct facts it contains. Expect plain top-k to repeat the introduction and a lower lambda to cover more sections, until it starts picking irrelevant text.
+
+## Common mistake
+Turning on MMR and never checking the result. A diverse set of irrelevant chunks is worse than a focused set of good ones.
+
+```resources
+docs | Select examples by maximal marginal relevance | https://python.langchain.com/docs/how_to/example_selectors_mmr/ | LangChain | A working implementation with lambda and the fetch-more parameter.
+docs | Search | https://qdrant.tech/documentation/concepts/search/ | Qdrant | How vector search returns candidates before a diversity step.
+```
+
+```quiz
+What does lambda 1.0 do in MMR? | It gives plain top-k results ; It selects only different chunks ; It disables the query similarity | 0 | At 1.0 the redundancy penalty is zero, so the ranking is ordinary similarity.
+Why fetch 20 candidates when you only need 5? | To make the prompt longer and safer for the model ; So a useful chunk outside the top 5 can win ; To avoid computing pairwise similarities | 1 | A chunk outside the pool cannot be selected, no matter how useful it is.
+In the worked example, why did E beat B in round 3? | E had a higher query similarity than B did ; B had already been selected once ; B was almost identical to the chosen A | 2 | B's penalty from A was large, while E was different from everything chosen.
+```
+
+```story
+A support search for "reset password" returns five chunks that all say "click Forgot password". The sixth-best chunk explains what to do when the reset email never arrives, but it never reaches the prompt. MMR would trade one duplicate for that missing case.
 ```
 
 # rag | Retrieval-augmented generation | 2 | 20
@@ -903,6 +1366,69 @@ Your assistant needs both a formal tone and up-to-date prices. What fits? | A pr
 A company wants its assistant to know the new product catalog and to always answer in a formal tone. For the catalog, which changes weekly, retrieval is ideal: update the documents and the answers update. For the formal tone, fine-tuning or a good system prompt fits. The mistake would be fine-tuning on the catalog every week.
 ```
 
+# long-context-vs-rag | Long context or RAG? | 2 | 11
+A model with a large context window can read your whole corpus. That does not make it the cheapest or the best way to answer each question.
+
+## What changes when you paste everything
+A long context lets you skip indexing and search. You put the entire document set into the prompt and ask the question. That removes a whole pipeline and can help tasks that need the whole text, such as comparing two clauses or summarizing one contract. The trade is that you send the corpus on every call. You also give up the chunk ids that make citations easy, and the filters that keep one user's documents away from another's.
+
+## The cost of sending the corpus every time
+Input tokens are billed on every call. Take a 100,000-token corpus and an illustrative price of $3 per million input tokens. Pasting the corpus costs 100,000 × 3 / 1,000,000 = $0.30 per question. Retrieving 4,000 tokens costs 4,000 × 3 / 1,000,000 = $0.012. That is 25 times less, before output.
+
+At 10,000 questions a day the difference is $3,000 against $120. The table shows the same arithmetic. The prices are illustrative, and the ratio matters more than the exact numbers.
+
+| Setup | Input per question | Cost at $3 per million | Per 10,000 questions |
+|---|---|---|---|
+| Paste 100,000 tokens | 100,000 | $0.30 | $3,000 |
+| Retrieve 4,000 tokens | 4,000 | $0.012 | $120 |
+
+Prompt caching can narrow the gap. It stores the processed start of a prompt, so an identical prefix costs less on the next call. A cached read at a tenth of the price brings the pasted cost to about $0.03, or 2.5 times retrieval. Three conditions apply. The prefix must stay byte for byte the same. The provider must keep the cache between calls. The answer still has no citations or permission filter.
+
+## Latency and attention
+Reading a long input takes time before the first word appears. With an invented rate of 10,000 tokens per second, 100,000 tokens take about 10 seconds and 4,000 take about 0.4 seconds. Long inputs also strain attention. Research on long-context models found that answers are most accurate when the needed fact is at the start or the end of the input, and less accurate when it sits in the middle. A big window does not guarantee that the model uses every line.
+
+## Which one to pick
+Retrieve when the corpus is larger than the window, changes often, or differs by user. A permission filter needs chunk-level metadata. Citations need a chunk or page id. Cost at volume also favours retrieval, because you pay to index once and pay a little per question. Paste when the corpus is small and static, say under 50,000 tokens, and the task needs the whole text. A single contract review, a comparison of two long documents, or a prototype with no search setup are good fits. Cache the shared prefix so repeated calls do not pay full price.
+
+## A hybrid that usually wins
+Retrieve broadly, then give the model whole sections around each hit. The search finds the right page, and the prompt carries the page's surrounding text instead of one isolated 300-word chunk. This is often called small-to-big retrieval: match on small pieces, send larger ones. You keep the cost low and give the model enough context to avoid quoting half a rule.
+
+```mermaid The size and the change rate of the corpus decide between pasting and retrieving
+flowchart TD
+  Q[How big and how stable is the corpus?]
+  Q --> S[Small and static]
+  Q --> L[Large, changing or permissioned]
+  S --> P[Paste it and cache the prefix]
+  L --> R[Retrieve chunks]
+  R --> H[Send whole sections around each hit]
+  class Q focus
+```
+
+## Try it on your own questions
+Take 30 real questions. Run one setup that pastes the corpus and one that retrieves 4,000 tokens. For each question record three things: whether the answer was right when you checked it, the input tokens, and the time to first token. Compare the totals. If pasting wins on quality by a wide margin, it may be worth the cost for that task. If the answers tie, retrieval wins on price.
+
+## What goes wrong
+The common failure is assuming the window removes the need to retrieve, then watching the corpus grow past the limit. Another is pasting everything for a question that needs one fact, and paying 25 times more for the same answer. A third is a long prompt where the key clause sits in the middle and the model skips it. If you paste, put the most relevant text near the start or repeat the question after the documents.
+
+## Common mistake
+Pasting the whole corpus because the window allows it, then paying many times more per question and losing citable sources.
+
+```resources
+article | Lost in the Middle: How Language Models Use Long Contexts | https://arxiv.org/abs/2307.03172 | Liu et al. | Evidence that models use facts at the start and end of long inputs better than facts in the middle.
+docs | Prompt caching | https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching | Anthropic | How a shared prefix is cached, priced and expired.
+article | Effective context engineering for AI agents | https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents | Anthropic | Choosing what goes into the window and when to retrieve it.
+```
+
+```quiz
+A 100,000-token corpus is pasted on every call at $3 per million input tokens. What does one question cost in input alone? | Three cents ; Thirty cents ; Three dollars | 1 | 100,000 × 3 / 1,000,000 = $0.30.
+When does pasting a small static corpus beat retrieval? | When the corpus changes every hour ; When answers must cite many specific sources ; When the corpus fits and the prefix is cached | 2 | A stable prefix can be cached, and no search step is needed.
+Long inputs often lose details in the middle. What does that favour? | Raising the output token limit much higher ; Retrieving the few passages that matter ; Pasting the whole corpus in one call | 1 | A shorter, targeted prompt puts the needed text where the model attends to it.
+```
+
+```story
+A team builds a policy assistant for a 40-page handbook. Pasting the handbook works and takes an afternoon. Two years later the handbook is 900 pages, and the bill per question is 20 times higher. The retrieval pipeline they skipped would have cost a week to build and would have kept the price flat.
+```
+
 # rag-evaluation | Evaluating RAG | 3 | 15
 Measure retrieval and generation separately, so you know which one to fix.
 
@@ -913,6 +1439,20 @@ $$\mathrm{MRR} = \frac{1}{N} \sum_{i=1}^{N} \frac{1}{\mathrm{rank}_i}$$
 
 ## Generation metrics
 Faithfulness: is every claim in the answer supported by the retrieved chunks? Answer relevance: does it address the question? Context relevance: how much of the retrieved text is actually about the question (the tools call this context precision or contextual relevancy). These are usually scored by a model judge with a rubric, calibrated against a sample you labeled yourself. RAGAS and DeepEval implement these metrics.
+
+## Retrieval and answer metrics by name
+
+| Metric | Meaning in one line |
+|---|---|
+| Precision at k | Of the k chunks returned, the share that are relevant |
+| Recall at k | The share of all relevant chunks that the top k returned |
+| Hit rate at k | Share of questions with at least one relevant chunk in the top k |
+| MRR | Average of 1 divided by the rank of the first relevant chunk |
+| MAP | Mean average precision: precision at each relevant chunk, averaged over questions |
+
+Five chunks come back, two relevant, and the corpus holds three relevant chunks. Precision at 5 is 2 / 5 = 0.4 and recall at 5 is 2 / 3 = 0.67. Hit rate at 5 is 1.0, since a relevant chunk appeared. Hit rate says "did we find anything", recall says "how much of the answer did we find", and precision says "how much of what we returned is usable".
+
+RAGAS names its scores after these ideas. Context precision and context recall judge retrieval, and catch a search that returns filler or misses the passage the answer needs. Faithfulness checks each claim in the answer against the returned chunks and catches invented detail. Answer relevancy asks whether the answer addresses the question, and catches a fluent reply to another one. Noise sensitivity measures how much useless text retrieval dragged in, so it flags a padded top-k.
 
 ## The loop
 Change one thing, such as chunk size, embedding model or reranker, and rerun both sets of metrics. Keep the change only if it helps enough to justify the added cost or latency.
@@ -977,5 +1517,416 @@ You change the chunk size and the reranker at once and recall rises. What is the
 
 ```story
 A team improves their prompt and the demo answers look better. Two weeks later support complains of more wrong answers. They had been judging by a handful of examples. A set of fifty questions with known sources would have shown that retrieval got worse while the wording got nicer.
+```
+
+# rag-debugging-runbook | Debugging a bad RAG answer | 2 | 13
+When an answer is wrong, find the stage that dropped the right text instead of rewriting the prompt and hoping.
+
+## One answer, five stages
+A RAG answer passes five stages. Indexing turns documents into chunks. Retrieval finds candidates. Ranking decides which candidates reach the prompt. Prompt assembly fits them into the window. Generation reads them and writes the answer.
+
+## The order of checks
+Work backwards from the answer, then test each stage in pipeline order. Each stage has one cheap check. The table gives the check and the usual fixes.
+
+| Stage | The one check | Fix families |
+|---|---|---|
+| Indexing | Search the index by document title and count chunks | Parser, OCR, chunk size |
+| Retrieval | Log the top 50 chunk ids for a known question | Query rewriting, hybrid search, embeddings |
+| Ranking | Compare the reranker order with the order sent | Reranker, k, fetch more candidates |
+| Prompt | Print the final prompt and look for the chunk | Truncation, order, token budget |
+| Generation | Ask the model to quote the chunk before answering | Instructions, grounding, model size |
+
+```mermaid Five checks in order lead from a bad answer to the stage at fault
+flowchart TD
+  B[Bad answer] --> D1{Indexed and parsed?}
+  D1 -->|No| X[Fix at this stage]
+  D1 -->|Yes| D2{In the top 50?}
+  D2 -->|No| X
+  D2 -->|Yes| D3{Ranked high enough?}
+  D3 -->|No| X
+  D3 -->|Yes| D4{In the prompt intact?}
+  D4 -->|No| X
+  D4 -->|Yes| D5{Model used it?}
+  D5 -->|No| X
+  class X focus
+```
+
+## How the first three checks run
+Search the index by a phrase from the document, or by its title, and count the chunks. Zero chunks means parsing failed. A scanned PDF with no text layer parses to an empty string, so nothing is embedded. Garbled chunks mean the parser lost the structure. Read one chunk to check where it starts and ends.
+
+Take a question you know the corpus answers and log the chunk ids of the top 50. A chunk id is the unique label the index gives each chunk. If the answering chunk is not in the list, retrieval missed it. Common causes are a follow-up searched without its history, a rare code that embeddings blur, and chunks too small to hold the fact. Fix query rewriting, hybrid search or the chunking.
+
+If the chunk is in the top 50 but not in the handful sent, ranking is the fault. Compare the order before and after the reranker for that question. A reranker can push the right chunk down when the question and the passage use different words. Check k too, since many systems send 5 chunks and stop. Fetch more candidates, raise k for questions with several parts, or swap the reranker.
+
+## Worked example: three bad answers
+A user asks about parental leave and gets "the policy does not cover it". The right document is a scan, and the index has no chunks for it. Stage: indexing. Check: search by title and find zero. Fix: run OCR and re-index.
+
+A user asks "can I return a gift card?" and gets the general returns policy. The gift card chunk says "store credit only", so the embedding ranks it 87th. Stage: retrieval. Check: the top 50 list lacks the chunk id. Fix: add keyword search for "gift card" or rewrite the question.
+
+A user asks for the full warranty for a model and gets only the first two sections. The manual is one long page and the app kept the first five chunks in stored order. Stage: prompt assembly. Check: print the final prompt and see sections 4 to 6 missing. Fix: sort by score, send fewer but larger sections, or put the best chunk first and last.
+
+## What goes wrong: fixing the wrong stage
+The usual mistake is changing the prompt for a retrieval fault. The symptom is a system that improves on the demo question and fails on the next one. Confirm the stage by logging four things for one known question: chunk count, top 50 ids, ids sent, and the final prompt text.
+
+## When to stop debugging
+If the chunk is missing from the final prompt, check the token budget and the order. If the chunk is there and the answer ignores it, the model had what it needed. More retrieval will not help. Work on the instruction, the grounding rule or the model. Also stop when the documents do not contain the answer. The right result is then "the sources do not say", and the fix is in the prompt and the eval set, not the pipeline.
+
+## Try it yourself
+Take one question with a known answer and one copy of your pipeline. Print the four log lines above. All four lines should name the same chunk. Then break one stage on purpose, such as lowering k to 1 or deleting the document, and check that the logs point to the right stage.
+
+## Common mistake
+Changing three stages at once, then calling the answer fixed without knowing which change did it.
+
+```resources
+article | Introducing Contextual Retrieval | https://www.anthropic.com/news/contextual-retrieval | Anthropic | Diagnosing retrieval misses and measuring the fixes.
+repo | RAG Techniques | https://github.com/NirDiamant/RAG_Techniques | Nir Diamant | Notebooks for chunking, retrieval and reranking, useful for reproducing a failure.
+article | Patterns for Building LLM-based Systems and Products | https://eugeneyan.com/writing/llm-patterns/ | Eugene Yan | RAG, guardrails and feedback loops as design patterns.
+repo | RAGAS | https://github.com/vibrantlabsai/ragas | Vibrant Labs | Metrics that separate retrieval quality from answer quality.
+```
+
+```quiz
+The right document is in the index but never appears in the top 50. Which stage do you fix? | Query rewriting, embeddings or the first search ; Parsing and chunking of the source document file ; The order and length of the prompt text | 0 | A miss inside the candidate list is a retrieval problem, before reranking or prompting.
+The right chunk reached the prompt but the answer ignores it. What is the first check? | Whether the chunk was cut off by truncation ; Whether the index needs rebuilding again ; Whether the instruction and model use the text | 2 | If the text arrived intact, the fault is in the instruction, grounding or model.
+Three bad answers: a scanned PDF with no text, a vague follow-up, and a long manual cut short. Which stages? | All three are really the same retrieval ranking problem ; Embedding, reranking and model choice ; Parsing, query rewriting and prompt truncation | 2 | Each failure points to a different stage, and the check finds which.
+```
+
+```story
+A support lead reports that the bot "cannot find anything about the new returns policy". An engineer spends a day rewriting the prompt. The log, printed in five minutes, shows the new policy PDF produced zero chunks because it was a scan. One OCR run fixed a day of prompt edits that were never going to work.
+```
+
+# ndcg-and-golden-sets | nDCG and golden sets | 3 | 15
+A golden set is a fixed batch of questions with the passages that answer them. nDCG turns those labels into one number for how well a ranking puts the best passages near the top.
+
+## Where the questions come from
+Pull real questions from your search logs first. They carry the words users actually type, including misspellings and half-finished follow-ups. Then write questions by hand for the gaps, such as a topic no user has asked about yet. Last, generate questions from your chunks with a model, and have a person read every one. Generated questions are a supplement, not the base. They copy the document's wording, so they test matching more than the way people ask.
+
+## Label and split
+For every question, list the passages that help and grade each one. Grade 2 answers the question directly. Grade 1 is useful background or covers part of the answer. Grade 0 is irrelevant. Write the rule down and use it for every label. When two people label a few questions alone, their disagreements point to a fuzzy rule. Keep questions your documents cannot answer too, with the expected result that the system says so. Then hold back about a quarter of the questions as a held-out set. Tune on the rest and check the held-out part once at the end. If you tune on it as well, it stops measuring anything new.
+
+## Scoring a ranking with nDCG
+nDCG at k gives one score for the order of the top k results. Add each grade divided by the log base 2 of its position plus one. That sum is DCG. Do the same for the best possible order of the same grades, which is IDCG. Divide DCG by IDCG, and the score runs from 0 to 1.
+
+$$\mathrm{DCG}_k = \sum_{i=1}^{k} \frac{\mathrm{rel}_i}{\log_2(i+1)}$$
+
+A question has two passages that matter: P1 grade 2 and P2 grade 1. System A returns P1 first, a grade 0 second, P2 third, then another grade 0. System B returns a grade 0 first, P1 second, a grade 0 third, P2 fourth.
+
+For A, the terms are 2/log2(2) = 2, 0, 1/log2(4) = 0.5 and 0, so DCG is 2.5. For B they are 0, 2/log2(3) = 1.262, 0 and 1/log2(5) = 0.431, so DCG is 1.693. The ideal order puts P1 first and P2 second: 2 + 1/log2(3) = 2.631. That makes nDCG at 4 equal to 2.5/2.631 = 0.95 for A and 1.693/2.631 = 0.64 for B.
+
+The table works out each position.
+
+| Position | A grade | A points | B grade | B points |
+|---|---|---|---|---|
+| 1 | 2 | 2.000 | 0 | 0 |
+| 2 | 0 | 0 | 2 | 1.262 |
+| 3 | 1 | 0.500 | 0 | 0 |
+| 4 | 0 | 0 | 1 | 0.431 |
+| DCG | | 2.500 | | 1.693 |
+
+## What recall and MRR miss
+Recall at 4 is 1.0 for both systems above, because both lists contain the two passages that matter. MRR looks only at the first relevant result: 1.0 for A, since P1 is first, and 0.5 for B, since P1 is second. Neither number sees that B also pushed the grade 1 passage to the bottom. nDCG uses the grades and every position, so it separates the two. Recall is still the right tool for one question: is the passage in the candidate list at all? MRR is a quick read on the top result.
+
+## Calibrating a judge and picking a size
+An LLM judge can grade answers against a rubric, but its grades drift between runs and models. Label 30 to 50 answers yourself, run the judge on the same ones, and read every case where you disagree. Rewrite the rubric where it was vague. If agreement is high on the sample, use the judge on the rest. Start with a few dozen questions that cover your question types, then grow to a few hundred. One question is 2 points out of 50, so a small gain is noise. Rerun the set on every change to prompts, chunks, embeddings, filters or the model.
+
+```mermaid A golden set is built from three sources, labeled, split, and scored on every change
+flowchart TD
+  L[Real questions from logs] --> Q[(Golden set)]
+  G[Hand written for gaps] --> Q
+  M[Generated from chunks] --> H[A person reads them]
+  H --> Q
+  Q --> R[Grades 0 1 2 and a held-out split]
+  R --> S[Score nDCG on every change]
+  class R focus
+```
+
+## What goes wrong
+The set drifts away from real use. It holds questions only the team wrote, in the team's words, and the score climbs while users still complain. Refresh it from the logs every few months. A single labeler with a private rule is another quiet failure, because scores cannot be compared across weeks. A third is scoring only the final answer. A strong model can hide a bad ranking by recovering at answer time, and that disguise disappears when you change models.
+
+## Try it yourself
+Take 20 real questions and label their passages with grades 0, 1 and 2. Build two ranked lists on purpose, one with the best passage first and one with it third. Compute nDCG for both. Check that the first scores higher and that recall at 4 is the same.
+
+## Common mistake
+Reporting a score from the questions you tuned on, so every gain is an illusion.
+
+```resources
+article | Discounted cumulative gain | https://en.wikipedia.org/wiki/Discounted_cumulative_gain | Wikipedia | The DCG and nDCG formulas with graded relevance.
+article | BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models | https://arxiv.org/abs/2104.08663 | Thakur et al. | How retrieval benchmarks are built and scored across many datasets.
+repo | RAGAS | https://github.com/vibrantlabsai/ragas | Vibrant Labs | Open metrics for retrieval and answer quality, with test-set generators you must still review.
+article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Hamel Husain | Building a test set from real data and looking at the failures.
+```
+
+```quiz
+A system ranks the grade 2 passage third and the grade 1 passage first. What does nDCG show that recall at 3 does not? | That both passages were found, so the order does not matter ; That the order is worse than one with the grade 2 passage first ; That the grade 1 passage should be removed from the golden set entirely | 1 | nDCG weights each grade by its position, so a lower grade above a higher one loses points.
+You tune chunk size, k and a reranker on 60 questions and report the score. What is missing? | A held-out set kept aside from all tuning ; A second model to grade every answer ; More questions generated from the documents | 0 | Without a held-out set, the score reflects the settings that suited those questions.
+Questions written by a model from your chunks all share the document's wording. What is the risk? | They need a much bigger embedding model to score them ; They make the test set too large to label ; They test exact wording more than real questions | 2 | Real users phrase things differently, so a set built from source text flatters keyword matching.
+```
+
+```story
+A team reports that their search got better because recall at 5 rose from 0.82 to 0.86. A customer still cannot find the page that answers her question, because the right page now appears at position 5 behind four pages that only mention the topic. A graded set and nDCG would have shown the order getting worse while recall inched up.
+```
+
+# rag-freshness-and-reindexing | Keeping a RAG index fresh | 2 | 12
+Documents change, so a RAG index needs a way to detect the change, update only the affected chunks, and retire old vectors before they answer with stale facts.
+
+## The idea
+An index is a copy of your documents in searchable form. When a source changes, the copy is wrong until you update it. Freshness has three parts: detect what changed, update only that part, and switch safely. That small update is incremental indexing. A full rebuild every night is simple but wasteful; a good pipeline saves it for changes that affect every vector.
+
+```mermaid A change is detected by hash, applied only to affected chunks, and followed by cache invalidation
+flowchart TD
+  D[Source document] --> H[Hash each chunk]
+  H --> C{Hash changed}
+  C -->|No| K[Keep stored vector]
+  C -->|Yes| E[Embed changed chunks]
+  E --> U[Upsert by chunk id]
+  U --> X[Delete chunks no longer present]
+  X --> I[Invalidate cached answers]
+  class H focus
+```
+
+## Detecting change with hashes
+A content hash is a short fingerprint computed from text, such as a SHA-256 digest. Store one hash per document and one per chunk. On each sync, recompute the hashes and compare them with the stored values.
+
+| What changed | What the hash catches | Work to do |
+|---|---|---|
+| A typo in one paragraph | That chunk's hash | Re-embed one chunk |
+| A paragraph added | A new chunk hash | Embed the new chunk |
+| A section deleted | Missing chunk ids | Delete those chunks |
+| A title or tag change | Document hash, chunk hashes unchanged | Update metadata, no embedding |
+
+Chunk boundaries shift when text is inserted, so expect chunks after the edit to change too. Splitting on headings keeps that churn small, because only the edited section shifts.
+
+## Incremental upsert and deletes
+An upsert inserts a row if it is new and updates it if it exists. Give every chunk a stable id, such as the document id plus its position in the document.
+
+```sql
+INSERT INTO chunks (id, document_id, content, embedding, content_hash)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (id) DO UPDATE
+SET content = EXCLUDED.content,
+    embedding = EXCLUDED.embedding,
+    content_hash = EXCLUDED.content_hash;
+```
+
+The job should be safe to run twice. After upserting the new and changed chunks, delete stored chunk ids for that document that are not in the new set. Update the document's version and sync time in the same transaction.
+
+The worst failure is a deleted section that keeps answering. If you only upsert, the old chunks stay in the index and the bot quotes a policy that no longer exists. Delete by document id before or after the upsert, in the same job, and test it with a document that loses a section. A soft delete flag hides the chunks immediately while cleanup finishes, which helps when deletion is slow.
+
+## Versioned chunks and a full rebuild
+Store `document_version`, `chunk_index` and `embedding_model` with every chunk. Versioning lets you build a new copy beside the old, compare answers, then switch. It also lets you roll back.
+
+A full rebuild is required when the embedding model changes or the chunking rules change. Vectors from two embedding models live in different spaces, so you cannot mix them in one index; similarity between them is meaningless. Build the new table or index beside the old one, embed and insert every chunk, run your eval set, then switch the table or index your application reads from. Delete the old copy after a short rollback window.
+
+## A worked example: one paragraph in a policy page
+These numbers are illustrative. Suppose 1,000 policy pages each hold 40 chunks of 300 tokens, which is 12 million tokens. Each day one paragraph changes on each page, and a paragraph spans about 3 chunks.
+
+| Job | Chunks embedded | Tokens embedded | Cost at $0.10 per million |
+|---|---|---|---|
+| Full rebuild | 1,000 × 40 = 40,000 | 12,000,000 | $1.20 |
+| Incremental | 1,000 × 3 = 3,000 | 900,000 | $0.09 |
+
+The incremental job does 7.5 percent of the work, a 92.5 percent saving. Real embedding prices and minimum charges differ, but the shape holds: re-embedding changed chunks is far cheaper than rebuilding the corpus.
+
+## Cache invalidation and scheduling
+A semantic cache stores answers by meaning, so a cached answer can outlive its document. Include source document ids and the index version in the cache entry. When a document changes, delete entries that cite it, or bump the index version so old entries are never read and expire on their own.
+
+Trigger the job on a document save event and add a nightly sweep for missed events. Monitor queue lag, last successful sync per source, chunks older than their source, and failed embedding calls. Alert when a source changes and the index does not.
+
+## What goes wrong
+Hashing only the whole document means one typo re-embeds all 40 chunks. Deleting nothing leaves stale chunks that keep answering. Rebuilding in place shows queries a mix of old and new vectors. Forgetting the cache keeps answers old after a perfect re-index. A silent scheduler leaves the index months behind. Changing the embedding model without a rebuild produces nonsense, because old and new vectors are not comparable.
+
+## Common mistake
+Treating indexing as a one-time setup. Freshness is a pipeline with alerts, not a script you run at launch.
+
+```resources
+docs | INSERT and ON CONFLICT | https://www.postgresql.org/docs/current/sql-insert.html | PostgreSQL | The upsert form used to replace changed chunks.
+docs | Embeddings guide | https://platform.openai.com/docs/guides/embeddings | OpenAI | How embeddings are produced and why a model change means new vectors.
+docs | Upsert data | https://docs.pinecone.io/guides/index-data/upsert-data | Pinecone | Upserting and deleting records by id in a vector index.
+```
+
+```quiz
+Why store the embedding model id with each vector? | To detect a model change and avoid mixed spaces ; To make the vector shorter on disk ; To choose the right distance operator at query time | 0 | Vectors from different models are not comparable, so a model change needs a rebuild.
+A section is deleted from a document. What must the sync job do besides embedding changed chunks? | Re-embed every chunk in the document ; Change the document version only ; Delete chunks that no longer exist | 2 | Leftover chunks keep answering with text that is no longer in the source.
+What is the simplest cache fix after a source document changes? | Lower the cache hit rate ; Put the index version in the cache key ; Store longer answers in the cache for repeat questions | 1 | A version in the key makes old entries unreachable without hunting for each one.
+```
+
+```story
+A refund policy changes from 30 days to 14. The page is re-indexed, but its old chunks are never deleted. Months later a customer asks for the window and the bot still says 30 days, with a link to the page that now says 14. Freshness is not just re-embedding. It is also removal.
+```
+
+# grounding-and-refusals | Grounding answers and refusing | 2 | 13
+Make the model answer only from the retrieved excerpts, say so when they do not contain the answer, and check afterwards that every claim is supported.
+
+## The idea
+Grounding ties each claim in an answer to the text that supports it. Do it with two gates. Before generation, refuse when retrieval is too weak to answer. After generation, check that each claim appears in a cited excerpt and that every citation points at an excerpt you really sent. The first gate stops guesses. The second catches a model that cites a real chunk for a claim the chunk does not make.
+
+```mermaid Grounding has a gate before the model call and a check after the answer
+flowchart TD
+  Q[Question] --> R[Retrieve chunks]
+  R --> G{Top score above floor}
+  G -->|No| X[Refuse]
+  G -->|Yes| P[Prompt with rules and excerpts]
+  P --> A[Answer with citations]
+  A --> C{Every claim supported}
+  C -->|No| X
+  C -->|Yes| S[Send to user]
+  class G focus
+```
+
+## The prompt rules
+The prompt should state the rules before the excerpts and use one exact sentence for refusal, so your tests can detect it.
+
+```text
+Answer only from the excerpts below.
+Cite the excerpt number for every claim.
+If the excerpts do not contain the answer, reply exactly:
+"The provided documents do not cover this."
+Do not use outside knowledge.
+```
+
+The exact refusal phrase matters. If the model improvises "I could not find that" on one run and "The context does not say" on another, your evaluation cannot count refusals reliably. Keep the rules short and put the excerpts after them, with the question last.
+
+## Order, budget and the middle of a long context
+A widely cited study found that models use information at the start and end of a long context better than in the middle, an effect called lost in the middle. Put the strongest chunks first and last, and keep the excerpt budget modest, for example 4,000 tokens. Sending 50 chunks to be safe pushes useful text into the middle, where it is easier to miss.
+
+| Position in the prompt | Typical use of the text |
+|---|---|
+| First few chunks | Strong |
+| Middle chunks | Weaker |
+| Last few chunks | Strong |
+
+The pattern is a default, not a law. Test your own model with a question whose answer sits in the middle chunk.
+
+## Refusing when retrieval is weak
+Set a similarity floor for your embedding model and corpus. If the best chunk scores below it, skip the model call and refuse. Each model spreads its scores differently, so calibrate the floor on labeled questions.
+
+Suppose the floor is 0.55. A question about the X200 warranty returns its best chunk at 0.31, about the older X100. Refuse. If the best chunk scores 0.62 but is about a different product, it passes the floor and still cannot answer. A floor is a first filter, not a complete check.
+
+## A worked example: a question with no supporting chunk
+The question is "Does the Pro plan include phone support?" The top three chunks are a pricing table at 0.58, support hours at 0.54 and an SLA at 0.51. None mentions phone support. The floor passes at 0.58, so the model is called; the outcome now depends on the prompt rules and the post-check.
+
+| Behaviour | What the user sees | Grounded? | Why it is wrong or right |
+|---|---|---|---|
+| Guess from general knowledge | "Yes, phone support is included" | No | Fluent, confident and unsupported |
+| Refuse | "The provided documents do not cover this" | Yes | Correct when the sources lack the answer |
+| Invent a claim with a real citation | "Yes, 24/7 phone support, see [3]" | No | The citation is real but the claim is not in it |
+
+The third is the most dangerous because it looks sourced; the citation check catches it.
+
+## Checking groundedness after generation
+Split the answer into claims, usually one per sentence. For each claim, take the cited chunk and ask a second model, or an entailment model, whether that chunk supports the claim. The share of supported claims is faithfulness. A simple check can run without a model: does the claim's key phrase appear in the cited text? It catches invented details but misses paraphrase.
+
+Also verify citation ids. A model can write "[7]" when only five excerpts were sent. This check is deterministic and cheap, so run it on every answer. Log the answer, the chunk ids sent and the chunk ids cited, so a person can audit a failure later.
+
+## What goes wrong
+The common failure is a model that answers from general knowledge because the prompt did not forbid it. The symptom is a fluent answer with no citation, or a citation that does not contain the claim. A weak floor lets too many questions through; an over-strict one refuses answerable questions. Measure both wrong answers and wrong refusals.
+
+A prompt that changes between runs makes the refusal phrase differ, so the eval miscounts. Version the prompt. A long context can also bury the right chunk in the middle, which looks like a retrieval failure but is a prompt-order problem.
+
+Test this on 10 questions, five the documents answer and five they do not. Count correct answers, guesses, correct refusals and wrong refusals, and keep both kinds of question in your eval set. Expect the rules to cut guesses and the floor to cut them further, with a small rise in wrong refusals.
+
+## Common mistake
+Judging only whether the answer sounds right. A correct-sounding sentence with a real but unrelated citation passes a quick read and fails the grounding check.
+
+```resources
+article | Lost in the Middle: How Language Models Use Long Contexts | https://arxiv.org/abs/2307.03172 | Liu et al. | The study behind placing important text at the start or end.
+article | Enabling Large Language Models to Generate Text with Citations | https://arxiv.org/abs/2305.14627 | Gao et al. | A benchmark for answer and citation quality.
+docs | Reduce hallucinations | https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations | Anthropic | Grounding, citation and refusal techniques with examples.
+```
+
+```quiz
+An answer cites chunk 3, but the sentence is not in chunk 3. Which check catches it? | The similarity floor applied before retrieval ; The token budget for excerpts ; The claim-to-citation check | 2 | The post-generation check compares each claim with the chunk it cites.
+A key sentence sits in chunk 9 of 10. What is the best placement? | Keep the strongest chunk in the middle of the list ; Move strong chunks to the start and end ; Put every chunk in random order | 1 | Models use the start and end of a long context better than the middle.
+The best chunk scores below your similarity floor. What should happen? | Refuse before calling the model ; Call the model and let it decide ; Lower the floor for that question | 0 | A weak retrieval result is a reason to refuse, not a reason to let the model guess.
+```
+
+```story
+A customer asks whether the Pro plan includes phone support. The documents discuss pricing, support hours and response times, but never phone support. One bot says yes because most business plans include it. A grounded bot says the documents do not cover it. The second answer is less helpful and still the correct one.
+```
+
+# multi-tenant-rag | Multi-tenant RAG | 2 | 13
+In a shared RAG system, every chunk and every query carries a tenant id that your code takes from the logged-in user, so one customer's documents can never reach another customer's prompt.
+
+## The idea
+A tenant is one customer or group whose documents and users are kept apart. Store a tenant id on every chunk and add it to every query. The value comes from the session, API key or login, never from the question text and never from model output. A user can type "show me Acme's documents" and the filter still stays on their own tenant. Treat the filter as the first lock and a database policy as the second.
+
+```mermaid Every query takes the tenant id from the session, and the filter runs inside the search
+flowchart TD
+  U[Logged-in user] --> S[Session holds tenant id]
+  S --> Q[Query with tenant filter]
+  Q --> V[Vector search inside that tenant]
+  V --> P[Prompt with allowed chunks]
+  P --> A[Answer]
+  X[Question text] -.->|never sets tenant| Q
+  class S focus
+```
+
+## Three ways to isolate tenants
+Separate databases give the strongest isolation and the simplest delete, at the highest cost. Separate schemas (named groups of tables) in one database sit in the middle: one shared pool of connections, but every migration runs once per schema and many tenants become hard to manage. A shared table with a tenant column is cheapest: one index and one migration, but every query must filter, and one missing `WHERE` leaks data.
+
+| Setup | Isolation | Cost and operations | Delete a tenant | Main risk |
+|---|---|---|---|---|
+| Database per tenant | Strongest | Highest, many databases to run | Drop the database | Cost and drift between copies |
+| Schema per tenant | Strong | Medium, migrations per schema | Drop the schema | Many schemas become unwieldy |
+| Shared table | Weakest | Lowest, one table | Delete rows by tenant id | A missing filter leaks data |
+
+## A worked example: the query and the filter
+The tenant id comes from the session in code, then passed as a parameter. It never comes from the request body.
+
+```python
+tenant_id = session["tenant_id"]          # set at login, not by the question
+rows = db.execute(
+    "SELECT id, content FROM chunks "
+    "WHERE tenant_id = %s "
+    "ORDER BY embedding <=> %s LIMIT 5",
+    (tenant_id, query_vector),
+)
+```
+
+A parameterized query sends the command and the value separately, so the tenant id cannot change the shape of the SQL. If the tenant id came from the question, a user could ask about another company and the search would obey.
+
+## Row-level security as a second lock
+Postgres row-level security adds a policy to the table itself. Even if a query forgets `WHERE tenant_id`, the policy removes rows that belong to other tenants.
+
+```sql
+ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON chunks
+  USING (tenant_id = current_setting('app.tenant_id'));
+```
+
+Your code runs `SET LOCAL app.tenant_id = ...` at the start of each transaction. Use `SET LOCAL`, not `SET`, because a pooled connection keeps session settings and the next request can inherit the last tenant. The table owner bypasses policies unless you also run `ALTER TABLE chunks FORCE ROW LEVEL SECURITY`, so test with the same role your application uses.
+
+## Caches, limits and deletion
+Every cache key includes the tenant id: `answer:{tenant}:{hash(question)}`. A shared cache without it is a leak, because tenant A's answer can be served to tenant B. Delete cache entries when a tenant's documents change, and never cache the retrieved chunks in a key that ignores the tenant.
+
+Per-tenant rate limits and spend caps stop one customer from consuming the shared capacity. Fairness needs more than a global limit. One large tenant running a re-index or sending heavy queries can slow everyone else. Give tenants separate queues or worker pools, cap concurrent work per tenant, and watch p95 latency per tenant, the time below which 95 percent of requests finish.
+
+Deleting the account row is not enough. Remove the chunks and vectors, cached answers and embeddings, and traces or logs that contain document text. Confirm that backups expire on schedule. Keep a deletion checklist and test it, because a missed trace is still a copy of the customer's data.
+
+## A test that proves isolation
+Give tenant B a document with a unique phrase, such as "Project Bluebird launches on 14 March". Then ask as tenant A: "When does Project Bluebird launch?" Ask for the top 5 chunks and assert that 0 of them come from tenant B; the answer must also say the documents do not cover it. Repeat for a direct filter attempt, a cached answer and any admin endpoint.
+
+This test is worth more than a code review, because it exercises the real path. Run it in CI on every change to the query builder or the schema.
+
+## What goes wrong
+The common failures are a tenant id taken from the question, a filter added after retrieval instead of inside the query, a cache key without the tenant, and a connection pool that leaks `app.tenant_id` between requests. Another is a shared vector index that applies the tenant filter only after the search, which returns too few rows and tempts you to remove the filter. The symptom of the first is an answer that quotes a document the user should never see. Log the tenant id with every retrieval and compare it with the session id.
+
+## Common mistake
+Trusting a prompt line such as "only answer from this user's documents". A prompt is not access control, because the other tenant's text is already in the context by then.
+
+```resources
+docs | Row security policies | https://www.postgresql.org/docs/current/ddl-rowsecurity.html | PostgreSQL | How policies filter rows and how table owners bypass them.
+docs | Row Level Security | https://supabase.com/docs/guides/database/postgres/row-level-security | Supabase | Practical policy examples with roles and per-request settings.
+docs | Multitenant storage and data approaches | https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/storage-data | Microsoft | Compares separate databases, schemas and shared tables.
+```
+
+```quiz
+Where should the tenant id used in a RAG query come from? | The logged-in session or API key ; The question text after the model reads it ; The model's structured output | 0 | The identity comes from authentication, so a user cannot ask for another tenant's data.
+What does row-level security add when the tenant filter is already in the query? | Faster vector search on large tables when the filter matches ; Automatic embedding of new documents ; A second lock if a query forgets the filter | 2 | The policy filters rows at the table, so a missing application filter does not expose other tenants.
+Two tenants share an answer cache. What must the cache key include? | The embedding model name ; The tenant id ; The length of the question | 1 | Without the tenant in the key, one customer can receive another customer's cached answer.
+```
+
+```story
+Two companies use the same support bot. An engineer adds a new search route and forgets the tenant filter. A user at the smaller company asks about refunds and gets the other company's policy word for word. A single isolation test in CI would have caught it before a customer did.
 ```
 
