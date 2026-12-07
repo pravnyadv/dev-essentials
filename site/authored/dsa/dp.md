@@ -197,3 +197,99 @@ Why the tails list works: tails[k] is the smallest value that can end an increas
 
 # algorithms/string/levenshtein-distance | after Code
 Cost: the table has (len(a) + 1) * (len(b) + 1) cells and each takes constant work, so time and space are both O(len(a) * len(b)). Tabulation means filling this table from the smallest sub-problems up, instead of recursing down with a cache as in the memoization lesson.
+
+# foundations/memoization | learn
+```quiz
+Plain recursion for fib(5) makes 15 calls, with a cache it makes 9. Why does the work fall? | Each state from 2 to 5 is computed once ; The base cases are left out of the count ; The cache halves the recursion depth ; The cache sorts the calls before running | 0 | The cache turns repeats of fib(3), fib(2) and so on into lookups. Each distinct state does its real work once.
+What makes a function unsafe to memoize? | It takes more than one argument ; It returns a number rather than a string ; It reads state outside its arguments ; It calls itself recursively | 2 | A saved answer is only valid when the same arguments always give the same result. A function that reads outside state can return a stale value.
+Top-down fib on 100,000 throws a RangeError. Which change fixes the cause? | Use a Map instead of a plain array for the cache ; Switch to bottom-up and keep the last two values ; Store the cache key as a string instead of a number ; Add the missing base case for fib(0) | 1 | Each recursive call keeps a frame and the stack is limited. Bottom-up removes the recursion, and two variables are all the state needs.
+```
+```interview
+What is memoization and what does it cost? | I save the answer for each distinct input and return the saved value when the input repeats. Time becomes the number of distinct states times the work for one state, instead of the number of calls in the plain recursion. Space is the number of states stored, plus the recursion depth for the top-down form. Fibonacci drops from O(2 to the n) to O(n) time.
+Why use bottom-up filling instead of top-down with a cache? | Bottom-up fills the table from the smallest state up, so there is no recursion and no stack limit to hit. It also lets me drop the table when each cell needs only the last one or two, which takes fib down to O(1) space. Top-down wins when only a few states are reachable, because it never computes the rest. For fib both visit every state, so I pick bottom-up.
+A memoized function returns wrong answers for some inputs. What do I check? | First I check the cache key. If it leaves out a parameter that changes the answer, two different inputs share one saved value. Then I check that the function is pure, meaning it reads nothing outside its arguments, because a saved answer goes stale when outside state changes. Last I check the base cases, since a wrong base case gets cached and reused everywhere.
+```
+```resources
+video | Fibonacci Sequence - Recursion with memoization | https://www.youtube.com/watch?v=UxICsjrdlJA | mycodeschool | Shows repeated calls in plain recursion and how a cache removes them
+article | Memoization | https://en.wikipedia.org/wiki/Memoization | Wikipedia | Definition of memoization and how it differs from tabulation
+```
+
+# algorithms/math/fibonacci | learn
+```quiz
+What does fibonacciNth(5) return, and how much space does the loop use? | 5, in O(1) space ; 8, in O(1) space ; 5, in O(n) space ; 8, in O(n) space | 0 | Counting from position 1 the sequence is 1, 1, 2, 3, 5. The loop keeps only the last two values.
+Why does the lesson's closed form refuse positions above 70? | The loop counter overflows past 70 ; Binet's formula is only defined for small n ; Floating point loses exactness and results go off by one ; The result array is sized to 70 entries | 2 | Binet's formula uses a square root and powers of phi, which lose exactness past 16 digits. From position 71 the rounded answer is off by one.
+Calling the iterative fibonacci with n of 0 never returns. Why? | The array index goes out of bounds at the start ; The value of currentValue stays at zero ; The while condition is false from the start ; The loop counts down from minus one and never reaches zero | 3 | The counter starts at n minus 1, which is minus one, and the loop only stops at zero. A guard returning 0 for inputs of 0 or less fixes it.
+```
+```interview
+How do you compute the nth Fibonacci number and what does it cost? | I keep two variables for the last two values and add them in a loop that runs n times, which is O(n) time and O(1) space. The textbook recursion is O(2 to the n) because it recomputes the same values. Binet's formula gives a constant-time answer, but it uses floating point, so it loses exactness past 16 digits. The lesson's code refuses positions above 70 for that reason.
+Why keep two variables instead of the whole array? | Each value depends only on the two before it, so older values are never read again. Two variables give the same sequence with O(1) space instead of O(n). I build the whole list only when the caller wants every value, which is what the fibonacci function does.
+My Fibonacci endpoint hangs when the input is 0. What do I check? | I check the position convention. This code counts from 1 and sets the loop counter to n minus 1, which is minus one for zero, so the loop never reaches zero. I add a guard that returns 0 for inputs of 0 or less. I also agree with the caller on whether position 0 means 0 or 1 before shipping.
+```
+```resources
+video | Leetcode 509 - Fibonacci Series, Recursion, Memoization, Tabulation | https://www.youtube.com/watch?v=1xaxczRs66w | Jenny's Lectures CS IT | Three ways to compute Fibonacci numbers
+article | Fibonacci Numbers | https://cp-algorithms.com/algebra/fibonacci-numbers.html | cp-algorithms | Properties and fast ways to compute Fibonacci numbers
+```
+
+# algorithms/uncategorized/unique-paths | learn
+```quiz
+How many unique paths cross a 3 by 3 grid moving only right and down? | 3 ; 9 ; 6 ; 12 | 2 | Every route is four moves, two of them down, so four choose two is six. The table's bottom right cell agrees.
+In the DP version, how is each cell computed? | The larger of the cell above and the cell left ; The sum of the cell above and the cell to the left ; The product of the row and column indices ; The number of moves made so far | 1 | Every path into a cell arrives from above or from the left, and those two sets never overlap. So the counts add.
+Why is O(2 to the n) the wrong bound for the backtracking version? | A path has m + n - 2 moves, so the bound is O(2 to the m + n) ; Backtracking is polynomial because it memoizes ; The recursion depth is m times n, so it is O(m * n) ; Every move halves the board, so it is O(log n) | 0 | Each of the m + n - 2 moves has two choices, and the tree has one leaf per path. On an 8 by 8 board the count 3432 is already far above 2 to the 8.
+```
+```interview
+How do you count unique paths on a grid and what does it cost? | I fill a table where each cell is the sum of the cell above and the cell to the left, with the first row and column all ones. The bottom right cell is the answer, and filling the grid takes O(m * n) time and space. Keeping just one row, updated left to right, brings the space down to O(cols). The count matches a binomial coefficient, since a route picks which of the m + n - 2 moves go down.
+Why not just use the backtracking version? | Backtracking explores every route, and the call tree has one leaf per path, so it grows like 2 to the power of m + n. That is fine on a small board and hopeless on a large one. The table gets the same answer in O(m * n) because each subproblem is solved once.
+My path count returns 0 for a 1 by 1 grid. What do I check? | I check the base cases. In the recursive version, reaching the last row or the last column returns 1, so a 1 by 1 grid must return 1 at once. In the table version, the first row and first column must be filled with ones before the loop starts. A loop that starts at row 1 and column 1 leaves that single cell at 0.
+```
+```resources
+video | Unique Paths - Dynamic Programming - Leetcode 62 | https://www.youtube.com/watch?v=IlEsdxuD4lY | NeetCode | Grid DP counting paths from corner to corner
+article | Dynamic Programming | https://www.programiz.com/dsa/dynamic-programming | Programiz | Introduces DP with overlapping subproblems
+```
+
+# algorithms/sets/longest-increasing-subsequence | learn
+```quiz
+In the 16-term example, what answer and best known time do we get? | 6, and the best known method is O(n log n) ; 6, and the best known method is O(n) ; 5, and the best known method is O(n log n) ; 8, and the best known method is O(n squared) | 0 | The longest run has six terms, such as 0, 2, 6, 9, 11, 15. The tails method with binary search reaches O(n log n).
+What does entry k of the tails list hold? | The kth value of the longest subsequence ; The index where the kth value sits ; The longest run ending at position k ; The smallest value that can end a run of length k + 1 | 3 | A smaller ending is never worse, because anything that extends a larger ending also extends it. That is why each new value replaces the first entry not smaller than it.
+Why does the dynamic programming version take O(n squared) time? | It sorts the sequence before it fills the table ; For each position it scans all earlier positions ; It stores a copy of each subsequence in its cell ; It recomputes each length by recursion | 1 | Each position compares against every earlier position to find the best smaller value. With n positions that is n squared comparisons.
+```
+```interview
+How does the O(n log n) LIS method work and what does it cost? | I keep a list where entry k is the smallest value that can end an increasing run of length k plus 1. For each new value I replace the first entry that is not smaller than it, or append when it beats every entry. The list stays sorted, so binary search finds that spot, and each of the n values costs O(log n). The final length is the answer.
+Why is the tails list not an actual subsequence? | The list records only the best ending value for each length, so later replacements overwrite values that came from different positions. For 0, 8, 4, 12, 2 the list becomes 0, 2, 12, but 12 comes before 2 in the input, so that is not a subsequence. The length is still correct, because a smaller ending can always be extended by anything that extends a larger one.
+My LIS length is too large when the input has repeated values. What do I check? | I check the comparison that decides a replacement. For a strictly increasing subsequence I look for the first entry that is greater than or equal to the new value. Using a strictly greater comparison lets an equal value extend a run, which answers a different problem. The O(n squared) version has the same issue, so I check its less-than test too.
+```
+```resources
+video | Longest Increasing Subsequence - Dynamic Programming - Leetcode 300 | https://www.youtube.com/watch?v=cjWnW0hdF1Y | NeetCode | DP walkthrough of the O(n^2) solution
+article | Longest increasing subsequence | https://en.wikipedia.org/wiki/Longest_increasing_subsequence | Wikipedia | Problem statement and DP and O(n log n) algorithms
+```
+
+# algorithms/sets/longest-common-subsequence | learn
+```quiz
+What is the longest common subsequence of ABCDGH and AEDFHR? | ABH, of length 3 ; ADH, of length 3 ; ADGH, of length 4 ; AEF, of length 3 | 1 | A, D and H appear in both strings in that order. No common subsequence is longer.
+When the two letters in a cell differ, what does the table take? | The diagonal cell plus one ; The smaller of the two neighbouring cells ; The larger of the cell above and the cell to the left ; It resets the cell to zero | 2 | A mismatch means one of the two letters is dropped, and which one costs less depends on the table. So the cell takes the better of the two neighbours.
+The strings AGGTAB and GXTXAYB have lengths 6 and 7. What table does the DP fill? | 6 by 7 cells, so O(m + n) space ; 36 cells only, so constant space ; 2 to the 6 cells, so exponential space ; 7 by 8 cells, so O(m * n) space | 3 | The table has one row and one column per prefix length plus the empty prefix. Time and space are both O(m * n).
+```
+```interview
+How does the LCS table work and what does it cost? | The cell at row i and column j holds the LCS length of the first i letters of one string and the first j of the other. On a match I take the diagonal cell plus one, otherwise the larger of the cell above and the cell to the left. The table has m plus one rows and n plus one columns, so time and space are O(m * n). To return the string I walk back from the last cell and collect the matches.
+Why is LCS different from the longest common substring? | A substring must occupy consecutive positions, while a subsequence may skip letters. In ABCDGH and AEDFHR the common substring is a single letter, but the subsequence ADH has length 3. So the substring version needs a different recurrence, one that resets on a mismatch.
+My diff loses letters near the start of the strings. What do I check? | I check the backtracking loop and its bounds. The loop runs while either index is above zero, but it reads the letter at index minus one, so a side that reached zero must be walked down without indexing past the start. I also check that each step matches the rule used to fill the cell, moving left when the left cell equals the current one and up otherwise.
+```
+```resources
+video | Longest Common Subsequence - Dynamic Programming - Leetcode 1143 | https://www.youtube.com/watch?v=Ua0GhsJSlWM | NeetCode | Fills the 2D DP table for two strings
+article | Longest Common Subsequence | https://www.programiz.com/dsa/longest-common-subsequence | Programiz | Table-filling method with code
+```
+
+# algorithms/string/levenshtein-distance | learn
+```quiz
+How many edits turn kitten into sitting? | 2 ; 4 ; 3 ; 5 | 2 | Two substitutions (k to s, e to i) and one insertion (g) do it. The table shows no route with two edits.
+What does the first row 0, 1, 2, 3 and so on represent? | The cost of one insertion per prefix letter ; It counts matches between the two words ; It is the length of the longer word ; It is the number of rows left to fill | 0 | The row is one word against the empty string, and each extra letter is one insertion. The first column works the same way for the other word.
+When does a substitution cost nothing? | On matching letters, the cell above adds zero ; Never, a substitution always costs one ; On matching letters, the diagonal cell adds zero ; When both words have the same length | 2 | The diagonal step is the substitution. Its indicator is zero when the two letters are equal, so the cost is just the earlier diagonal value.
+```
+```interview
+How does Levenshtein distance work and what does it cost? | I fill a table where each cell is the cheapest of three moves: delete a letter, insert a letter, or substitute one, with the substitution free when the letters match. The first row and column count insertions and deletions from the empty string. The table has one row per prefix of one word and one column per prefix of the other, so time and space are O(len a times len b). Two rows are enough when I only need the number.
+Why not use LCS or Hamming distance for spelling suggestions? | Hamming distance only counts substitutions and needs two strings of equal length. LCS measures what the strings share, not how many edits separate them, so it treats a block insert as cheap. Levenshtein allows insert, delete and substitute, which matches what a typo actually looks like.
+My edit distance is too high on words with repeated letters. What do I check? | I check the first row and first column. They must count one edit per letter from the empty string, not start from the first letters of the words. Then I check the index arithmetic, because the cell at row j and column i reads letters at i minus one and j minus one, and mixing those up adds edits that are not needed. A small pair like kitten and sitting, whose answer is 3, catches both mistakes.
+```
+```resources
+video | Minimum Edit Distance Dynamic Programming | https://www.youtube.com/watch?v=We3YDTzNXEk | Tushar Roy - Coding Made Simple | Fills the edit distance table by hand
+article | Levenshtein distance | https://en.wikipedia.org/wiki/Levenshtein_distance | Wikipedia | Definition, recursive formula and iterative matrix method
+```

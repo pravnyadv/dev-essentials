@@ -187,3 +187,138 @@ The sliding window maximum from the use cases, traced on `[5, 3, 4, 1, 2, 6]` wi
 | 3 | 1 | 5 | `4 1` | 4 |
 | 4 | 2 | - | `4 2` | 4 |
 | 5 | 6 | 4 | `6` | 6 |
+
+# data-structures/linked-list | learn
+```quiz
+Why is prepending O(1) on a singly linked list but O(n) on an array? | The head is one pointer change, while an array moves every item ; The list keeps free space at the front ; The array has to be sorted before the insert ; The list stores its nodes in reverse order | 0 | A new node points at the old head and the head moves, while an array has to shift every later slot.
+Why is removing the last node O(n) in this list? | The tail pointer has to be cleared twice ; The node before it can only be found by walking ; The list must be copied to a new block ; The value comparison scans the whole node | 1 | The tail has no link back, so the walk starts at the head to reach the node before it.
+What does cache locality mean for a linked list? | Nodes near the head stay in the cache ; The list keeps a cache of recent lookups ; Scattered nodes walk slower than the count suggests ; The engine caches the last node visited | 2 | An array's items are neighbours in memory, while list nodes can sit anywhere, so walking costs more in practice.
+```
+```interview
+How does a singly linked list store order, and what does that cost you? | Each node holds a value and a pointer to the next node, and the list holds the head. Order comes from the pointers, not from memory positions. Inserting at the head is one pointer change, so it is O(1). Finding the i th node means walking i links, so access is O(n).
+Why use a linked list when an array reads faster? | Because insert and remove at the ends are O(1) once you hold the position, with no shifting. That matters for queues, stacks and cache structures that move nodes often. An array still wins for random access and for iteration, because the items are contiguous and the CPU prefetches them. I pick a list only when the pointer work pays for the lost locality.
+A delete on your list is slow and sometimes skips nodes. What do you check? | I check where the pointer stops. Removing a node means stopping on the node before it, then linking past the target. If the loop advances before the check, the next node can be skipped. I also check the head and tail cases, since the tail cannot be found from behind in a singly linked list.
+```
+```resources
+video | Linked Lists Introduction | https://www.youtube.com/watch?v=-Yn5DU0_-lw | WilliamFiset | Explains nodes, pointers and common operations
+article | Linked List Data Structure | https://www.programiz.com/dsa/linked-list | Programiz | Representation, operations and code in several languages
+tool | VisuAlgo: Linked List, Stack, Queue, Deque | https://visualgo.net/en/list | VisuAlgo | Animated insert and remove on linked lists
+```
+
+# data-structures/doubly-linked-list | learn
+```quiz
+What does the extra previous link buy you? | Faster search from the head ; Less memory per node ; Removing a held node without a walk ; Automatic sorting of the nodes | 2 | Each node knows its previous neighbour, so both links around a removal can be fixed directly.
+What is the cost of removing a node given only its reference? | O(n) because the head must be walked ; O(log n) because the list is halved ; O(n squared) because both links are fixed ; O(1) because both neighbours are known | 3 | No search is needed, and fixing two pointers is constant work.
+A sentinel node is which of these? | A dummy node at an end that removes empty end checks ; A node that stores the list length ; A node shared by both ends of the list ; A marker that the list is sorted | 0 | It holds no value and exists so the code never has to test for an empty end.
+```
+```interview
+How does a doubly linked list differ from a singly linked one, and what does the extra link buy? | Each node also points to the previous node. That means I can walk backward, and I can remove a node I already hold by fixing its two neighbours. A singly linked list has to walk from the head to find the node before the target. The cost is one more pointer per node and more links to keep correct.
+Why pay for two pointers per node? | The extra pointer turns a middle removal from O(n) into O(1) once the node is in hand. It also lets me walk backward, which a singly linked list cannot do. Structures that move nodes constantly, like an LRU cache, need both. For a plain forward scan the second pointer is wasted memory.
+Removing the head of your doubly linked list leaves a broken previous pointer. What do you check? | I check that the new head has its previous set to null. I also check the case where the removed node was the only node, because then the tail must be cleared too. Then I check removal of the tail, which must clear the next pointer of the new tail. These three cases cover every broken link I have seen in this code.
+```
+```resources
+video | Data structures: Introduction to Doubly Linked List | https://www.youtube.com/watch?v=JdQeNxWCguQ | mycodeschool | Short introduction to prev and next pointers
+article | Doubly Linked List | https://www.programiz.com/dsa/doubly-linked-list | Programiz | Structure, insert and delete with code
+tool | VisuAlgo: Linked List, Stack, Queue, Deque | https://visualgo.net/en/list | VisuAlgo | Includes a doubly linked list mode
+```
+
+# algorithms/linked-list/traversal | learn
+```quiz
+What ends the traversal loop? | An index compared with the list length ; The current node becoming null ; A counter reaching the tail value ; The callback returning false | 1 | The loop walks links until there is no next node, so the current node is null.
+What extra space does the iterative traversal use? | O(1), one variable holding the current node ; O(n), one slot per node visited ; O(log n), for the halving steps ; O(n), for the list of visited values | 0 | Only one variable is kept however long the list is.
+Visiting every node exactly once gives which time cost? | O(log n) time ; O(n squared) time ; O(n) time ; O(1) time | 2 | The walk touches each node once no matter how long the list is.
+```
+```interview
+How does an iterative traversal walk a singly linked list, and what does it cost? | I keep one variable for the current node and start it at the head. The loop runs while that node exists, calls the callback on its value, then moves to its next pointer. Each node is visited once, so the time is O(n). The extra space is O(1), because only that one variable is kept.
+Why is reading the i th node expensive on a list but not on an array? | An array computes the address of a slot with one multiplication. A list has no address for position i, because the nodes can sit anywhere. I have to follow i links from the head. That makes it O(n), and it is slower in practice because the nodes are not next to each other.
+Your traversal crashes on an empty list. What do you check? | I check that the current node starts at the head and that the loop condition tests the node, not its value. An empty list has a null head, so the loop must not run at all. I also check that no code reads a value before that check. A null test first covers the empty and the single node cases.
+```
+```resources
+video | Linked Lists Introduction | https://www.youtube.com/watch?v=-Yn5DU0_-lw | WilliamFiset | Explains nodes and how to walk a list from the head
+article | Linked list cheatsheet for coding interviews | https://www.techinterviewhandbook.org/algorithms/linked-list/ | Tech Interview Handbook | Traversal patterns such as two pointers on lists
+article | Linked List Operations | https://www.programiz.com/dsa/linked-list-operations | Programiz | Traversal, insert and delete with code
+```
+
+# algorithms/linked-list/reverse-traversal | learn
+```quiz
+How does the recursive version print in reverse while walking forward? | It walks to the end first and runs the callback on the way back ; It stores values in an array and reverses it ; It swaps each pair of neighbouring nodes ; It rewires every next pointer before printing | 0 | Each call runs its callback after the call it made returns, so the last node runs first.
+What is the space cost of the recursive reverse traversal? | O(1) ; O(log n) ; O(n) for the call stack ; O(n squared) for the rewiring | 2 | The recursion holds one frame per node, so it grows with the list length.
+Why choose an array and a backward read instead of recursion? | It uses less memory than recursion ; It avoids deep recursion on very long lists ; It reverses the list in place ; It runs in O(log n) time | 1 | The array version costs O(n) space too, but it uses the heap instead of the call stack.
+```
+```interview
+How does recursive reverse traversal work, and what does it cost? | The function calls itself on the next node before doing any work. When the call reaches null, the recursion unwinds and each call runs its callback on its own value. The last node therefore runs first. Time is O(n) because every node is visited once, and space is O(n) for the call stack.
+Why not just reverse the list's links to read it backwards? | Reversing changes the structure, and every reader of the list now sees a different order. I only want an order, not a new list. Reverse traversal leaves the links untouched and hands values to a callback. If I do need the list reversed, I do it as a separate deliberate step.
+Your reverse traversal crashes on a list of 500,000 nodes. What do you do? | I treat it as a stack overflow, since the recursion goes as deep as the list is long. I collect the values into an array in one forward pass and read it backward. That costs O(n) space as well, but it uses the heap instead of the call stack. An explicit stack with a loop is the other option.
+```
+```resources
+video | Print elements of a linked list in forward and reverse order using recursion | https://www.youtube.com/watch?v=K7J3nCeRC80 | mycodeschool | Recursion prints the list in reverse without reversing it
+article | Print reverse of a Linked List without actually reversing | https://www.geeksforgeeks.org/print-reverse-of-a-linked-list-without-actually-reversing/ | GeeksforGeeks | Recursive and stack based approaches with code
+```
+
+# data-structures/stack | learn
+```quiz
+Items 1, 2, 3 are pushed in that order, then one pop runs. Which item comes off? | 3 ; 1 ; 2 ; It depends on the value | 0 | Only the top is reachable, so the newest item comes off first.
+What do push, pop and peek cost on a stack? | O(1) each, they touch only the top ; O(n) each, the stack is searched ; O(log n) each, the middle is found ; O(n) for push and O(1) for pop | 0 | Nothing below the top moves, so each operation is a fixed amount of work.
+Why does a stack model the function call stack? | Calls are processed in the order they arrive ; The most recent call must finish before the earlier ones ; Each call is stored in a sorted index ; Calls are grouped by their file | 1 | The call that started last returns first, which is the last in, first out order.
+```
+```interview
+What are the operations of a stack, and what do they cost? | A stack has push, pop and usually peek, and all of them act on the top only. Push adds to the top, pop removes the top, and peek reads it without removing. Because nothing else moves, each is O(1). The order is last in, first out.
+Why choose a stack over a queue for a parser? | A parser meets nested structures, and the most recent opening must be closed first. That is exactly the stack order. A queue would hand back the oldest item, which is the wrong end for nesting. I also use a stack to keep the partially built state while I descend.
+A stack built on an array with shift and unshift is slow under load. Why, and what do you change? | Both shift and unshift move every remaining item, so each is O(n). A loop over n items becomes O(n squared). A stack only needs one end, so push and pop on the array are O(1) and move nothing. I keep the top at the end and never touch index zero.
+```
+```resources
+video | Stack Introduction | https://www.youtube.com/watch?v=L3ud3rXpIxA | WilliamFiset | Explains push, pop and typical uses
+article | Stack Data Structure | https://www.programiz.com/dsa/stack | Programiz | LIFO operations with code
+tool | Stack (array implementation) visualization | https://www.cs.usfca.edu/~galles/visualization/StackArray.html | David Galles | Interactive push and pop on an array backed stack
+```
+
+# algorithms/stack/valid-parentheses | learn
+```quiz
+Why does a stack fit the bracket matching problem? | The string has to be sorted before checking ; The most recently opened bracket must close first ; Each bracket type appears a fixed number of times ; Open and close counts are enough to decide | 1 | The bracket opened last must be closed first, which is the stack order.
+The code pushes the closing partner of each opening bracket. What must a closing character match? | The bottom of the stack ; Any open bracket still on the stack ; The number of brackets seen so far ; The top of the stack | 3 | Pushing partners means the top should already be the closing bracket just read.
+The string ([)] must fail. What does the stack check catch? | The popped top bracket does not equal the one just read ; The stack is empty when the closing bracket arrives ; The string ends with a leftover bracket ; The opening count does not match | 0 | The top at that point is the partner of the square bracket, which differs from the round closing bracket.
+```
+```interview
+How does the stack solution to valid parentheses work, and what does it cost? | I walk the string once. For an opening bracket I push its matching closing bracket. For a closing bracket I pop the top and compare, and if the stack is empty or the top differs the string is invalid. At the end the stack must be empty, and the whole pass is O(n) time and O(n) space.
+Why is the stack version better than deleting matching pairs repeatedly? | Deleting pairs means a full scan per round, and there can be about n over two rounds. That is O(n squared). The stack makes one pass and remembers exactly which bracket must close next. It also stops at the first mismatch instead of rescanning the string.
+Your checker accepts a lone closing bracket. What did you miss? | I check what happens when the stack is empty and a closing bracket arrives. There is nothing to pop, and popping an empty stack must be a failure, not a no-op. I also check the final empty test, which catches unclosed openers. Both guards are separate from the comparison loop.
+```
+```resources
+video | Valid Parentheses - Stack - Leetcode 20 - Python | https://www.youtube.com/watch?v=WTzjTskDFMg | NeetCode | Stack solution to matching brackets
+article | Valid Parentheses in an Expression | https://www.geeksforgeeks.org/check-for-balanced-parentheses-in-an-expression/ | GeeksforGeeks | Stack based balanced bracket check with code
+article | Stack cheatsheet for coding interviews | https://www.techinterviewhandbook.org/algorithms/stack/ | Tech Interview Handbook | Stack techniques and corner cases
+```
+
+# data-structures/queue | learn
+```quiz
+Items 1, 2, 3 are enqueued in that order, then one dequeue runs. Which item comes off? | 1 ; 3 ; 2 ; The largest | 0 | Items leave in the order they arrived, so the first one in is the first one out.
+Why are enqueue and dequeue O(1) in this implementation? | The queue stores a sorted index ; The queue copies items only when full ; The list keeps head and tail, so neither end is walked ; The queue limits its size to a constant | 2 | Both ends are known, so adding at the tail and removing the head are pointer changes.
+A queue built on an array with shift is used to process n items. What is the total cost? | O(n squared) ; O(1) ; O(n) ; O(log n) | 0 | Each shift moves every later item, so n dequeues do n times n work.
+```
+```interview
+How does a FIFO queue work, and what do its operations cost? | Items join at the back and leave from the front, so the order of arrival is kept. Enqueue adds at the tail, dequeue removes the head, and peek reads the head. With a linked list that remembers both ends, neither operation walks the list, so both are O(1). Space is O(n) for the items.
+Why build a queue on a linked list rather than an array? | An array has to move every item when one leaves the front. The list removes the head with one pointer change. That keeps dequeue O(1) however long the queue is. A circular buffer on an array is the other good option, but it needs resizing logic when it fills.
+A worker queue drains slowly as it grows. What do you check? | I check how the queue is implemented before anything else. A queue on an array with shift costs O(n) per removal, so a long queue is quadratic. An index that advances, or a linked list with a tail pointer, fixes it. Then I check the consumer count against the producer rate.
+```
+```resources
+video | Queue Introduction | https://www.youtube.com/watch?v=KxzhEQ-zpDc | WilliamFiset | Explains enqueue, dequeue and uses
+article | Queue Data Structure | https://www.programiz.com/dsa/queue | Programiz | FIFO operations with code
+tool | Queue (array implementation) visualization | https://www.cs.usfca.edu/~galles/visualization/QueueArray.html | David Galles | Interactive enqueue and dequeue
+```
+
+# data-structures/deque | learn
+```quiz
+What does a deque add over a stack or a queue? | Sorted removal from the middle ; Fixed capacity with no resizing ; Faster lookup of any element by index ; Constant time insert and remove at both ends | 3 | The name means double ended, and both ends support add and remove in O(1).
+What backs the deque in this project, and why? | A doubly linked list, so both ends are O(1) ; An array, so indexes are O(1) ; A hash map, so keys are O(1) ; A stack, so the top is O(1) | 0 | The two links per node make front and back changes pointer operations with no shifting.
+Sliding window maximum keeps a deque of positions. How are those values ordered? | Insertion order, oldest first ; Sorted by index only ; Decreasing from front to back ; Increasing from front to back | 2 | Smaller values are dropped from the back, so the front always holds the window maximum.
+```
+```interview
+How does a deque give O(1) at both ends? | A deque is backed here by a doubly linked list, so each node knows its two neighbours. Adding or removing at the front or the back changes a couple of pointers and nothing else. The count is kept in a field, so size is O(1) too. No items shift, which is why an array implementation would need a circular buffer to match it.
+Why use a deque for sliding window maximum instead of a heap? | A heap gives the maximum but it cannot drop a value that left the window cheaply. The deque holds positions in decreasing value order, so the front is always the current maximum. Each index enters and leaves at most once, so the whole pass is O(n). A heap would cost a log factor per step and leave stale entries to skip.
+Your back and forward buttons do not round trip with one deque. Why? | One deque cannot hold both directions of history at once. Undo takes the newest action from the back, but redo should bring back the action undone most recently, and the front holds the oldest one. Real back and forward use two stacks, one for each direction. A deque fits the capped history case, where the oldest page is dropped from the front.
+```
+```resources
+video | Deque (Double-Ended Queue) | https://www.youtube.com/watch?v=mADBD0-QC-E | JomaClass | Short overview of adding and removing at both ends
+article | Deque Data Structure | https://www.programiz.com/dsa/deque | Programiz | Operations at both ends with code
+tool | VisuAlgo: Linked List, Stack, Queue, Deque | https://visualgo.net/en/list | VisuAlgo | Includes a deque mode
+```

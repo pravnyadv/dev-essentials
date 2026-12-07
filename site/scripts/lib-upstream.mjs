@@ -91,7 +91,7 @@ export function loadUpstream(upstream) {
   const level = Object.fromEntries(Object.entries(DIFFICULTY).flatMap(([n, s]) => s.split(' ').map(id => [id, +n])))
   const tierOf = Object.fromEntries(CHAPTERS.flatMap((c, i) => chapterIds[i].map(id => [id, c.tier])))
   const patternsOf = id => PATTERNS.filter(p => p.topics.includes(id)).map(p => p.id)
-  const meta = t => ({ id: t.id, title: t.title, kind: t.kind, level: tierOf[t.id] === 2 ? 3 : level[t.id] ?? 2, sections: t.sections.map(s => s.title), patterns: patternsOf(t.id) })
+  const meta = t => ({ id: t.id, title: t.title, kind: t.kind, level: tierOf[t.id] >= 2 ? 3 : level[t.id] ?? 2, sections: t.sections.map(s => s.title), patterns: patternsOf(t.id) })
 
   const noPattern = Object.keys(topics).filter(id => !patternsOf(id).length)
   console.log(Object.keys(topics).length, 'topics;', noPattern.length, 'without a pattern:', noPattern.map(id => id.split('/').slice(-1)[0]).join(', '))

@@ -59,3 +59,9 @@
 /ai/docs/retrieval/web-and-html-ingestion /ai/docs/rag-ingestion/web-and-html-ingestion 301
 /ai/docs/retrieval/what-are-embeddings /ai/docs/rag-foundations/what-are-embeddings 301
 /ai/docs/tooling/frameworks /ai/docs/agents/frameworks 301
+/dsa/docs/adv-math/math-complex-number /dsa/docs/background/math-complex-number 301
+/dsa/docs/adv-math/math-fourier-transform /dsa/docs/background/math-fourier-transform 301
+/dsa/docs/adv-math/math-liu-hui /dsa/docs/background/math-liu-hui 301
+/dsa/docs/adv-math/math-radian /dsa/docs/background/math-radian 301
+/dsa/docs/applied/cryptography-hill-cipher /dsa/docs/background/cryptography-hill-cipher 301
+/dsa/docs/applied/image-processing-seam-carving /dsa/docs/background/image-processing-seam-carving 301

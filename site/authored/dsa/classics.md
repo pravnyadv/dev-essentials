@@ -193,3 +193,115 @@ In words: `C(n, k)` is the entry in row `n` at position `k` (both counted from 0
 
 # algorithms/math/pascal-triangle | after Code
 In the recursive version, ignore the comment that says the first and last entries are skipped. The loop does compute them: the first entry is `0 + previous[0]` and the last is `previous[last] + 0`, which is the "blank entries count as 0" rule from the top of the page.
+
+# algorithms/string/palindrome | learn
+```quiz
+Why is the middle character left out of the loop that runs while left < right? | It would compare the same index with itself ; It never exists in an odd string ; It is always a space character ; It was checked before the loop started | 0 | Once the pointers meet there is no second character to compare against, so the check cannot fail.
+What does the exact comparison version return for "never odd or even"? | true, since the letters read the same ; false, because of the spaces ; false, because of the capitals ; true, once spaces are stripped | 1 | The loop compares raw characters, so a space breaks the match before the letters are considered.
+What is the time cost of the two pointer check on a string of n characters? | O(1), one comparison ; O(log n), from halving each step ; O(n), from walking half the string ; O(n^2), from comparing every pair | 2 | Both pointers move inward, so about n/2 comparisons happen, which is still O(n). Nested loops would be needed for quadratic time.
+```
+```interview
+How does the two pointer check decide that a string is a palindrome, and what does it cost? | I put one pointer at each end and compare the characters they hold. If they differ, the answer is false straight away, so many non-palindromes stop at the first step. Otherwise I move both pointers inward until they meet or cross. Each character is read at most once, so the time is O(n) and the extra space is O(1).
+Why compare from the outside in instead of reversing the string and comparing the two strings? | Reversing builds a second string of n characters, which is O(n) extra memory. The two pointer walk needs no copy and still reads the input once. It can also stop at the first mismatch instead of building anything. For a large input the copy is the part that hurts.
+A palindrome check passes its unit tests but rejects real user phrases. What do I check? | I check normalization first, because the loop compares exact characters. A phrase like never odd or even fails on the spaces, so I lowercase it and drop everything that is not a letter or digit. A capital at the start fails too, as Madam shows. Then I keep fixtures with the raw user strings so the rule stays visible.
+```
+```resources
+video | Valid Palindrome - Leetcode 125 - Python | https://www.youtube.com/watch?v=jJXJ16kPFWg | NeetCode | Two-pointer palindrome check
+article | Palindrome | https://en.wikipedia.org/wiki/Palindrome | Wikipedia | Definition and examples of palindromes
+```
+
+# algorithms/sets/maximum-subarray | learn
+```quiz
+Why is the running sum reset to 0 once it drops below zero? | To keep the sum inside the integer range ; To skip the element that caused it ; To mark the index as invalid ; A negative prefix only lowers any sum that continues | 3 | Any subarray that starts after a negative prefix does better without it, so dropping the prefix never loses the best answer.
+For the array -2, -1, what does the single pass return? | 0, since there is no positive sum ; -1, the largest single number ; -2, the first element ; -3, the sum of both numbers | 1 | A new best is recorded before the reset, so the largest negative number survives as the answer.
+Why is the one pass scan O(n) while brute force is O(n^2)? | It sorts the array before the scan ; It caches every subarray sum ; It reads each element once and keeps two numbers ; It splits the array in half each step | 2 | Brute force tries every start and end pair. The scan adds each element once and drops a negative prefix, so it does constant work per element.
+```
+```interview
+How does the one pass maximum subarray scan work, and what does it cost? | I keep a running sum and a best sum. I add each number to the running sum, record it if it beats the best, and reset it to 0 when it goes below zero. The reset is safe because a negative prefix can only hurt a subarray that continues after it. One pass means O(n) time and O(1) extra space.
+Why use the one pass scan rather than the textbook divide and conquer split? | The split version takes O(n log n) time because it has to combine the best answer across the middle at every level. The one pass scan is O(n) and keeps only two numbers. The split version has one real advantage, since its two halves can run in parallel on separate cores. For a single thread the one pass is simpler and faster.
+An endpoint returns 0 for an array where every number is negative. What do I check? | I check the starting value of the best sum. If it starts at 0, then 0 wins over every negative number and the answer is wrong. It has to start at negative infinity or at the first element. I also check that a new best is recorded before the reset, which is what keeps -1 for the array -2, -1.
+```
+```resources
+video | Maximum Subarray - Amazon Coding Interview Question - Leetcode 53 - Python | https://www.youtube.com/watch?v=5WZl3MMT0Eg | NeetCode | Kadane style linear solution
+article | Maximum subarray problem | https://en.wikipedia.org/wiki/Maximum_subarray_problem | Wikipedia | Problem statement and Kadane's algorithm
+```
+
+# algorithms/uncategorized/best-time-to-buy-sell-stocks | learn
+```quiz
+For prices 7, 1, 5, 3, 6, 4 with unlimited trades, what is the best profit? | 7, by banking each rise ; 5, from one buy and one sell ; 4, from the biggest single jump ; 8, by holding through every day | 0 | Buying at 1 and selling at 5 gives 4, then buying at 3 and selling at 6 gives 3, for 7 in total.
+Why does adding every rise give the same total as buying each valley and selling each peak? | Because falls cancel out the rises exactly ; Because you may hold several shares at once ; Because each rise is profit you can bank on the way up ; Because the prices are first sorted | 2 | A peak to valley gap is the sum of the daily rises inside it. Falls contribute nothing, so the sum of all rises is the best total.
+If only one trade were allowed, what would the first example give instead of 7? | 3, from buying at 3 and selling at 6 ; 5, from buying at 1 and selling at 6 ; 4, from buying at 1 and selling at 5 ; 7, since the answer cannot change | 1 | One trade must buy once and sell later. Buying at 1 and selling at 6 is the largest single gap in that array.
+```
+```interview
+How does the accumulator approach find the best profit when any number of trades is allowed, and what does it cost? | I walk the prices once and add the rise from yesterday to today whenever the price went up. A fall adds nothing, so this is the same as buying at each valley and selling at each peak. The sum of the rises is the best possible profit. It is one pass, so O(n) time and O(1) extra space.
+Why keep the two number dynamic programming version when the accumulator is shorter? | The accumulator only works when trades are unlimited. The dynamic programming version tracks the best money held as a share and the best money held as cash after each day. Adding a fee, a cooldown, or a limit of one trade is then one extra line. Both cost O(n) time and O(1) space, so the choice is about which version I may need to change later.
+A report shows more profit than any single buy and sell in the price series. What do I check? | I check which version of the problem the code solves. The accumulator allows many trades, so 7, 1, 5, 3, 6, 4 gives 7 while one trade gives 5. I also check that no sell happens before its buy and that the same rise is not counted twice. Reading the example array against the trace table settles which version I have.
+```
+```resources
+video | Sliding Window: Best Time to Buy and Sell Stock - Leetcode 121 - Python | https://www.youtube.com/watch?v=1pkOgXD63yU | NeetCode | One pass solution tracking the lowest price
+article | Stock Buy and Sell - Max one Transaction Allowed | https://www.geeksforgeeks.org/best-time-to-buy-and-sell-stock/ | GeeksforGeeks | Brute force and one pass approaches with code
+```
+
+# algorithms/uncategorized/jump-game | learn
+```quiz
+Why does the greedy pass walk from the right and keep only the leftmost good index? | Because the array is sorted from left to right ; Because jumps only go right, so one good index is enough ; Because the longest jump is always at the end ; Because it must count the fewest jumps | 1 | Only one good position to the right is needed, and the nearest one is the easiest to reach, so the others can be ignored.
+What makes the backtracking version exponential? | It sorts the array once per jump ; It copies the array at every call ; It stores a table of size 2 to the n ; There are up to 2 to the n jump patterns to try | 3 | Each position can jump to several others, so the number of paths grows like 2 to the n before any memo table exists.
+For 3, 2, 1, 0, 4, why is the answer false? | Every path lands on index 3, whose jump is 0 ; The array contains a zero somewhere ; The last value 4 is out of range ; The first jump of 3 overshoots the end | 0 | Index 3 is the only place a jump from 0, 1 or 2 can end, and its jump length is 0, so nothing reaches the last index.
+```
+```interview
+How does the greedy jump game check work, and what does it cost? | I start with the last index marked as good. I walk the array from right to left and ask whether the current index can reach that good index. If it can, it becomes the new leftmost good index. At the end I only need to know whether index 0 is good. That is one pass, so O(n) time and O(1) extra space.
+Why is the greedy pass enough when the dynamic programming version keeps a whole table? | From any position there can be several good indexes to its right. The greedy pass only needs the leftmost one, since it is the easiest to reach. Keeping that single index removes the table and the inner search for a good neighbour. The answer is the same with O(1) memory instead of O(n).
+A jump game check says false for an array that can clearly be crossed. What do I check? | I check the comparison that decides whether an index is good, because an off by one error there flips the answer. It should be index plus jump is at least the leftmost good index, not strictly greater. I also check that the loop runs from right to left and ends at index 0. A test with a single element and with 1, 0 catches both.
+```
+```resources
+video | Jump Game - Greedy - Leetcode 55 | https://www.youtube.com/watch?v=Yan0cv2cLy8 | NeetCode | Greedy solution walking back from the goal
+article | LeetCode 55 Jump Game Solution and Explanation | https://neetcode.io/solutions/jump-game | NeetCode | Written solution with approaches
+```
+
+# algorithms/uncategorized/rain-terraces | learn
+```quiz
+A bar of height 2 has a tallest left bar of 3 and a tallest right bar of 4. How much water sits above it? | 0 units ; 2 units ; 1 unit ; 3 units | 2 | Water rises to the lower of the two side maxima, which is 3, and the bar itself is 2 tall, leaving 1 unit.
+What does the dynamic programming version precompute? | The prefix sums of the heights ; The indexes of the tallest bars ; The water above each bar twice ; The tallest bar on each side of every index | 3 | Two passes build the tallest bar to the left and to the right of each index, so the per bar answer becomes a table lookup.
+Why does the two pointer version need only constant extra space? | It stores one array of prefix maxima ; It keeps a stack of pending bars ; It moves the shorter side and keeps two maxima ; It reuses the input array as a table | 2 | The pointer on the shorter side has its water level fixed by its own tallest bar, so two running values are enough.
+```
+```interview
+How does the dynamic programming solution work, and what does it cost? | For each index I need the tallest bar to its left and the tallest bar to its right. Two passes build those two arrays, one from each side. Then the water above a bar is the lower of the two maxima minus the bar height. That is O(n) time and O(n) extra space for the two arrays.
+Why use the two pointer version instead of the two arrays? | The arrays hold n numbers each, which is O(n) memory on top of the input. The two pointer version keeps two maxima and moves the pointer on the shorter side, so its extra space is O(1). The time stays O(n). The array version is easier to explain, so I would still keep it as the reference in tests.
+A trapped water total is too high on a real elevation array. What do I check? | I check the formula, since a bar can never hold a negative amount. Water is the lower side maximum minus the bar height, and a bar taller than both sides holds none. I also check the ends of the array, where there is no wall on one side. A test on 3, 0, 0, 2, 0, 4 with an expected 10 catches most of these.
+```
+```resources
+video | Trapping Rain Water - Google Interview Question - Leetcode 42 | https://www.youtube.com/watch?v=ZI2z5pq0TqA | NeetCode | Two-pointer solution to trapping rain water
+article | Trapping Rain Water | https://www.geeksforgeeks.org/trapping-rain-water/ | GeeksforGeeks | Several approaches with code and complexity
+```
+
+# algorithms/uncategorized/square-matrix-rotation | learn
+```quiz
+Which two steps rotate an n by n matrix 90 degrees clockwise in place? | Transpose, then reverse each row ; Reverse each row, then transpose ; Reverse the column order, then transpose ; Sort each row, then reverse each row | 0 | The diagonal swap moves rows into columns, and reversing each row then puts the first column on the right, which is clockwise.
+Why does the transpose loop start its inner index at rowIndex + 1? | To skip the last column of every row ; To skip the diagonal and swap each pair once ; To walk only the first row of the matrix ; To avoid the first and last rows | 1 | Swapping above and below the diagonal would undo the work, so the loop stays on one side and leaves the diagonal alone.
+What extra space does the in place rotation use for an n by n matrix? | O(n^2), one copied matrix ; O(n), one row at a time ; O(1), a few temporary values ; O(log n), from the loop counters | 2 | The swaps need one temporary cell each, so the extra space does not grow with the matrix size.
+```
+```interview
+How do you rotate a square matrix 90 degrees in place, and what does it cost? | I do it in two moves. First I swap each cell with its mirror across the main diagonal, which is a transpose. Then I reverse each row from left to right. Every cell is touched a constant number of times, so the time is O(n^2) for an n by n matrix and the extra space is O(1).
+Why rotate in place instead of writing into a new matrix? | Writing into a new matrix is simpler to get right, but it needs another n^2 cells. The in place version needs only a few temporary values, which matters for a large image. It also keeps the same buffers, so a caller holding a reference sees the rotation. The price is that the two step recipe is easier to get wrong.
+The rotated image comes out as a counter-clockwise turn. What do I check? | I check the order and direction of the two steps. Transpose then reverse each row gives clockwise, while transposing then reversing the row order gives the other direction. I also check that the second loop reverses each row rather than the list of rows. A 3 by 3 test with the values 1 to 9 shows the direction at a glance.
+```
+```resources
+video | Rotate Image - Matrix - Leetcode 48 | https://www.youtube.com/watch?v=fMSJSS7eO1w | NeetCode | In place rotation of a square matrix
+article | Rotate a matrix by 90 degree in clockwise direction without using any extra space | https://www.geeksforgeeks.org/rotate-a-matrix-by-90-degree-in-clockwise-direction-without-using-any-extra-space/ | GeeksforGeeks | In place rotation approaches with code
+```
+
+# algorithms/math/pascal-triangle | learn
+```quiz
+What is C(5, 2), the entry in row 5 at position 2? | 10 ; 5 ; 20 ; 15 | 0 | C(5, 2) is 120 over 2 times 6, which is 10, and it is the middle entry of the row 1, 5, 10, 10, 5, 1.
+Why does the row builder multiply by (n - i + 1) / i instead of using factorials? | It sorts the row before multiplying ; It needs only even values of n ; It avoids huge factorials and keeps one value ; It uses floats instead of integers | 2 | Each entry is built from the one before it, so no factorial is ever formed and every intermediate number stays the size of the answer.
+How many entries does row n of the triangle hold? | n entries ; n + 1 entries ; 2n entries ; n squared entries | 1 | Row 0 holds one entry, 1, and each row adds one more, so row n has n + 1 entries.
+```
+```interview
+How do you build one row of Pascal's triangle in O(n), and what does the recurrence do? | Every row starts with 1. Each next entry comes from the one before it, multiplied by n minus i plus 1 and divided by i. So I never compute a factorial, I just carry the last value forward. For row 5 that gives 1, 5, 10, 10, 5, 1 in one pass.
+Why build each row from the previous row instead of using the closed formula? | The closed formula needs n factorial divided by two other factorials, and those numbers get huge fast. Carrying one value forward keeps every intermediate number at the size of the final answer. It also costs one pass instead of one pass per entry. The recursive builder that adds neighbours costs about n squared over 2 additions for row n.
+Row values come out wrong for large n in JavaScript. What do I check? | I check the size of the numbers. JavaScript numbers hold integers exactly only up to 2 to the 53, so large binomial coefficients lose precision. I would switch to BigInt and keep the division whole at each step. A test that compares a middle entry of a large row against a BigInt value shows where it breaks.
+```
+```resources
+video | Pascal's Triangle - Leetcode 118 - Python | https://www.youtube.com/watch?v=nPVEaB3AjUM | NeetCode | Builds each row from the previous row
+article | Pascal's triangle | https://en.wikipedia.org/wiki/Pascal%27s_triangle | Wikipedia | Construction rule and properties of the triangle
+```

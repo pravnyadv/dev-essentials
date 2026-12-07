@@ -5,6 +5,7 @@
 export const TIERS = [
   { id: 1, title: 'Must Know', blurb: 'What every developer uses daily and what interviews ask most. Work through this in order.' },
   { id: 2, title: 'Advanced', blurb: 'Specialised structures and algorithms. Useful to know, rarely required. Pick what interests you.' },
+  { id: 3, title: 'Background', blurb: 'Applied math, a cipher and an image algorithm. Interesting, but interviews almost never ask for them. Read for curiosity.' },
 ]
 
 export const CHAPTERS = [
@@ -40,9 +41,12 @@ export const CHAPTERS = [
   { id: 'adv-sort-search', tier: 2, title: 'More Sorting & Searching', blurb: 'Non-comparison sorts and alternative searches.',
     topics: ['algorithms/sorting/heap-sort', 'algorithms/sorting/shell-sort', 'algorithms/sorting/radix-sort', 'algorithms/sorting/bucket-sort', 'algorithms/search/jump-search', 'algorithms/search/interpolation-search'] },
   { id: 'adv-math', tier: 2, title: 'More Math', blurb: 'Number theory and numeric methods.',
-    topics: ['algorithms/math/least-common-multiple', 'algorithms/math/prime-factors', 'algorithms/math/horner-method', 'algorithms/math/square-root', 'algorithms/math/matrix', 'algorithms/math/euclidean-distance', 'algorithms/math/binary-floating-point', 'algorithms/math/complex-number', 'algorithms/math/fourier-transform', 'algorithms/math/liu-hui', 'algorithms/math/radian'] },
+    topics: ['algorithms/math/least-common-multiple', 'algorithms/math/prime-factors', 'algorithms/math/horner-method', 'algorithms/math/square-root', 'algorithms/math/matrix', 'algorithms/math/euclidean-distance', 'algorithms/math/binary-floating-point'] },
   { id: 'applied', tier: 2, title: 'Applied & Puzzles', blurb: 'Ciphers, machine learning, images, randomness and puzzles.',
-    topics: ['algorithms/uncategorized/knight-tour', 'algorithms/sets/cartesian-product', 'algorithms/sets/fisher-yates', 'algorithms/statistics/weighted-random', 'algorithms/ml/k-means', 'algorithms/ml/knn', 'algorithms/cryptography/caesar-cipher', 'algorithms/cryptography/hill-cipher', 'algorithms/cryptography/rail-fence-cipher', 'algorithms/image-processing/seam-carving'] },
+    topics: ['algorithms/uncategorized/knight-tour', 'algorithms/sets/cartesian-product', 'algorithms/sets/fisher-yates', 'algorithms/statistics/weighted-random', 'algorithms/ml/k-means', 'algorithms/ml/knn', 'algorithms/cryptography/caesar-cipher', 'algorithms/cryptography/rail-fence-cipher'] },
+  // Tier 3: background
+  { id: 'background', tier: 3, title: 'Applied Math & Ciphers', blurb: 'Signals, number systems, a cipher and an image algorithm. Not interview material.',
+    topics: ['algorithms/math/complex-number', 'algorithms/math/fourier-transform', 'algorithms/math/liu-hui', 'algorithms/math/radian', 'algorithms/cryptography/hill-cipher', 'algorithms/image-processing/seam-carving'] },
 ]
 
 // Beginner-friendly topics in tier 1. Everything else in tier 1 is "Core", all of tier 2 is "Advanced".

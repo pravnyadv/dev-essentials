@@ -2,6 +2,7 @@
 // and copies their images to public/content. Fails on content that would render broken.
 // Visuals added on top of the upstream text live in authored/dsa/<chapter>.md: blocks headed `# <topic id> | <where>`, where
 // <where> is `top`, `before <Section>` or `after <Section>`, holding markdown with ```mermaid <caption> diagrams and charts.
+// `replace` swaps the whole upstream text for an authored lesson (markdown with `##` sections), keeping only the upstream code files.
 // `learn` instead holds the topic's ```quiz, ```resources and ```interview fences (lib-fences.mjs), shown under the lesson.
 import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
@@ -90,12 +91,15 @@ function toMdx(md) {
 // A topic's page: its sections in order, with the authored overlays spliced in where they ask to go.
 function body(t) {
   const topic = index.topics[t.id]
-  const parts = [
+  const replacement = overlays[t.id]?.find(o => o.where === 'replace')
+  overlays[t.id] &&= overlays[t.id].filter(o => o !== replacement)
+  const codePart = topic.code.length && { title: 'Code', md: `## Code\n\n${topic.code.map(f => `\`\`\`js title="${f.name}"\n${f.code.trimEnd()}\n\`\`\``).join('\n\n')}` }
+  const parts = (replacement ? [{ title: 'Overview', md: replacement.md }, codePart] : [
     topic.complexity && { title: 'Complexity', md: `## Complexity\n\n${topic.complexity}` },
     ...topic.sections.map(s => ({ title: s.title, md: `${s.title === 'Overview' ? '' : `## ${s.title}\n\n`}${s.body}` })),
-    topic.code.length && { title: 'Code', md: `## Code\n\n${topic.code.map(f => `\`\`\`js title="${f.name}"\n${f.code.trimEnd()}\n\`\`\``).join('\n\n')}` },
+    codePart,
     topic.references && { title: 'References', md: `## References\n\n${topic.references}` },
-  ].filter(Boolean)
+  ]).filter(Boolean)
   for (const o of overlays[t.id] ?? []) {
     const [, side, section] = o.where.match(/^(top|before|after)\s*(.*)$/) ?? []
     const at = side === 'top' ? 0 : parts.findIndex(p => p.title === section)
