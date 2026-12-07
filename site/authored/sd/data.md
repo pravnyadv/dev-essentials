@@ -102,7 +102,7 @@ paper | Dynamo: Amazon's Highly Available Key-value Store | https://www.allthing
 ```quiz
 Your app only ever reads a shopping cart by user id and carts expire after 30 days. Which fits best? | A key-value store with an expiry on each key ; A graph database with a node for each cart ; A relational database that joins tables on every cart read | 0 | A lookup by one key with a built-in expiry matches the whole access pattern. A relational cart works but pays for a join on every read that this access pattern never needed.
 Which need is the strongest reason to stay relational? | Storing petabytes of clickstream logs quickly ; Keeping a leaderboard of scores in memory ; Moving money between two accounts atomically | 2 | Multi-row transactions with ACID are the classic strength of a relational database.
-In the cart example, a product price changes. What happens with the document model? | Copies inside existing carts stay stale until updated ; The database rewrites every cart on its own ; Every read automatically joins to the product | 0 | Denormalized copies are not kept in sync for you.
+In the cart example, a product price changes. What happens with the document model? | Old carts keep the stale copy until updated ; The database rewrites every cart on its own schedule ; Every read automatically joins to the product table | 0 | Denormalized copies are not kept in sync for you.
 ```
 
 ```interview
@@ -215,7 +215,7 @@ docs | PostgreSQL manual: Index-Only Scans and Covering Indexes | https://www.po
 ```quiz
 A table has 10 million rows and a B-tree with 100 keys per node. About how many index levels does a lookup read? | 4 ; 5 ; 7 | 0 | 100 cubed is one million, 100 to the fourth is 100 million, so four levels cover 10 million.
 You have an index on (country, created_at). Which query can use it well? | WHERE created_at is in the last week ; WHERE country is one value and created_at is recent ; ORDER BY created_at with no filter | 1 | The leading column must be constrained first for the sorted order to narrow the search.
-What is the main cost of adding more indexes to a table? | Reads on columns without an index get much slower ; Lookups on the indexed column itself get slower over time ; Every insert and delete touches each index, and so do updates to indexed columns | 2 | Each write that changes indexed data must keep every affected index in sorted order.
+What is the main cost of adding more indexes to a table? | Reads on columns without an index get much slower ; Lookups on the indexed column itself get slower over time ; Each write has to update every index | 2 | Each write that changes indexed data must keep every affected index in sorted order.
 ```
 
 ```interview
@@ -323,7 +323,7 @@ article | Scalability, availability, stability, patterns | http://www.slideshare
 ```
 
 ```quiz
-Priya saves a profile on the leader and the next page shows the old name. What is the most likely cause? | The follower that served the read had not caught up yet ; The leader rejected the write silently ; The index on the name column was stale | 0 | Asynchronous followers can lag behind by the replication delay.
+Priya saves a profile on the leader and the next page shows the old name. What is the most likely cause? | The read hit a follower that lagged ; The leader rejected the write without any error ; The index on the name column was stale and rebuilt later | 0 | Asynchronous followers can lag behind by the replication delay.
 Reads from a user go to the leader for 5 seconds after that user writes. Whose reads still go to followers? | Reads from users who wrote in the last 5 seconds ; Reads from users who have not written recently ; Reads from a user who wrote 2 seconds ago | 1 | Only recent writers need the leader, so everyone else keeps using followers.
 Why is replication a poor fix for a write-bound database? | It makes each write cheaper on the leader ; Each follower must still apply every write ; It blocks reads from reaching followers | 1 | Writes are copied to all nodes, so the total write load does not fall.
 ```
@@ -695,4 +695,243 @@ Two support agents both see "2 engineers on call" and both tap "go off call" wit
 
 ```adapted
 The System Design Primer | https://github.com/donnemartin/system-design-primer | CC BY 4.0
+```
+
+# storage-engines | Storage Engines: B-Trees, LSM-Trees and Inverted Indexes | 3 | 15
+A storage engine is the part of a database that decides how data sits on disk. A B-tree updates pages in place and is fast to read. An LSM-tree buffers writes in memory and merges sorted files later, which makes writes cheap and reads more work. An inverted index is a third structure, built for finding documents by the words inside them.
+
+## B-tree: update in place
+The [indexes](/sd/docs/data/indexes) lesson shows a B-tree lookup: a shallow tree of fixed-size pages, one page read per level. A write finds the right leaf page and changes that page where it sits. To survive a crash, the engine first appends the change to a write-ahead log (WAL), an append-only file it replays after a crash.
+
+The cost is that a small change rewrites a whole page, at a scattered place on disk.
+
+## LSM-tree: append, then merge
+The log-structured merge-tree (LSM-tree) was described by O'Neil and colleagues in 1996 for a file with a high rate of inserts. LevelDB and RocksDB are built this way. The write path in LevelDB's design notes has four steps.
+
+1. The write is appended to a log file, so it survives a crash.
+2. The write is also put in the memtable, a sorted structure in memory. When the log reaches about 4 MB (the LevelDB default), a new memtable and log start.
+3. The old memtable is written out as an SSTable (sorted string table), an immutable sorted file, in level 0.
+4. Background compaction merges files. When level 0 has four files, they are merged with overlapping level-1 files. Level L+1 may hold ten times the data of level L, and compaction drops overwritten values.
+
+```mermaid A write touches the log and memory only. Disk files are rewritten later by compaction
+flowchart TD
+  W[Write] --> L[Append to log]
+  W --> M[Memtable in memory]
+  M -->|full| F[Flush as sorted file in level 0]
+  F -->|compaction| L1[Level 1 files]
+  L1 -->|compaction| L2[Level 2 files, 10 times larger]
+  class M focus
+  class L2 good
+```
+
+A read checks the memtable first, then level 0 files, then one file per deeper level, until it finds the key. A Bloom filter (a compact structure that says a key is definitely absent or probably present) lets the engine skip files. RocksDB builds one per SST file, and at about 10 bits per key its documentation lists a 1% false positive rate.
+
+## Three amplifications
+RocksDB's tuning guide defines the costs.
+
+- Write amplification: bytes written to storage divided by bytes the application wrote.
+- Read amplification: disk reads per query.
+- Space amplification: size of the files on disk divided by the size of the data.
+
+An engine trades these against each other. The LSM-tree paper says it is most useful where inserts outnumber finds.
+
+## A worked example: counting amplification
+All numbers are assumed. Row size is 100 bytes. Page size is 8 KB (8,192 bytes).
+
+B-tree. Changing one row rewrites its page, and the log records the row.
+1. 8,192 bytes for the page plus 100 bytes for the log is 8,292 bytes written.
+2. 8,292 / 100 is about 83. Write amplification is about 83, as scattered writes.
+
+LSM-tree with a size ratio of 10 and three disk levels (L1 holds 10 MB, L2 100 MB, L3 1,000 MB, about 1.1 GB in all). Assume this cost model: the log costs 1, the flush costs 1, the L0 to L1 merge costs 1, and each later level push costs about 10.
+1. Log 1 plus flush 1 is 2.
+2. Add L0 to L1, which is 3.
+3. Add L1 to L2 (10) and L2 to L3 (10), which is 23.
+4. At 10 MB/s of application writes, the disk takes about 23 x 10 = 230 MB/s in this model.
+
+Both figures come from simplified models. The B-tree figure assumes one row per page write with no batching, so batching many rows into one page write would lower it. Do not read 23 against 83 as a verdict. The LSM trade is cheap sequential writes against extra read and space cost. Measure your own engine.
+
+Read amplification for a key that does not exist, in the same LSM: the memtable is in memory, so it costs no disk read. Add 4 level-0 files (four is the compaction trigger, so this is a typical case, not a worst case) and 1 file in each of 3 levels. That is 7 disk files.
+1. Without filters: 7 file reads.
+2. With a 1% false positive rate per file: 7 x 0.01 = 0.07 expected wasted reads.
+
+Space amplification: 1.0 GB of live data occupying 1.3 GB, because old versions wait for compaction, is a ratio of 1.3.
+
+## The inverted index
+A B-tree answers "find the row with this key", not "find every document containing these words". A search engine builds an inverted index for that. Lucene's documentation describes it as the inverse of the natural relationship: instead of each document listing its terms, each term lists the documents that contain it. That list is a posting list, a sorted list of document ids.
+
+Tokenizing splits text into words and lowercases them. Each term goes into a dictionary with its sorted list of document ids. Real engines also store counts and positions for ranking and phrase search.
+
+## A worked example: intersecting posting lists
+Four documents (assume):
+1. "red apple pie"
+2. "green apple tart"
+3. "red cherry pie"
+4. "apple pie recipe"
+
+Posting lists: apple [1, 2, 4], pie [1, 3, 4], red [1, 3], green [2], tart [2], cherry [3], recipe [4].
+
+Query: apple AND pie. Walk both sorted lists with one pointer each.
+1. Compare 1 and 1. Equal, so keep 1. Advance both.
+2. Compare 2 and 3. 2 is smaller, so advance apple.
+3. Compare 4 and 3. 3 is smaller, so advance pie.
+4. Compare 4 and 4. Equal, so keep 4.
+
+Result: documents 1 and 4.
+
+Many matches need an order. TF-IDF scores a term higher if it appears often in the document (term frequency) and in few documents overall (inverse document frequency). BM25 adds two parts: repeated occurrences count less each time (saturation), and long documents are scored down.
+
+## Why search is a separate store
+Ranked search needs a posting-list structure that a transactional database does not keep as its main layout. The usual setup keeps the primary database as the source of truth and copies changes into the search index. In Elasticsearch, new documents become searchable at the next refresh, by default about every second for indices that are being searched, so results lag the database. The sync is eventual, as in [replication](/sd/docs/data/replication).
+
+## What goes wrong: compaction falls behind
+An LSM engine accepts writes faster than compaction can merge them. Files pile up in level 0, and each read must check more of them. Reads slow down first, then the engine throttles writes. Confirm it by watching the file count in level 0 and the compaction backlog. The fix is more disk bandwidth for compaction, a larger memtable, or different compaction settings. A delete writes a marker, so a mass delete adds data until compaction removes it.
+
+Search has its own failure. The index drifts from the database when a sync event is lost, and users see rows that no longer exist. Plan a full reindex from the database.
+
+## When this is the wrong tool
+An LSM-tree is the wrong choice for a read-heavy workload with many point lookups and few writes. A B-tree has predictable reads and no compaction. An inverted index is the wrong choice as the only copy of data. For exact lookups by key, the database index is enough.
+
+## Common mistake
+Comparing engines by one number. "LSM writes less" depends on the size ratio and the compaction settings. "B-trees are slow to write" ignores that a B-tree write is the page write plus a log record, which batching can share. Compare write, read and space amplification on your own data and workload.
+
+```resources
+paper | The Log-Structured Merge-Tree (LSM-Tree) | https://www.cs.umb.edu/~poneil/lsmtree.pdf | Patrick O'Neil, Edward Cheng, Dieter Gawlick, Elizabeth O'Neil | The original paper: batched index changes cascading from memory to disk, best when inserts outnumber finds.
+docs | LevelDB implementation notes | https://github.com/google/leveldb/blob/main/doc/impl.md | Google | Log, memtable, level 0 to level 1 merge at four files, ten times growth per level, compaction drops overwritten values.
+docs | RocksDB Tuning Guide | https://github.com/facebook/rocksdb/wiki/RocksDB-Tuning-Guide | RocksDB project | Defines write, read and space amplification with examples.
+docs | RocksDB Bloom Filter | https://github.com/facebook/rocksdb/wiki/RocksDB-Bloom-Filter | RocksDB project | A filter per SST file lets reads skip files; about 10 bits per key gives a 1% false positive rate.
+docs | Lucene 9.11 index file formats | https://lucene.apache.org/core/9_11_0/core/org/apache/lucene/codecs/lucene99/package-summary.html | Apache Lucene | Describes the inverted index as listing, for a term, the documents that contain it.
+docs | Elasticsearch near real-time search | https://www.elastic.co/guide/en/elasticsearch/reference/current/near-real-time.html | Elastic | Refresh makes new operations searchable, by default about every second.
+article | Practical BM25, part 2 | https://www.elastic.co/blog/practical-bm25-part-2-the-bm25-algorithm-and-its-variables | Elastic | Explains IDF, term frequency saturation and document length normalization.
+book | Designing Data-Intensive Applications | https://dataintensive.net/ | Martin Kleppmann | The book's chapter on storage and retrieval covers B-trees and LSM-trees.
+```
+
+```quiz
+In an LSM-tree, where does a new write go first? | Straight into a sorted file on the deepest level ; The log and the memtable in memory ; A leaf page of a B-tree on disk | 1 | The write is appended to the log and put in the memtable. Disk files are produced later by flush and compaction.
+Posting lists are apple [1, 2, 4] and pie [1, 3, 4]. What does apple AND pie return? | Documents 1 and 4 ; Documents 1, 2, 3 and 4 ; Document 1 only | 0 | Only ids that appear in both sorted lists are kept: 1 and 4.
+Why do teams keep a search index beside the primary database? | Search engines commit writes faster, so they take writes first, then copy them back ; The primary database cannot keep copies of its data in another system ; Ranked word search needs a posting-list layout; the database stays the truth | 2 | The index is a derived copy, filled by eventual sync, built for term lookup and ranking.
+```
+
+```story
+A team stores click events in a B-tree database. At 50,000 inserts a second the disk is busy rewriting pages, and writes queue up. They move the event table to an LSM-based engine. Inserts go to memory and a log, and the disk work is sequential merging. Product search stays in a separate search index fed from the main database, and one night it shows a deleted product because a sync event was dropped. A nightly reindex from the database fixes it.
+```
+
+```interview
+What is the difference between a B-tree and an LSM-tree? | A B-tree finds the right page and updates it in place, with a log for crash recovery. An LSM-tree appends the write to a log and puts it in a memtable in memory. Later it flushes the memtable as a sorted file and merges files in the background. So the B-tree is cheaper to read and the LSM-tree is cheaper to write.
+When would you pick an LSM-tree over a B-tree? | I would pick it when inserts are more common than reads, as the LSM paper says. The cost is read amplification, because a read may check several files, and extra disk use until compaction runs. Bloom filters cut the wasted reads, since at about 10 bits per key the false positive rate is 1%. For a read-heavy workload I would stay with a B-tree.
+Search results show a product we deleted. How do you debug it? | The search index is a copy filled by eventual sync, so I would check whether the delete event reached it. A lost or delayed event leaves the old document there. I would compare the document in the index with the database row. The fix is to resend the event, and the long-term protection is a full reindex from the database, which is the source of truth.
+```
+
+# geospatial-indexes | Geospatial Indexes: Geohash and Quadtrees | 3 | 12
+A "find nearby" query asks for points close to a location. Ordinary indexes on latitude and longitude handle it badly, so geospatial indexes turn two coordinates into one searchable key. Geohash does it with a string prefix, and a quadtree does it with a tree of squares that split where the data is dense.
+
+## Why two columns are slow
+Suppose a table has `lat` and `lon` columns and you want every restaurant within 1 km of a user. The query is a box: `lat BETWEEN a AND b AND lon BETWEEN c AND d`. A B-tree (see [indexes](/sd/docs/data/indexes)) keeps one sort order. An index on `lat` returns every row in a thin horizontal band that circles the whole planet. An index on `lon` returns a thin vertical band. The database then filters millions of band rows to find the few that satisfy both. A composite index on `(lat, lon)` has the same problem. The fix is a single key that keeps nearby points near each other in sort order.
+
+## Geohash
+A geohash turns a coordinate into a short string. The Wikipedia article on geohash describes the method (the Redis docs name the same technique), and the steps are these.
+
+1. Split the longitude range (-180 to 180) in half. Write 0 if the point is in the lower half and 1 if it is in the upper half. Keep the chosen half.
+2. Do the same with the latitude range (-90 to 90).
+3. Alternate, longitude first, latitude second, halving the chosen range each time. Each step adds one bit.
+4. Cut the bit string into groups of 5 bits. Each group maps to one character of a base-32 alphabet: the digits 0 to 9 and the lowercase letters except a, i, l and o.
+
+Two points in the same cell share the same prefix, and a longer prefix means a smaller cell. Because the string is sortable, a database can find a whole area with a prefix match (`LIKE 'ezs4%'`) or a range scan on an ordinary index.
+
+Cell size follows from the bit counts. A string of length n holds 5n bits, with longitude getting the extra bit when n is odd. I computed the sizes below by dividing 360 degrees by 2 to the power of the longitude bits and 180 degrees by 2 to the power of the latitude bits. Widths are at the equator, using about 111 km per degree.
+
+| Length | Cell (width by height) |
+| --- | --- |
+| 3 | about 156 km by 156 km |
+| 4 | about 39 km by 19.5 km |
+| 5 | about 4.9 km by 4.9 km |
+| 6 | about 1.2 km by 0.6 km |
+| 7 | about 153 m by 153 m |
+| 8 | about 38 m by 19 m |
+
+## The edge problem
+A shared prefix means "close", but close does not always mean a shared prefix. Two points 20 m apart on opposite sides of a cell border can sit in different cells. At the Greenwich meridian the first bit flips and at the equator the second bit flips. Either way the first character differs, so the two points share no prefix at all. The geohash article lists the same trouble at the 180 degree meridian and near the poles.
+
+The standard fix is to search the point's own cell plus its 8 neighbours. Redis does this: the GEOADD docs say a search checks the "1+8 areas" needed to cover the shape and discards elements outside it.
+
+## Quadtree
+A quadtree is a tree where each internal node has four children. It covers a square, and each node covers a quarter of its parent. A cell holds points until it reaches a maximum capacity N. Adding the next point splits the cell into four equal quadrants and pushes its points down. Dense areas (a city centre) split many times and get small cells. Empty areas (an ocean) stay as one big cell. The term comes from Finkel and Bentley, 1974.
+
+```mermaid A cell with more than 2 points splits into four. Only the crowded quarter splits again
+flowchart TD
+  R[Root square 8 by 8] --> SW[SW 4 by 4 split again]
+  R --> SE[SE empty]
+  R --> NW[NW empty]
+  R --> NE[NE holds D]
+  SW --> a[Cell with A]
+  SW --> b[Cell with B and C]
+  SW --> c[Empty]
+  SW --> d[Empty]
+  class SW focus
+  class b good
+```
+
+## How a nearby query runs
+Both structures run in two steps.
+
+1. Find candidate cells. For geohash, compute the cell of the query point at a chosen length and take it plus its 8 neighbours. For a quadtree, walk down from the root and keep every leaf that overlaps the query's bounding box.
+2. Filter by exact distance. Cells are squares and the query is a circle, so candidates include points that are too far. Compute the real distance (Redis uses the Haversine formula, which treats Earth as a sphere with an error of up to 0.5 percent) and keep points within the radius.
+
+Pick the geohash length so the cell is a bit larger than the search radius.
+
+## When each fits
+Geohash fits where the data already lives in a database or a key-value store. It needs only a string column and an index. Redis stores each point as a 52-bit geohash integer in a sorted set, so `GEOADD` and `GEOSEARCH` give you this without code. A quadtree is an in-memory structure. It fits when density is very uneven, since cells adapt, and when the service rebuilds the tree from a database at start-up. Two libraries cover the same ground with other cell shapes: S2 divides a sphere into cells (see its docs), and H3 partitions the world into hexagonal cells.
+
+## A worked example: encode by hand, then split a quadtree
+Geohash. Encode latitude 42.6, longitude -5.6 for 10 bits.
+
+1. Longitude [-180, 180], midpoint 0. -5.6 is lower, so bit 0. Range becomes [-180, 0].
+2. Latitude [-90, 90], midpoint 0. 42.6 is higher, so bit 1. Range [0, 90].
+3. Longitude [-180, 0], midpoint -90. -5.6 is higher, bit 1. Range [-90, 0].
+4. Latitude [0, 90], midpoint 45. 42.6 is lower, bit 0. Range [0, 45].
+5. to 10. Longitude midpoints -45, -22.5 and -11.25 each give bit 1 (ranges end at [-11.25, 0]). Latitude midpoints 22.5, 33.75 and 39.375 each give bit 1 (ranges end at [39.375, 45]).
+
+Bits: 0 1 1 0 1 1 1 1 1 1, so 01101 and 11111, which are 13 and 31, or `e` and `z`. The prefix is `ez`, a cell 11.25 degrees wide and 5.625 tall. It matches the start of `ezs42`, the article's example for this coordinate.
+
+Quadtree. Assume an 8 by 8 square, capacity 2, and points A(1,1), B(2,3), C(3,2), D(7,7).
+
+1. A and B fit in the root (2 points).
+2. C makes 3 points, over capacity. The root splits into four 4 by 4 quadrants. A, B and C all fall in the south-west quadrant [0,4) by [0,4), which now holds 3, so it splits again into 2 by 2 cells.
+3. A sits alone in [0,2) by [0,2). B (2,3) and C (3,2) share [2,4) by [2,4), 2 points, so it stops.
+4. D(7,7) goes into the north-east quadrant alone.
+
+Query: points within 1.5 of (3,3). The bounding box is [1.5,4.5] on both axes. Overlapping non-empty cells hold A, B, C and D, so 4 candidates. Distances: A is sqrt(2 squared + 2 squared) = 2.83, out. B is 1.0, in. C is 1.0, in. D is 5.66, out. Result: B and C.
+
+## What goes wrong
+The edge case above is the common bug: a query that checks only the point's own cell misses a restaurant 20 m away across a border. Hot cells are the second: a geohash prefix for a city centre can hold millions of points, so a prefix scan returns far more than a tight query needs. Use a longer prefix there, or a quadtree.
+
+## When it is the wrong tool
+If the data is a few thousand rows, a plain scan with a distance filter is simpler. If you need real road distance or polygons such as delivery zones, a spatial index in the database (PostGIS, for example) answers it directly, and a geohash only prefilters. Pole regions are not indexable in Redis: its docs give a latitude limit of 85.05112878 degrees.
+
+## Common mistake
+Treating a shared geohash prefix as proof of closeness, or a different prefix as proof of distance. Always include the neighbours, and always finish with an exact distance check.
+
+```resources
+docs | Redis GEOADD | https://redis.io/docs/latest/commands/geoadd/ | Redis | Says points are stored as a 52-bit geohash in a sorted set, lists the latitude limits, and gives the 0.5% Earth-model error.
+docs | Redis GEOSEARCH | https://redis.io/docs/latest/commands/geosearch/ | Redis | Searches a geo index by radius or box, returns distance on request.
+article | Geohash | https://en.wikipedia.org/wiki/Geohash | Wikipedia | The encoding steps, the base-32 alphabet, the cell-size table and the edge cases at the poles and the 180 degree meridian.
+article | Quadtree | https://en.wikipedia.org/wiki/Quadtree | Wikipedia | Defines the structure, bucket capacity splitting, and credits Finkel and Bentley in 1974.
+docs | S2 Geometry | https://s2geometry.io/ | S2 project | A library that models data on a sphere and indexes regions as sets of cells.
+docs | H3 documentation | https://h3geo.org/docs/ | Uber H3 | Describes H3 as a geospatial indexing system that partitions the world into hexagonal cells.
+```
+
+```quiz
+Why is a B-tree on latitude alone a poor fit for a find-nearby query? | It returns a band around the whole planet to filter ; It cannot store decimal numbers as index keys at all ; It only works for exact matches on a single value | 0 | The index narrows by latitude only, so the database still checks every row in a long band for longitude.
+Two points 20 m apart share no geohash prefix. What does the query do? | Report them as being very far apart in distance ; Search the cell and its 8 neighbours ; Drop the nearby points from the results | 1 | Cells meet at borders, so a nearby point can sit in a neighbouring cell. Checking the 9 cells and then the exact distance catches it.
+A quadtree has capacity 2 and a cell receives a third point. What happens? | The cell drops the oldest point it has stored ; The new point is kept in a separate side list ; The cell splits into four quadrants | 2 | Each cell has a maximum capacity. Going over it splits the cell and pushes its points into the quarters.
+Most points are in one city and the rest of the map is empty. Which suits it better? | A quadtree, as cells split only where dense ; A geohash with one fixed length for every point ; A plain table with no index in place at all | 0 | Quadtree cells shrink in the crowded city and stay large elsewhere. A fixed geohash length gives the city huge cells.
+```
+
+```story
+A food delivery app stores restaurants in a table with lat and lon columns. Searching near a user takes 800 ms, because the lat index returns a band of rows around the whole globe. The team adds a geohash column at length 6 and indexes it. A query now looks up the user's cell and its 8 neighbours, then filters by real distance. Support later gets a report of a cafe across the street that never shows up. The cafe was in a neighbour cell, and the first version of the query had skipped the neighbours.
+```
+
+```interview
+How does a geohash make nearby search fast? | A geohash interleaves the bits from halving the longitude and latitude ranges and writes them as a base-32 string. Points in the same cell share a prefix, and a longer prefix means a smaller cell. So I can find an area with a prefix or range scan on an ordinary index. Then I filter the candidates by exact distance.
+When would you use a quadtree instead of a geohash? | A quadtree splits a cell only when it holds more than its capacity, so dense areas get small cells and empty areas stay large. That suits very uneven data such as a city next to empty land. The cost is that it is an in-memory structure I have to build and keep up to date. If the data already lives in Redis or a database, geohash is simpler.
+A user says a nearby cafe is missing from results. How do you debug it? | I would suspect the edge problem first. Two points close together can fall in different cells with no shared prefix. I would check whether the query searches the 8 neighbour cells as well as its own. If it does not, that is the bug. Then I would check that the exact distance filter runs after the cell lookup.
 ```

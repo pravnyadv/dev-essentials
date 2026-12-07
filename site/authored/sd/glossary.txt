@@ -374,3 +374,38 @@ time to first token [TTFT] | The wait from sending a request to the first word o
 token [tokens, LLM token] | A piece of text a language model reads or writes, roughly three quarters of a word, and the unit providers bill and limit by.
 vector index [vector indexes, vector store] | A structure that finds the stored embeddings nearest to a query vector without comparing against all of them.
 virtual key [virtual keys] | A key issued by a gateway to one team, with its own models, budget and limits, standing in for the real provider key.
+memtable [memtables] | The in-memory sorted structure an LSM-tree writes to first. When it fills, it is flushed to disk as an SSTable.
+SSTable [SSTables, sorted string table, SST file] | An immutable file of key-value pairs sorted by key. LSM-trees write memtables out as SSTables and later merge them.
+compaction [compact, compacting] | Background work in an LSM-tree that merges sorted files into larger ones, dropping overwritten and deleted values.
+WAL [write-ahead log] | A file the database appends each change to before applying it, so it can replay the change after a crash.
+write amplification | Bytes written to storage divided by bytes the application wrote. Compaction and page rewrites raise it.
+read amplification | The number of disk reads needed to answer one query. An LSM-tree may check several files per read.
+space amplification | Size of the files on disk divided by the size of the live data. Old versions waiting for compaction raise it.
+posting list [posting lists] | For one term in an inverted index, the sorted list of ids of the documents that contain it.
+tokenizing [tokenize, tokenized] | Splitting text into words (terms) and lowercasing them, the first step of building an inverted index.
+BM25 | A ranking formula for search results. Like TF-IDF, but repeated occurrences of a term count less each time and long documents are scored down.
+TF-IDF [term frequency, inverse document frequency] | A ranking score that rises when a term appears often in a document and falls when the term appears in many documents.
+2PC [two-phase commit] | A protocol where a coordinator asks all participants to prepare, then tells all to commit if every one voted yes, or to roll back otherwise.
+coordinator [coordinators, transaction manager] | The process that runs a two-phase commit, collects the votes and sends the final decision.
+in-doubt [in doubt] | The state of a two-phase commit participant that voted yes and has not heard the decision. It holds its locks and cannot commit or abort alone.
+combiner [combiners] | An optional step that merges map output on each machine before the shuffle, so fewer records cross the network.
+event time | When an event happened at its source, as opposed to when the system processes it. Counting by it gives the same result on a replay.
+processing time | The clock of the machine running the stream operator. Delays and restarts change it.
+watermark [watermarks] | A marker in a stream saying event time has reached some point, so windows ending before it can fire. It is often a heuristic lower bound.
+tumbling window [tumbling windows] | A fixed-size time window with no overlap. Each event falls in exactly one.
+sliding window [sliding windows] | A fixed-size time window that starts every slide interval, so windows overlap and one event can fall in several.
+session window [session windows] | A window that closes when no event has arrived for a set gap, so it follows bursts of activity.
+allowed lateness | How long a stream engine keeps a fired window's state, so late events can update the result and fire the window again.
+side output [side outputs] | A separate output of a stream job, often used for late events that would otherwise be dropped.
+Lambda architecture [Lambda, kappa architecture, kappa] | Running the same data through a batch system and a stream system, which means writing the logic twice. The kappa alternative uses one stream pipeline that replays the retained log to recompute history.
+egress | Data leaving a provider's network to the internet or another region, usually billed per GB.
+failback | Moving a workload back to the primary region after a disaster has passed.
+geohash | A short base-32 string that names a rectangular map cell, where a longer string means a smaller cell and nearby points often share a prefix.
+headroom | Spare capacity kept above expected peak load for failures, spikes and the time it takes to add more.
+pilot light | A recovery strategy that keeps replicated data stores running in a second region and deploys application servers only at failover.
+quadtree | A tree where each node covers a square and splits into four quarters when it holds more than a set number of points.
+RPO | Recovery Point Objective: the most data, measured as time, that you accept losing in a disaster.
+RTO | Recovery Time Objective: the longest outage you accept before service is restored.
+unit cost | Total cost divided by what the service delivers, such as cost per million requests or per active user.
+utilization target | The share of a machine's capacity you plan to use at peak, such as 60 percent, so spikes and failures have room.
+warm standby | A recovery strategy that keeps a scaled-down but fully working copy of the system running in a second region.
