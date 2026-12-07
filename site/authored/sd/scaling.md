@@ -93,6 +93,12 @@ Which change is required before copies of a server can be interchangeable? | Giv
 You add web servers and pages get slower while web CPU is low. Where do you look first? | The database load ; The web servers' own CPU, which you just added ; The load balancer's CPU | 0 | New servers often push the bottleneck to the shared database.
 ```
 
+```interview
+Explain the difference between scaling up and scaling out | Scaling up moves to a bigger machine with more CPU cores, more memory and faster disks, and nothing in my code changes. Scaling out runs the same program on several ordinary machines and splits the traffic between them. Scaling out removes the ceiling and the web servers as a single point of failure, but it needs three things: a load balancer, stateless servers and shared data. The price is complexity, and the database behind them usually becomes the next bottleneck.
+When would you scale up first, and what does scaling out cost you | I scale up first when traffic is small or steady, because it is the easy move and no code changes. In the worked example a 16-core machine reached 480 safe requests per second against a peak of 500, so the next size up was 32 cores, while six four-core servers would have done the job with one spare. Vertical is cheaper only while one smaller machine is enough. The cost of scaling out is complexity: more copies, a load balancer, stateless servers and a shared session store.
+A resize fixes the site for two months, then the bill climbs and a reboot still takes everything down. What do you decide next | That is roughly where vertical scaling stops paying, because prices rise faster than power at the top end and one big machine is still one machine. I would move the sessions off that server and put a load balancer in front of several ordinary ones, so a reboot no longer takes the service down. Then I would expect the bottleneck to move to the shared database, which needs caching or read replicas. I would take each step only when a measurement says so.
+```
+
 ```story
 A small shop's single server handles Friday sales fine, until a newsletter goes out and the checkout page hangs. The owner resizes the machine in ten minutes and the site comes back. Two months later the resize costs a fortune and a reboot still takes everything down. That is the moment horizontal scaling starts to make sense.
 ```
@@ -198,6 +204,12 @@ A layer 7 balancer can route by URL path because it | Only sees IP addresses and
 Four servers sit behind a round robin balancer. The dashboard shows all four healthy, yet about 25 percent of requests fail with 500. What is the most likely cause? | The balancer has too many servers to track ; One server's app is broken but its port still accepts connections ; The balancer is using layer 7 instead of layer 4 | 1 | A TCP check only proves something is listening. A server whose app is broken still accepts connections, stays in rotation and takes its one quarter of the traffic.
 ```
 
+```interview
+Explain what a load balancer does | It takes incoming client requests and distributes them across computing resources, and it returns the server's response to the right client. Done well it stops requests going to unhealthy servers, stops any one server being overloaded, and removes a single point of failure from the server tier. It can be hardware or software such as HAProxy or NGINX, and many also do TLS termination, so backends need no certificates or the CPU cost. It probes each server, usually with an HTTP request to a path like /health, and resumes after successes.
+When would you choose an active-passive pair over active-active for the balancer, and what does it cost | I choose active-passive when I want the simpler setup, where one balancer serves traffic and a standby watches it with heartbeats and takes over its address on failure. The cost is a wasted machine. Active-active uses everything but must tolerate losing half its capacity, and it leans on DNS listing both addresses, so clients that cached the dead balancer's address keep failing until the cached answer expires. Either way the balancer itself must not be a single point of failure.
+A trickle of 502 errors appears, one in a few hundred, with nothing wrong in the app logs. What do you check | I compare the idle timeouts, because the app closing a quiet pooled link just as the balancer reuses it produces exactly that trickle. The fix is to set the app's keep-alive timeout longer than the balancer's idle timeout. The app logs look clean because the app is behaving as configured; the mismatch is the bug. That is why a few hundred requests look fine and one in a few hundred fails.
+```
+
 ```story
 An online store runs three servers behind a round robin balancer. A heavy report is requested every few seconds, and the turns happen to line up so most of them land on server two. That server crawls while the others idle, and customers on it see timeouts. Switching to least connections spreads the heavy work, and the timeouts stop.
 ```
@@ -288,6 +300,12 @@ article | Reverse Proxy vs. API Gateway vs. Load Balancer | https://bytebytego.c
 Which fits a reverse proxy even when you run only one web server? | Spreading load across many identical servers ; Failing over when one server dies ; Terminating TLS so the server skips that work | 2 | Those benefits need only one server behind the proxy.
 A JSON response shrinks from 200 KB to 40 KB at 1,000 requests per second. What outbound rate remains? | 40 MB per second ; 200 MB per second ; 8 MB per second | 0 | 40 KB times 1,000 requests is 40,000 KB, or 40 MB.
 Gateway latency is high, but each backend reports fast responses and idle CPU. What does this suggest? | The databases behind it are slow ; The gateway is saturated ; Clients have slow phones | 1 | Backends answer quickly once they get a request, so the delay is the wait at the shared front door.
+```
+
+```interview
+Explain what a reverse proxy is and what its single front door gives you | A reverse proxy acts for my servers: clients send requests to it, it forwards each to a server that can answer, and clients only see the proxy's address. That one front door gives six things: security through hiding backend details and blocking bad IPs, flexibility to change servers behind it, TLS termination, compression, caching and serving static files directly. It is useful even with one web server, where a load balancer is not. A forward proxy is the other direction, acting for clients such as an office network.
+When would you aggregate calls at the gateway, and what does it cost | I aggregate when a mobile app draws one screen from six backend services and each call needs its own login check, so the gateway checks the token once and combines the calls into one response. That makes the app faster. The cost is that every request now passes through one place, so the gateway becomes a bottleneck and a single point of failure, and teams tend to add business rules to it. I keep its job small and run several behind a balancer.
+The gateway has accumulated pricing rules and special cases per customer. What is the risk and what do you check | The risk is a god-object, one component that knows and does too much, so every release touches it and one team owns everyone's changes. I check whether the gateway holds business rules such as data reshaping or pricing, and I count how many releases it appears in. I keep gateways to cross-cutting concerns such as authentication, limits, routing and logging. Heavy request-specific logic belongs in the services themselves.
 ```
 
 ```story
@@ -382,6 +400,12 @@ article | Cookies vs Sessions vs JWT vs PASETO | https://bytebytego.com/guides/c
 A server holding sticky sessions crashes. What happens to its users? | Their sessions move to another server automatically ; They are logged out and must sign in again ; Nothing, because the cookie still proves who they are | 1 | The session lived only in that server's memory, so it is gone.
 Five servers hold 4,000 users each and one dies. A login costs 50 ms of CPU. How much login work does the crash create? | 200 CPU seconds ; 20 CPU seconds ; 20,000 CPU seconds | 0 | 4,000 logins times 0.05 second is 200 seconds.
 What is the main cost of a signed token design? | Every request needs a database call ; Servers must share local disks ; Early revocation is hard | 2 | The server does not look anything up, so it cannot easily cancel a token before it expires.
+```
+
+```interview
+Explain what a stateless server is and why it matters | A stateless server keeps no user-specific data in its own memory or disk between requests, so everything it needs arrives with the request or sits in a shared store. Then any server can answer any request, which is exactly what a load balancer wants. With no local state, autoscaling is easy, deploys replace servers one at a time, and losing a server costs capacity, not data. State still exists, but in a database, a cache such as Redis or Memcached, object storage, or a signed token on the client.
+When would you use sticky sessions instead of a shared session store, and what does it cost | I use sticky sessions when I need the quickest build, with the balancer pinning each user to one server and the app keeping the session in local memory. The cost is that if that server dies or is replaced, its users lose their sessions, and load becomes uneven because a few heavy users can stay on one box. A shared store costs one network call per request and becomes a critical dependency, but no sessions are lost on a crash and deleting one entry revokes a session at once. A tiny internal tool with ten users does not need a Redis cluster either.
+One night every user is logged out at once. What do you check | I check the session store's uptime and key count against the time of the complaints, because a restart without persistence wipes every session. In the lesson the symptom was a surge of login traffic as everyone signed in again. I mitigate with replicas and persistence, and make login cheap enough to survive a burst. If the sessions are in tokens instead, this failure goes away but I pay the revocation cost.
 ```
 
 ```story
@@ -496,6 +520,12 @@ A page makes 40 million image requests a day at a 95 percent hit ratio. How many
 You fix a typo in an image but users still see the old one. Best long-term fix? | Hash the filename ; Purge the CDN once and keep the same URL ; Lower the TTL on the CDN only | 0 | A purge does not reach browsers that already cached the file for a year, so only a new URL fixes every viewer.
 ```
 
+```interview
+Explain how a pull CDN fills its cache | I leave the files on my own server and point URLs at the CDN, and the first user to ask an edge server for a file makes that server fetch it from my origin, so that request is slower. Each edge server fills its own cache, so the first user in each region pays that cost, and after that users near that edge get the cached copy. A time-to-live decides how long the copy stays. Pull uses less storage but can create redundant traffic if files expire before they actually change.
+When would you use a push CDN, and what does it cost | I use push for sites with little traffic or content that rarely changes, because I upload content to the CDN myself whenever it changes and rewrite my URLs to point at it. Content is uploaded only when new or changed, which minimizes traffic and cuts requests to my origin. The cost is more storage, and I own the work of pushing each change. It also suits cases where I want direct control of expiry and updates.
+A CDN stored a page with a user's name in it and served it to other users. What do you check | I check the Cache-Control header on that response, because a shared cache kept something it should not have. Personalized responses need private or no-store so a shared cache leaves them alone. I confirm by comparing what two different users receive for the same URL. Marking such responses private or no-store is the fix.
+```
+
 ```story
 A photo site is slow for readers in Asia, because every image crosses an ocean from the one data center in Europe. The team puts a CDN in front of the images. Pages load in a fraction of the time, and the origin's bandwidth bill falls sharply. The one new job is learning to name files by their content hash.
 ```
@@ -591,6 +621,12 @@ article | Is Microservice Architecture the Silver Bullet? | https://bytebytego.c
 Five services in a chain are each 99.9 percent available. What is the chain's availability, roughly? | 99.5 percent ; 99.9 percent, same as one ; 99.0 percent or lower | 0 | 0.999 to the fifth power is about 0.995.
 In client-side service discovery, who picks the instance? | The load balancer in front of the service ; The registry, which forwards the request ; The caller, after asking the registry | 2 | The client queries the registry and chooses for itself.
 Segment split one shared queue into a service per destination. What new problem did that create? | One slow destination still delayed every other one ; Shared libraries drifted apart across dozens of services ; Customers had to send each event to every destination | 1 | The split fixed head-of-line blocking, but every shared-library change then had to ship to dozens of services, so versions diverged.
+```
+
+```interview
+Explain what a microservice is and what it costs next to a monolith | A microservice is a small, independently deployable service that runs its own process, communicates over a well-defined lightweight mechanism and serves one business goal, so one team can own it, change it and deploy it without waiting for anyone. A monolith is the opposite, one codebase deployed as one unit, where calls are plain function calls and a transaction can span all the data. The costs of microservices are network calls that can be slow, fail, time out or arrive twice, failures that chain, lost joins and transactions across services, and more deployments, dashboards and on-call rotations. The payoff is many teams shipping independently, or parts with very different scaling needs.
+When would you choose a monolith over microservices, and what does that cost | I choose a well-structured monolith for a small team, a new product or unclear domain boundaries, and split later along seams I have actually seen. The cost is that one deploy ships everything and the codebase grows large. Segment moved over 140 services back into one service and one repository, and by the end 3 full-time engineers were spending most of their time keeping the system alive. Latency-sensitive systems such as trading engines also dislike the extra network hops.
+Service count has grown and a typical change now touches six services. What do you check | I count how many services a typical change touches, because that is how the lesson says to confirm it. The symptoms are small changes needing many deploys, engineers afraid to update shared code, and on-call alerts from services nobody understands. Segment also found shared libraries drifted apart, because updating them meant deploying dozens of services. That is the signal to consolidate, or to split along seams I have seen rather than by technical layer.
 ```
 
 ```story

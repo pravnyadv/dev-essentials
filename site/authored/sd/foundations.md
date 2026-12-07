@@ -79,6 +79,12 @@ Your app answers in 80 ms for one user but takes 6 seconds when 5,000 users arri
 A 30-day month has 43,200 minutes. The team raises its target from 99.9 to 99.99 percent. About how much downtime is now allowed per month? | About 7 hours ; About 43 minutes ; About 4 minutes | 2 | 0.01 percent of 43,200 is 4.32 minutes, ten times less than at 99.9 percent.
 ```
 
+```interview
+Explain the difference between a functional and a non-functional requirement | A functional requirement says what the system does, like users can upload a photo or search by tag. A non-functional requirement says how well it must do it, like the feed loading in under 300 ms, 99.9 percent uptime or a monthly cost under $5,000. I spend my time on the second list, because the numbers decide the architecture. Two products with the same features can need completely different designs if one has 1,000 users and the other has 100 million.
+When would you copy data to three machines, and what does it cost | I choose it when surviving a crash matters more than the bill, because a copy survives a failed disk. The price is triple the storage. I put that next to the other trade-offs on the same page: a cache buys fast reads and risks stale data, and a second server at an invented 70 dollars a month stops a bad deploy taking the service down. There is rarely a best answer, only one that fits the numbers.
+Your team built a dozen microservices for 200 users and simple features now take weeks. What do you check | I read the real numbers first, which are requests per second, database size and CPU use. If one small server sits at 5 percent CPU, the complexity bought nothing yet. Then I compare that against the requirements, because two products with the same features can need different designs at 1,000 users and at 100 million. Until a measured number says otherwise, one server and one database is a fine design.
+```
+
 ```story
 A two-person startup spends three months building a queue-based, multi-service backend for an app that launches with 150 users. The first real problem is not scale at all, it is that nobody can add a feature without touching five repos. A single server and one database would have shipped in three weeks and handled the first year of growth.
 ```
@@ -192,6 +198,12 @@ article | HTTP/1 to HTTP/2 to HTTP/3 | https://bytebytego.com/guides/http1-http2
 A client sends PUT /users/7 with the same body and the connection drops before any reply. Is it safe to send it again? | No, a repeat would create a second user record ; Yes, PUT is idempotent, so a repeat is safe ; Only after the server first returns a 200 reply | 1 | PUT replaces the resource, so doing it twice equals doing it once. POST is the method that could create a duplicate.
 RTT is 40 ms. A TLS 1.3 HTTPS request on a new connection needs TCP, TLS and one request. How long until the response arrives, ignoring server time? | 80 ms ; 120 ms ; 160 ms | 1 | That is three round trips, 3 x 40 = 120 ms.
 Why do voice calls often use UDP instead of TCP? | A late packet is useless, so resending it wastes time ; UDP encrypts the audio and TCP leaves it in the clear ; UDP guarantees every packet arrives, in order, and fast | 0 | TCP resends and orders packets, which adds delay that real-time audio cannot use.
+```
+
+```interview
+Explain what a status code class tells a client and why the right class matters | Status codes are grouped by their first digit: 2xx means success, such as 200 OK and 201 Created, and 3xx means look elsewhere, such as 301 moved permanently and 304 not modified. 4xx means the client made a mistake, such as 400 bad request, 401 not logged in, 404 not found and 429 too many requests, and 5xx means the server failed, such as 500 and 503. Sending the right class matters, because clients and retry logic key off it. A request has a method, a path, headers and sometimes a body, and a response has a status code, headers and usually a body.
+When would you move a page from HTTP/1.1 to HTTP/2, and what does it cost | I move when one page needs many files at once, because HTTP/1.1 carries one request at a time per connection, so the browser opens five more and each new connection needs TCP, TLS and the request. In the worked example at 50 ms per round trip, six files went from 300 ms on HTTP/1.1 to 200 ms on HTTP/2, with no faster hardware. HTTP/2 sends all six requests together over one connection, called multiplexing. The cost is that HTTP/2 still rides on TCP, where HTTP/3 does the same over QUIC on UDP, so one slow lost packet does not stall every request.
+Production latency is double what the API itself reports and CPU climbs on both sides. What do you check | I look for a new connection on every request, because each one repeats the TCP and TLS handshake. I confirm it by capturing connection counts: if new connections per second roughly equal requests per second, nothing is being reused. The fix is a connection pool with keep-alive. A reused connection spends one round trip where a new TLS 1.3 one spends three.
 ```
 
 ```story
@@ -309,6 +321,12 @@ A record has TTL 600. A resolver fetched it at 10:00 and you change the record a
 www.shop.example should always follow wherever shop.example points, with no second record to update. Which record type do you add for www? | A, a fixed copy of shop's IP address ; MX, pointing at a mail server ; CNAME, an alias to shop.example | 2 | A CNAME makes www an alias of shop.example, so changing the target once moves both.
 ```
 
+```interview
+Walk me through how a name becomes an IP address | The browser checks its own cache, then the operating system checks its cache, and a hit ends the search. Otherwise the device asks its resolver, which asks a root server, then the TLD server for the suffix, then the authoritative server that holds the real records, which returns the address. The resolver gives the answer to my device and caches it for as long as the record's TTL allows. No single server holds all of DNS, because the work is split by the structure of the name, read right to left.
+When would you lower a TTL before a move, and what does it cost | I lower it when the address is about to change, because caches keep the old answer until the TTL runs out. In the example the record had a TTL of 3,600 seconds, so a resolver that cached the old IP at 11:59 kept returning it until 12:59, almost an hour. Lowering the TTL to 60 seconds a day earlier brought the longest wait down to almost one minute. The cost is more traffic to the authoritative servers while the TTL is short, so I raise it again afterwards.
+Users get server not found errors from many networks at once while the servers are healthy. What do you check | I suspect DNS, because nobody can learn the site's address even though the servers are up. I confirm it with a lookup against the authoritative servers, since connecting directly to the IP address still works. The lesson's case is one DNS provider having an outage or being attacked with a flood of traffic. I mitigate with a second provider and sensible TTLs, so cached answers survive a short outage.
+```
+
 ```story
 A team moves its website to a new data center on a Saturday, and updates the DNS record at noon. Half the customers reach the new site, half still hit the old one, and support gets confusing tickets for an hour. Had they lowered the TTL a day earlier, the cutover would have been over in a minute.
 ```
@@ -419,6 +437,12 @@ A feed has page size 3. After page 1 shows ids 10, 9, 8, two new posts arrive. O
 A public API for third-party developers must be easy to call from any language with plain HTTP tools and a browser. Which style fits best? | REST ; gRPC ; GraphQL | 0 | gRPC needs a proxy to work from a browser, and REST works with the tools every client already has.
 ```
 
+```interview
+Explain the difference between REST, RPC and GraphQL | REST models the world as resources with names, so there is one URI per resource and HTTP methods say what to do, and the server stays stateless so any request can go to any server. RPC models actions, so the client calls a function on a remote machine, and gRPC packs the procedure id and arguments in a compact binary format over HTTP/2. GraphQL gives the client one endpoint and a query language, so it lists exactly the fields it wants across related objects. REST fits public APIs, RPC fits internal calls with a typed contract, and GraphQL fits mobile screens that need data from many places.
+When would you version an API in the URL, and what does it cost | I version when clients I do not control will not upgrade when I do. Adding a new optional field is usually safe, as long as clients ignore fields they do not know, but renaming or removing a field breaks people. So I put the version in the URL or a header, keep the old one running for a stated period, and measure who still uses it before turning it off. The cost is running two versions at once.
+A mobile view makes several REST round trips and its response has grown bloated. What do you check | I look at whether the client is assembling one screen from several endpoints, since REST is awkward for nested views that need several round trips and for responses that grow bloated as fields are added. The usual answer is one GraphQL endpoint where the client lists the fields it needs. The catch is on the server, since arbitrary GraphQL queries can be expensive, so I set limits, and HTTP caching is harder because queries usually go to one URL as POST requests. gRPC is not an option from a browser without a proxy.
+```
+
 ```story
 A food delivery app times out on a flaky train connection and the user taps "Pay" again. The server sees two separate requests and charges twice. One header with a random id, stored with the order, would have turned the second tap into a harmless repeat.
 ```
@@ -524,6 +548,12 @@ A service gets 300 requests per second and each takes 0.2 seconds. How many are 
 Your dashboard shows average latency of 80 ms and it is flat, but users report hangs. What do you check first? | A longer averaging window ; Per-endpoint p95 and p99 ; The server CPU average | 1 | Hangs live in the slowest few percent, which an average hides and a percentile shows.
 ```
 
+```interview
+Explain the difference between latency and throughput | Latency is the time to perform one action, such as 120 ms to load a page, and throughput is how many of those finish per unit of time, such as 800 requests per second. A highway with a 100 km/h limit and ten lanes has the same speed as a one-lane road but moves far more cars per hour. I want maximum throughput with acceptable latency, and pushing throughput to the limit tends to make latency climb. So I measure both, and for the latency I use percentiles rather than the mean.
+When would you use a percentile instead of the average, and where does the percentile mislead | I use percentiles for anything a user waits on, because a dashboard showing an average of 109 ms looked healthy while 2 percent of users waited three seconds. The catch is that percentiles are not additive, so I cannot add the p99 of two services to get the p99 of the chain. With very few requests a p99 is just the maximum, so it is not worth trusting until there are hundreds or thousands of samples. For a chain I time the whole request from the client.
+Traffic is 200 requests per second, each takes 0.25 seconds on average, and the server has 40 worker slots. What happens | Little's law gives the number in flight as the arrival rate times the time each spends, so 200 times 0.25 is 50 requests in flight. With only 40 worker slots the extra requests queue, and queueing makes latency climb for everyone. I confirm it by comparing the in-flight count against the worker slots. The fix is more workers or less time per request.
+```
+
 ```story
 A search page calls 80 back-end shards for every query and shows results when all have replied. Each shard is fast 99.5 percent of the time, which sounds great. About one query in three still hits a slow shard, and users say the site is flaky while every dashboard shows a healthy average.
 ```
@@ -617,6 +647,12 @@ tool | Numbers Every Programmer Should Know By Year | https://colin-scott.github
 10 million events happen per day. About how many per second on average? | About 1,000 ; About 100 ; About 10 | 1 | 10,000,000 divided by roughly 100,000 seconds is about 100.
 Average traffic is 2,000 requests per second, the peak factor is 3, and one server handles 500 per second. About how many servers before redundancy? | About 12 ; About 4 ; About 40 | 0 | 2,000 x 3 = 6,000 at peak, divided by 500 per server is 12.
 A feature gets 1 million writes of 5 KB per day, with 3 copies kept. About how much storage per year? | About 0.5 TB ; About 5 TB ; About 50 TB | 1 | 1,000,000 x 5 KB is 5 GB a day, x 365 is about 1.8 TB, x 3 copies is about 5.5 TB.
+```
+
+```interview
+Walk me through estimating whether a system needs one server or a hundred | I write down users and behaviour as assumptions, such as daily active users and actions per user per day. Then I convert to per-second rates, multiply by a peak factor of 2 to 5, size each item and compute storage and bandwidth. Last I divide by what one machine can do and sanity-check the answer against something real. Being right within a factor of two or three is enough, and in the photo app example the peak reads of 6,000 per second plus 75 uploads needed about 13 servers, so I would say 20 with headroom and redundancy.
+When would you plan for the peak rather than the average, and what does it cost | I always size servers for the peak, because the average hides the busy times. In the lesson a product with an average of 2,000 requests per second was featured and traffic at 7 p.m. was six times the daily average, so servers saturated and the load balancer started returning errors. A peak factor of 2 to 5 is the usual range, and a launch or feature that could push past it needs a higher factor or a separate plan. The cost is capacity that sits idle most of the day.
+A dashboard that averages over a day looks healthy but failures cluster at specific hours. What do you check | I plot requests per second per minute rather than per day, and compare the busiest minute with the mean. If the busiest minute is six times the average, the servers were sized for the average, queues grew and the load balancer returned errors. I also keep every assumption written down, because the guess that drives the result is what decides the machine count. An estimate cannot replace real traffic logs once the system exists.
 ```
 
 ```story

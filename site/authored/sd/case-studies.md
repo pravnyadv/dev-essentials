@@ -99,6 +99,12 @@ In the photo example, 1.5 PB of new photos a year mostly tells you to use what? 
 Which section of a design doc lists things you could do but chose not to? | Non-goals ; Alternatives considered ; Context and scope | 0 | Ubl defines non-goals as reasonable goals that are explicitly dropped, such as ACID compliance.
 ```
 
+```interview
+How would you explain the four steps of a system design answer? | I would start with use cases, constraints and assumptions, then sketch the high level design, then go deep on the two or three core components, then scale and fix the bottleneck. The fourth step can send me back to the design, and that is normal. Step one is the one people skip, and without numbers I cannot tell whether one database is enough. I would also attach a number to every assumption, so the interviewer can accept or correct it.
+When is the 45 minute framework the right tool, and when would you choose the smaller constrained approach instead? | I would use the framework for an open ended question about a brand new system. It is the wrong tool when the problem is already constrained, such as adding a feature to a legacy system, where the work is reading the existing system and choosing the smallest safe step. Debugging an outage is also not a design exercise, because there I follow the evidence first. Malte Ubl calls the difference the degree of constraint.
+Your diagram has many boxes and no number next to any of them. What do you check? | I would take each box and ask which number or requirement made me add it. If I cannot name one, I remove the box. In the photo example, 20 uploads per second pointed at a few app servers, 1.5 PB a year pointed at an object store, and 10,000 views per second at a 500 to 1 ratio pointed at a CDN and caching. If I have no numbers at all, I do the estimate first.
+```
+
 ```story
 A candidate is asked to design a ride-hailing app and starts drawing Kafka and ten services at minute two. At minute twenty the interviewer asks how many rides per second. Nobody has worked it out. It is 40 bookings per second, and a careful candidate would then ask about driver location updates too, which is the bigger number. Either way, the figures decide how many boxes the design needs, and ten services at minute two was a guess.
 ```
@@ -256,6 +262,12 @@ A link is shared by a celebrity and its cache entry expires while 20,000 reads a
 Why hand each API server a block of 1,000 counter values? | It makes keys impossible for users to guess ; It shortens every key by exactly one character ; It avoids asking one central counter on every write | 2 | Local blocks remove the single counter from the write path, and a crash only wastes some unused numbers.
 ```
 
+```interview
+How would you explain how a URL shortener turns a long link into a short key? | I would take a block of counter numbers from the key service, which hands out 1,000 at a time, and keep them locally. I base62 encode the number, using the digits 0 to 9 and the letters a to z and A to Z, so every character is safe in a URL. For example 5001 encodes to 1iF. Then I save the row under that key, and the primary key index enforces uniqueness.
+When would you hash and truncate instead of using counter blocks, and what does it cost? | I would hash and truncate when I want no coordination between servers, because that method is stateless. The cost is collisions, so I must check the database for a duplicate and retry. At 360 million links in a 3.5 trillion key space that check fires about 1 in 10,000 times. With counter blocks I get no collisions and fast writes, but I run a key service and the keys are guessable, so I may scramble the number with a secret-keyed shuffle.
+One of your short links gets 20,000 reads a second and database latency spikes. What do you check and what do you change? | I would log the top keys per minute and see whether the spikes line up with one key's cache expiry. If they do, I refresh that key before it expires and coalesce concurrent misses, so one request goes to the database and the rest wait for its answer. I could also let a CDN hold the redirect for a few seconds, but those clicks never reach my web server logs, so I keep the CDN out when visit counts matter.
+```
+
 ```story
 A founder shares a short link on a podcast with two million listeners. Most of them tap it in the first few minutes, so the link gets thousands of reads a second. Its cache entry expires mid-spike, thousands of requests miss at once, and the database falls over answering the same question again and again. The shortener had been fine for a year at 40 reads a second. One hot key broke it.
 ```
@@ -405,6 +417,12 @@ docs | Redis lists, capped lists | https://redis.io/docs/latest/develop/data-typ
 A user with 10 million followers posts. The fan-out service does 60,000 deliveries a second. About how long does the fan-out take? | About one second, since writes are in memory ; About three hours, because queues are slow ; About three minutes | 2 | 10 million divided by 60,000 is about 170 seconds.
 A feed returns 20 posts per page, and page 2 is requested with offset=20. Between the two requests, 3 new posts arrive. What does the reader see on page 2? | Three posts they never get to see at all ; Three posts they already saw, then the rest ; The same posts as page 1, again in full | 1 | New posts push everything down 3 places, so the last 3 items of page 1 are now the first 3 of page 2. A cursor asks for items older than the last id seen, which does not move.
 What does the hybrid design do for accounts with huge follower counts? | Writes their posts to every follower cache early on ; Blocks them from posting at the busiest times of day ; Skips fan-out and merges at read time | 2 | Pull for celebrities avoids millions of writes per post, at the cost of a small merge on each read.
+```
+
+```interview
+How would you explain fan-out on write? | When a user posts, the fan-out service asks the user graph service for the follower list and inserts the post id into each follower's cached home timeline. With 1,000 followers that is 1,000 inserts. Reading is then one lookup of the timeline cache plus a multiget for the post bodies. The cost is write amplification, plus wasted work for followers who never log in.
+When would you choose fan-out on read over fan-out on write, and what does it cost? | I would choose fan-out on read when reads are rare or the user base is small, because posting stays cheap and I keep one list of posts per author. The cost lands on reads. At 100,000 reads a second with each user following about 300 accounts, that is 30 million author lookups a second. For a system with a few accounts that have millions of followers I would use the hybrid, pushing for normal accounts and pulling for celebrities.
+A cache cluster restarts, millions of users open the app, and database read latency climbs. What do you check? | I would watch the cache hit rate and the rebuild rate, since each uncached user triggers a rebuild that queries SQL for their followed accounts and merges the posts. I would limit concurrent rebuilds, warm the cache for active users first, and keep timelines only for users active in the last 30 days, rebuilding the rest from SQL on demand. I would also add timeouts with backoff so retries do not pile up.
 ```
 
 ```story
@@ -561,6 +579,12 @@ Your design has 20 million connections and each server holds 100,000. How many c
 Why does Discord add a time bucket to the partition key? | To make message ids shorter and easier to read ; To put every message of a channel on one node ; To keep each partition from growing forever | 2 | A busy channel keeps adding messages forever, and partitions over about 100 MB caused trouble, so buckets of about 10 days bound the size.
 ```
 
+```interview
+How would you explain why a chat system uses WebSockets? | With plain HTTP the client asks and the server answers, so the server cannot push a message. Long polling holds the request until data arrives, but it needs one request per message and a reconnect each time. A WebSocket is one persistent two way connection, so either side can send at any time over it. The price is memory per user and connection servers that hold state.
+When would you choose polling or server-sent events instead of a WebSocket, and what does it cost? | If updates are rare, such as an order status that changes a few times, I would poll every 30 seconds because it is much simpler. If only the server pushes, as with a live score, server-sent events are lighter. The cost of polling is empty requests: with 20 million clients asking every 5 seconds the servers face 4 million requests a second, nearly all of them empty. WebSockets turn that into 20 million mostly idle sockets, which 200 servers at about 100,000 connections each can hold.
+We have to deploy a new version of the connection servers to all 200 servers. How do you do it without causing a reconnect storm? | I would roll the deploy one server at a time and drain each server slowly, instead of restarting all 200 at once. Clients reconnect with a random backoff, so the 100,000 sockets on a drained server spread out instead of arriving together, and connection limits per server stop one server from absorbing too many. A closed socket stops refreshing its entry in the session store, so the client registers on a new server, and because every message is stored before it is delivered, anything sent in between is found on reconnect by asking for the messages after its last id. I would watch new connections per second and CPU per server during the rollout, since those are the two numbers that show a storm starting.
+```
+
 ```story
 At 9am a company deploys a new chat server version and restarts all 200 connection servers at once. Twenty million phones reconnect within seconds, and each asks for its history. The database hits its limit, the retries make it worse, and chat is down for twenty minutes. A staggered deploy with random reconnect delays would have taken a quiet minute.
 ```
@@ -692,6 +716,12 @@ article | How to Avoid Crawling Duplicate URLs at Google Scale | https://bytebyt
 A crawler must reach 1,600 pages a second and allows one request per second per host. How many hosts must be active? | At least 16 hosts at a time ; At least 1,600 hosts at a time ; At least 160 hosts at a time | 1 | Each host contributes one request a second, so 1,600 pages a second needs 1,600 hosts.
 robots.txt just started returning a 503 error. What does RFC 9309 tell the crawler to do? | Assume everything is allowed to be crawled ; Assume everything is disallowed ; Crawl, but only at half the normal speed | 1 | A server error makes the file undefined, so the crawler must assume complete disallow.
 A site generates a new URL for every "next month" link. Which check stops the crawler spending days there? | The seen-URL Bloom filter ; The page content signature ; A cap on pages per host that lowers priority | 2 | Every URL and page is new, so only a per-host budget notices the pattern.
+```
+
+```interview
+How would you explain how a crawler avoids crawling the same page twice? | I would keep one table of links waiting ranked by priority and one of links already crawled with a page signature. Before queueing a link I check a Bloom filter, which answers definitely not seen or probably seen, so it never misses a seen URL but may wrongly skip about 1 percent of new ones at 10 bits per URL. For content I compare a signature of the page. For near copies I compare word groups with the Jaccard index, and treat a score above about 0.9 as a duplicate.
+When would you use a Bloom filter for seen URLs instead of a database check, and what does it cost? | I would use a Bloom filter when I hold 1 billion URLs, because a raw in memory set would take 100 GB or more while the filter takes about 1.25 GB and fits on one machine. The cost is false positives, about 1 percent at 10 bits per URL, so I wrongly skip a few new URLs. A database check is exact but costs a lookup per link.
+Your crawler sends most of its requests to one site, and that site blocks your address. What do you check? | I would count pages per host per day, because a growing share from one host points at a crawler trap such as a calendar page that links to next month forever. I would also look for URLs getting longer and for low value content. Then I add a maximum URL length, a maximum depth, and a cap on pages per host that lowers priority as it grows. I would also confirm each host has its own queue held to one request a second.
 ```
 
 ```story

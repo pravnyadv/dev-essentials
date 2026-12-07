@@ -73,6 +73,12 @@ Capacity is 400 jobs per minute and 300 arrive per minute after a burst leaves 9
 A job takes 90 seconds, the visibility timeout is 30, and three workers' logs show the same message id. Most likely cause? | The producer sent the message three times ; The broker lost the ack and deleted it ; The timeout is shorter than the job | 2 | The message became visible again at 30 seconds and again at 60, so other workers started the same job.
 ```
 
+```interview
+How does a message queue let a web app reply before the slow work is done? | I would take the slow work out of the request. The web server writes a small description of the job to the queue and replies right away, and separate workers take jobs off the queue and do them. The producer and the consumer never talk directly, they only know the queue. If a worker crashes before it acks, the message is not lost, it becomes visible again and another consumer gets it.
+When would you use a queue instead of doing the work synchronously, and what does it cost? | I would use a queue for work that is too slow to hold a user, like resizing a photo, sending an email or building a report. If the user needs the result right now, such as a login check or a price quote, a queue only adds delay and moving parts. The cost is that the queue hides the waiting, so a queue does not fix a database that is too slow. In the lesson's example, a two minute burst left 9,200 photos and the last uploader waited over an hour and a half.
+Uploads time out during a traffic spike and users retrying makes it worse. What do you check? | I would check whether the slow work runs inside the upload request. When traffic arrives about twelve times faster than the workers can process (5,000 per minute against 400), every upload waits behind the resizing and requests time out, and the retries add more load. With 20 workers and 3 seconds per photo the capacity was 400 per minute, while a burst brought 5,000 per minute. A queue would have let the app reply at once and drain the pile at the workers' pace, which turned a failure into a delay.
+```
+
 ```story
 A photo app runs thumbnail creation inside the upload request. On a quiet day it is fine. When a newsletter sends ten times the usual traffic, every upload waits behind the resizing, requests time out and users retry, which makes it worse. A queue would have let the app reply instantly and clear the pile at its own speed.
 ```
@@ -181,6 +187,12 @@ article | System Design 101: The ultimate Kafka 101 | https://bytebytego.com/gui
 Why can a Kafka topic with 12 partitions not use 13 consumers in one group? | Each partition goes to one consumer in a group ; Kafka caps every group at twelve members ; Consumers need an even partition count | 0 | A partition is read by one consumer per group, so a 13th consumer has nothing to read.
 A topic gets 9,000 events per second and a consumer handles 1,500. What is the minimum partition count? | Three partitions ; Nine partitions ; Six partitions | 2 | 9,000 divided by 1,500 is 6 consumers, and each needs its own partition.
 Where does Kafka guarantee the order of events? | Across the whole topic ; Within one partition ; Across all consumer groups | 1 | Order holds only inside a partition, which is why related events share a key.
+```
+
+```interview
+Explain how a log like Kafka differs from a work queue. | In a work queue each message goes to one consumer and is deleted when it is acked. In a log, records are appended and each reader keeps its own offset, so reading removes nothing and many readers can read the same data at different speeds. Events stay for the retention time you set rather than being deleted after consumption. That is why a log can replay an old stretch of events and a queue cannot.
+When would you choose a log over a managed queue, and what does it cost? | I would choose a log when several consumers need the same events, when order per key matters, or when replay is valuable. For plain background jobs with retries and per-job delays, a task queue is simpler to run. The cost is that a log makes you think about partitions, offsets and rebalancing, and Kafka is another system for a small team to operate. Retention costs real disk too: 7 days at 6,000 events per second of 1 KB each is about 3.6 TB before replication.
+One partition has growing consumer lag while the other eleven sit near zero. What do you check? | I would list lag per partition rather than trust the topic total. If one customer produces 40 percent of all events, their key hashes to a single partition, so one consumer gets 40 percent of the traffic while the others idle. That is the hot key case, and the lag confirms it. The fixes are a random suffix on that customer's key, which gives up ordering for them, or splitting the topic.
 ```
 
 ```story
@@ -295,6 +307,12 @@ Why store the processed key in the same transaction as the work? | It makes the 
 Two copies of message 981 arrive at the same moment. Both read "seen 981?", get no, and charge twice. What fixes it? | Raise the visibility timeout a lot ; Move the id check earlier in the function ; Insert the key under a unique constraint | 2 | The database lets only one insert of a unique key succeed, so the other copy fails and skips the work.
 ```
 
+```interview
+Explain at-least-once delivery and what effectively-once adds. | At-least-once means the sender retries until it gets an acknowledgement, so nothing is lost but duplicates happen. A network cannot deliver a message exactly once, because the sender cannot tell a message that never arrived from one whose ack was lost. Effectively-once means the message may be delivered several times but its effect happens once. I get there with at-least-once delivery plus an idempotency key on the consumer side.
+When do you need an idempotency key, and what does it cost? | I need one when the broker delivers at least once and the work is not naturally safe to repeat, like adding 10 dollars to a balance or charging a card. Setting a value such as the order status to shipped is naturally idempotent, so I skip the key there. The cost is a table of keys plus a cleanup job, and if keys are kept too long the table grows large, so I expire them after the longest retry window. I skip dedupe for metrics, where an occasional duplicate is invisible.
+A relay crashed after publishing and the same event reached consumers twice. What do you check? | I would check for a transactional outbox. It stores the event in an outbox table in the same transaction as the business change, and a separate relay reads the table and publishes, so the event is saved if and only if the transaction commits. The relay can still crash after publishing, so it may publish the event twice. That is exactly why consumers must be idempotent anyway.
+```
+
 ```story
 A subscription app retries failed charges. One night the card processor is slow, a timeout fires, and the retry goes through too. Four hundred customers are charged twice before anyone notices. A single idempotency key on each charge request would have turned every retry into a no-op.
 ```
@@ -390,6 +408,12 @@ A queue is bounded at 600 jobs and served at 50 per second. What is the longest 
 A queue holds 8,000 jobs but all health checks are green. Which single number best tells you if users wait too long? | The number of workers running ; The age of the oldest message ; The CPU use of the queue server | 1 | Depth alone cannot say whether the backlog is 8,000 tiny jobs or one hour old, but the age of the oldest message is what a user feels.
 ```
 
+```interview
+Explain back pressure in one design answer. | I bound the queue, so a full queue makes the sender slow down or stop. Over HTTP that means returning 503 when the whole service is overloaded, and 429 when one client is sending too much, with a Retry-After header saying how long to wait. The point is that the wait for accepted work stays short. Buffering forever feels kind, but it makes users wait hours for work that may no longer matter.
+When would you bound the queue at the edge, and when would you rather buffer? | I would bound it when dropping work is acceptable and latency for accepted work matters. If the load is a short, known burst, a deeper queue and extra workers can be cheaper than rejecting users. Some systems, like order processing, prefer to keep accepting orders and prioritize behind the scenes. The cost of bounding is visible refusal, which was 1 in 6 requests in the worked example.
+The product team complains that 1 in 6 requests is now refused. How do you answer them? | I would explain that the bound turned an endless wait into an honest refusal. Arrivals were 120 per second against a service rate of 100, so the queue grew by 20 per second, and a bound of 1,000 jobs kept the longest wait at 10 seconds. The other option was a wait of 120 seconds that kept growing while nothing had crashed. If dropping work is unacceptable, I would bound by priority instead of refusing everything, or add capacity if the workers are the bottleneck.
+```
+
 ```story
 A nightly import queue is fine until a partner API slows down. Workers keep retrying, nothing errors, and the dashboard stays green. Two days later sales asks why last week's leads never showed up. An alarm on the age of the oldest message would have fired in the first hour.
 ```
@@ -481,6 +505,12 @@ article | Asynchronous Request-Reply pattern | https://learn.microsoft.com/en-us
 A queue has 200 poison jobs, 5 seconds wasted per attempt and 20 workers. With 4 attempts each, how long do the workers spend on them? | About 50 seconds ; About 200 seconds ; About 800 seconds | 1 | 200 jobs x 4 attempts x 5 seconds is 4,000 worker-seconds, and 20 workers clear that in 200 seconds.
 A nightly job is scheduled by cron on each of three servers, with no lock. What happens at 02:00? | Three copies start at once ; The first server blocks the others ; The job runs once at random | 0 | Each server's timer fires on its own, so without a lock all three run.
 What does a service return when it accepts a long job and the caller must poll? | 200 with the full result ; 202 with a status location ; 204 with an empty body | 1 | HTTP 202 Accepted with a Location header points the caller at a status endpoint.
+```
+
+```interview
+Explain the two ways a background job gets started. | Something has to start the job, and there are two kinds. Event-driven triggers fire because something happened, such as a message on a queue, a row changing in storage or a call to an HTTP endpoint, which suits image resizing, sending email and provisioning a user. Schedule-driven triggers fire because a timer went off, such as a nightly report, an index rebuild or a retention cleanup, and the timer can live in the app, in cron or in a scheduler service. The traps with timers are running the schedule on every server and starting a new run while the last is still going.
+When do you retry a failed job, and when do you move it to a dead-letter queue? | I retry temporary failures, such as a flaky network, with exponential backoff plus jitter and a cap on attempts, because a retry loop with no end is a load generator. Permanent failures, such as bad input, should go to the dead-letter queue at once. The DLQ is a separate queue holding jobs that could not be processed, so a person or a repair job can replay the fixed messages. I would alarm on DLQ volume, though Amazon warns that alone can detect a problem too late.
+A job finished, but the caller never learned the result because their webhook was down. How do you design for that? | I would keep a status record as the source of truth and treat the callback as a prompt hint. The caller gets a job id, the server answers the first request with 202 Accepted and a Location header holding the status URL, and a later poll returns the result or redirects to it. A callback is prompt but fails if the receiver is down, and a reply queue has the same weakness. The status record is what makes the result reliable.
 ```
 
 ```story

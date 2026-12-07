@@ -103,6 +103,12 @@ Moving the hit ratio from 90 to 99 percent changes database load by about how mu
 A full cache must make room for a new item. What does LRU remove? | The item that was added first ; The item with the fewest total reads ; The item that was used longest ago | 2 | LRU tracks recency of use, not count or insertion order.
 ```
 
+```interview
+Explain why a cache in front of a database absorbs a hot key | Caches pay off because of locality: recently read data tends to be read again soon, and access is skewed, so a few popular items like a celebrity profile or a trending video get most of the reads while a long tail is rarely touched. A cache holding the popular few percent of items can answer most requests. Databases also like an even spread of reads across partitions, and popular items break that, which is why hot keys hurt a shard. A cache in front absorbs uneven load and traffic spikes.
+When would you use a TTL policy instead of LRU, and what does each cost | I use a TTL when the problem is staleness rather than size, since it drops anything older than a set age, but it is not a size limit on its own. LRU drops the item untouched the longest, which suits most workloads with locality, though one big scan pushes out hot items. LFU drops the item with the fewest reads, which suits stable popularity, but old favorites linger after they go cold. Many caches combine a size policy with a TTL, and LRU is a sensible default.
+You add a cache and the database load barely moves. What do you check | I read the cache's own counters, since in Redis INFO stats reports keyspace_hits, keyspace_misses and evicted_keys, and compute the hit ratio as hits divided by hits plus misses. A low ratio, say under about 50 percent for a read-heavy workload, means the cache adds a network hop and a failure point for little gain. The usual causes are a key that includes something unique per request, a TTL shorter than the gap between repeat reads, or a working set far larger than the cache so LRU evicts before reuse. If the database is slow from a missing index, I fix the index first.
+```
+
 ```story
 A shop's product page needs three database queries and takes 60 ms. On sale day, 10,000 people open the same ten products. Without a cache the database melts, because it repeats the same work 10,000 times a second. With one, it computes each product once and the rest of the traffic never reaches it.
 ```
@@ -222,6 +228,12 @@ A cache-aside miss costs how many trips? | Two: a cache read and a cache write ;
 A user edits their profile in a cache-aside system and then sees the old name. The write path updated the database. What is the most likely missing step? | Deleting the cached key after the write ; Reading the database twice per request ; Making the TTL much longer | 0 | Cache-aside never updates the cache on its own. Without a delete, the old copy stays until the TTL expires.
 ```
 
+```interview
+Explain write-through and when it fits | The application treats the cache as the main store: it writes to the cache, and the cache synchronously writes to the database before returning. Writes are slower overall, but reads of just-written data are fast, and the cached copy is fresh as long as every write goes through the cache. Users are generally more tolerant of latency on updates than on reads. It is wrong when most written data is never read, because I pay slow writes and fill the cache with dead entries.
+When would you choose refresh-ahead, and what does it cost | I choose it when the cache can predict which recently used entries will be needed, because it refreshes them before they expire and lowers read latency. The cost is wrong guesses, which waste work and can be slower than no refresh at all, so it is wrong when access is unpredictable. It is a read-side idea, so it does not answer what happens on a write. The other three patterns, cache-aside, write-through and write-behind, are about writes.
+After a cache restart, rows are missing from the database. What do you check | I compare the number of writes the cache acknowledged with the number of rows that reached the database, which is the signature of write-behind losing its buffered writes. If the cache has a pending-writes queue, I check its length too: after a restart it starts empty, so the gap between the two counts is what was lost. In the example, a one-second buffer could lose up to 5,000 acknowledged writes. That is why write-behind is wrong for money or inventory counts.
+```
+
 ```story
 A game saves each player's score into a cache so the leaderboard feels instant, and flushes to the database every few seconds. A cache restart during a tournament wipes the last few seconds of scores. Players see their points vanish. The speed was real, and so was the risk nobody wrote down.
 ```
@@ -325,6 +337,12 @@ article | How can cache systems go wrong | https://bytebytego.com/guides/how-can
 In the stale-set timeline, why does the cache end up wrong? | The writer updates the cache before the database ; The reader's read from the database was cached for too long ; A slow reader writes an old value after the delete | 2 | The reader's late set puts back the value it read before the update.
 A deploy loads 100,000 keys with the same 3,600 second TTL and no jitter. Roughly how many rebuilds hit the database in the same second? | About 100,000 ; About 139 ; Just one rebuild | 0 | All keys expire together. Jitter of up to 720 seconds would spread them to about 139 per second.
 Many requests ask for ids that exist nowhere, and the same missing ids are requested over and over. Which fix stops them reaching the database? | Add a longer TTL to successful entries ; Cache the absence with a short TTL ; Add more cache servers | 1 | A cached null answers repeat misses without a query.
+```
+
+```interview
+Explain why cache invalidation is hard and what tools you have | The cache is a copy, so any write to the source can leave the copy wrong. A TTL lets the entry expire on its own, which is simple and always eventually correct, but the data can be stale until then. An explicit delete removes the key when the data changes, so the next read reloads fresh data, which is faster to converge, but every code path that writes must remember to do it. Caching query results makes it worse, because one changed table cell means finding every cached query that might contain it, which is why the Primer prefers caching at the object level.
+When would you add negative caching or a bloom filter, and what does each cost | I add negative caching when the same missing id is asked for again and again, like a deleted product or a bad link, so I store the absence as a null marker with a short TTL and repeats are answered from the cache. It does nothing if an attacker asks for a different random id every time, since no id repeats. A bloom filter in front of the database stops those, because it can say definitely not present, at the price of one more component to run. The AWS article also uses negative cache for an error response, with its own TTL, so a struggling service is not asked again on every request.
+Database CPU and latency spike exactly every hour and the hit ratio dips in the same minute. What do you check | I plot misses per key over time. If many different keys miss within the same second they share an expiry time, so I add jitter to the TTLs. If one key accounts for the burst it is a single hot-key stampede, so I add coalescing or locks. In the worked example a 200 ms rebuild at 2,000 requests per second meant 400 identical queries, and with coalescing it was 1 query and 399 waiters.
 ```
 
 ```story
