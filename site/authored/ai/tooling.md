@@ -156,89 +156,6 @@ Your only provider has an outage. What would have made recovery easy? | A tested
 A small startup builds on one model provider. When that provider has a bad day, so does the startup. Another startup wrapped model calls in one function and keeps a second provider ready. A test run with the other provider takes ten minutes. Portability is cheap insurance.
 ```
 
-# frameworks | Agent frameworks: do you need one? | 2 | 12
-A framework packages the agent loop, tool plumbing and state. The agent loop is the cycle of calling the model, running any tool it asks for, adding the result and repeating until it gives a final answer. A framework helps with speed and costs you visibility.
-
-## The options
-LangGraph models an agent as a graph of steps with persistent state. Pydantic AI builds typed agents around validated outputs. The OpenAI Agents SDK and Claude Agent SDK provide the loop, tools, handoffs and guardrails from each lab. smolagents from Hugging Face is a small library where agents write and run code. CrewAI and AutoGen focus on multiple cooperating agents. LlamaIndex and Haystack lean toward retrieval and document pipelines. Google's Agent Development Kit (ADK) is an open-source framework from Google. OpenAI also offers AgentKit, a visual builder, next to its Agents SDK.
-
-## Do you need one?
-You can write the core loop in under 100 lines. A framework is worth it when you need durable state, human approval steps, tracing or many integrations. It is a cost when it hides prompts or makes behavior hard to inspect. A sound path is to write the loop yourself once to learn it, then choose a framework with that understanding.
-
-## A worked example: when a framework earns its place
-You need an agent that can pause for human approval, survive a server restart and resume from the same step. Building that yourself is real work: you need storage, a way to skip steps that already ran, and a plan for tool calls that stopped halfway. A framework with checkpoints gives it to you. For a script that calls a model twice, a framework is more weight than help.
-
-## How to evaluate one
-Can you see the exact prompts it sends? Can you swap models? How does it handle errors and retries? Who maintains it and how often does it break? Try it on a small real task before committing.
-
-## What a framework does for you
-Every agent has the same loop: call the model, check for a tool call, run it, add the result and repeat until done. A framework wraps that loop and adds three things: saved state, retries and tracing.
-
-```mermaid The framework wraps the agent loop and saves a checkpoint after each step
-flowchart TD
-  A[Call the model] --> B{Tool call?}
-  B -->|yes| C[App runs the tool]
-  C --> D[Add result to context]
-  D --> A
-  D -.-> K[(Checkpoint saved)]
-  B -->|no| E[Final answer]
-  class K focus
-```
-
-Saved state is the part beginners miss. Imagine a six-step task that pauses for approval at step 4. The framework writes a checkpoint after each step. If the server restarts, it resumes at step 4 instead of step 1. Doing this by hand means handling storage, repeated steps and half-finished tool calls. A step that was running when the server died is run again.
-
-The six-step task from above, paused for approval at step 4 while the server restarts.
-
-| Moment | With checkpoints | Loop with no saved state |
-| --- | --- | --- |
-| Steps 1 to 3 finish | A checkpoint is written after each | Results sit in memory |
-| Step 4 waits for approval | State is saved at step 4 | Still in memory |
-| The server restarts | Finished steps are kept | Memory is gone |
-| Work resumes | Starts at step 4 | Starts at step 1 and repeats steps 1 to 3 |
-
-## A second example: the framework gets in the way
-You want to change one sentence of the system prompt. Some frameworks add their own instructions around yours and builds the final prompt several layers down. Your edit does nothing visible. To confirm, log the raw request sent to the provider, or use the framework's tracing, and read what the model actually received. If you cannot do either, treat that as a warning sign.
-
-## Trade-offs
-Benefits: less code for state, approvals and tracing, and a shared structure for a team. Costs: a new set of ideas to learn, upgrades that can break your code, and abstractions that leak when something goes wrong. Moving off a framework later is work, because its concepts spread through your code.
-
-Real mechanism versus marketing: nothing in a framework makes the model smarter. It organizes the same API calls.
-
-## Try it yourself
-1. Write the loop yourself in about 30 lines, with one tool and a step cap.
-2. Rebuild the same agent in a framework you are curious about.
-3. Compare line counts.
-4. Check whether you can print the exact prompt each version sends.
-5. Break a tool on purpose and see which version gives the clearer error.
-
-Expect the framework version to be shorter and the hand-written one to be easier to inspect.
-
-## Common mistake
-Choosing by stars or a tutorial and never checking what the framework sends. The first time you need to change a prompt or debug a failed tool call, you find you cannot see it. Run the questions in "How to evaluate one" on a small task before you commit.
-
-```resources
-repo | LangGraph | https://github.com/langchain-ai/langgraph | LangChain | Graph-based orchestration with state and human-in-the-loop.
-repo | Pydantic AI | https://github.com/pydantic/pydantic-ai | Pydantic | Typed agent framework.
-repo | OpenAI Agents SDK | https://github.com/openai/openai-agents-python | OpenAI | Lightweight agents, handoffs and guardrails.
-repo | Claude Agent SDK for Python | https://github.com/anthropics/claude-agent-sdk-python | Anthropic | The agent loop behind Claude Code as a library.
-repo | smolagents | https://github.com/huggingface/smolagents | Hugging Face | Minimal agent library.
-docs | Claude Agent SDK overview | https://platform.claude.com/docs/en/agent-sdk/overview | Anthropic | The agent loop, tools and permissions as a library.
-docs | Agent Development Kit | https://google.github.io/adk-docs | Google | Google's open-source framework for building and deploying agents.
-docs | Haystack | https://docs.haystack.deepset.ai/docs/intro | deepset | Pipelines for retrieval and agent workflows.
-docs | LlamaIndex | https://docs.llamaindex.ai/en/stable | LlamaIndex | Data connectors, indexes and agent workflows over your documents.
-article | Introducing AgentKit | https://openai.com/index/introducing-agentkit | OpenAI | OpenAI's visual builder and agent platform.
-```
-
-```quiz
-When is a framework most worth using? | For a quick script of about 20 lines ; When you need approvals and tracing ; When you want to avoid reading the docs | 1 | Those are costly to build and are what frameworks provide.
-What is the main risk of a framework? | It makes the model give worse answers ; It cannot call tools you define yourself ; Hidden prompts make debugging harder | 2 | You must be able to see what the model saw.
-A teammate says the prompt edit they made has no effect. What do you check first? | The raw request sent to the provider ; The model's temperature setting ; The number of tools registered | 0 | Frameworks can wrap your prompt in their own instructions, so read what the model actually received.
-```
-
-```story
-A beginner follows a tutorial that uses a framework and builds a working agent in ten minutes. A month later they need to change one prompt and cannot find where it lives, buried in four layers of classes. A different beginner wrote the loop by hand first. They now choose a framework deliberately and know what it hides.
-```
-
 # hugging-face | Hugging Face: the hub for open AI | 2 | 12
 Hugging Face is where open models, datasets and demos live, plus the libraries to use them.
 
@@ -324,4 +241,3 @@ You find a promising model but its license is unclear. What should you do? | Che
 ```story
 A student wants to try a speech-to-text model. They search the Hub, filter by task and size, read the model card (languages, license, limits), click the demo, upload a recording and see a transcript in a minute. Then they download the model and run it on their laptop. No signup with a lab needed.
 ```
-
