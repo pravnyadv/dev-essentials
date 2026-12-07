@@ -556,3 +556,112 @@ A job got stuck for 60 seconds longer than planned. What do you check? | I would
 ```story
 Two teammates edit the same record. One laptop's clock is a few seconds ahead, so its older edit carries the newer timestamp, and the merge keeps it. The better edit disappears and nobody sees an error. The only trace is a teammate asking why their change vanished.
 ```
+
+# distributed-transactions | Distributed Transactions: Two-Phase Commit vs Sagas | 3 | 14
+A transaction that spans two databases or services cannot rely on one database's commit. Two-phase commit makes all participants commit or none do, at the cost of locks and a stuck state if the coordinator dies. A saga gives up that guarantee and uses undo steps instead. Many service architectures choose sagas.
+
+## Two-phase commit
+In two-phase commit (2PC) one process, the coordinator, runs the commit across several participants. Each participant is a database or resource manager that can hold a transaction open.
+
+1. Prepare. The coordinator asks every participant, "can you commit?" Each one makes its work durable, keeps its locks, and answers yes or no.
+2. Commit. If every answer is yes, the coordinator tells all to commit. If any answer is no, it tells all to roll back.
+
+A yes is a promise. PostgreSQL's `PREPARE TRANSACTION` stores the transaction's state on disk, so it can still commit after a crash. The manual notes the transaction keeps holding its locks, and it warns that leaving prepared transactions for long is unwise. It also says the feature is meant for an external transaction manager, and that without one it is best disabled.
+
+```mermaid If the coordinator dies after the yes votes, both participants wait while holding locks
+sequenceDiagram
+  participant C as Coordinator
+  participant A as Inventory DB
+  participant B as Payment DB
+  C->>A: Prepare
+  C->>B: Prepare
+  A-->>C: Yes
+  B-->>C: Yes
+  Note over C: Coordinator crashes
+  Note over A,B: In doubt, locks held, cannot commit or abort alone
+```
+
+## Why 2PC blocks
+Suppose the coordinator crashes after both participants voted yes and before it sent the decision. A participant is now in doubt: it cannot commit alone, because the other might have voted no. It cannot abort alone, because the coordinator may have decided commit and told someone else. It waits, with its locks, until the coordinator returns, unless another participant knows the decision. Rows stay locked and other transactions queue behind them.
+
+## When 2PC is acceptable
+- All participants come from one vendor stack or speak a standard such as XA, and a transaction manager tracks them.
+- Transactions are short and the participants are in one network or datacenter.
+- Spanner is a published example of making it available. A transaction touching more than one Paxos group runs two-phase commit between the group leaders, and each transaction manager's state is stored in its Paxos group, so it is replicated. The paper says running two-phase commit over Paxos mitigates the availability problems. That works because each participant is a replicated group, not a single machine.
+
+Most teams cannot copy that. Their participants are one database per service plus a message broker, and many brokers, Kafka among them, are not part of a two-phase commit.
+
+## Sagas
+A saga, from a 1987 paper by Garcia-Molina and Salem, splits a long transaction into a sequence of local transactions. Each commits and releases its locks. If a later step fails, compensating transactions undo the earlier ones. The [sagas lesson](/sd/docs/cloud-messaging/compensating-transactions) covers orchestration, choreography, compensations and isolation in depth. The points that matter here:
+
+- A saga has no isolation. Other transactions can see intermediate states, so mark an order as pending until the saga ends.
+- Each saga keeps a state record of the step it reached, and a timeout on its age. A saga that sits too long runs its compensations.
+- Each step and its compensation must be idempotent, because messages are redelivered.
+
+The transactional outbox keeps a step and its next event together. The service writes the event to a table in the same local transaction as the change, and a relay reads the table and publishes it, so no 2PC is needed. The relay can publish twice, so consumers must be idempotent. See [delivery guarantees](/sd/docs/async/delivery-guarantees).
+
+## A worked example: an order fails at step 3
+An order buys 2 units for 50.00 (assume). The saga runs three local transactions in order.
+
+1. Inventory: reserve 2 units. Commits.
+2. Payment: charge 50.00. Commits.
+3. Shipping: book a carrier. Fails, no carrier is available.
+
+Step 3 never committed, so it has nothing to undo. The orchestrator runs the compensations for the completed steps in reverse order.
+
+1. Payment: refund 50.00.
+2. Inventory: release 2 units.
+
+```mermaid The failed shipping step triggers compensations for the completed steps, last first
+flowchart LR
+  A[Reserve stock] --> B[Charge payment] --> C[Book shipping]
+  C -->|fails| D[Refund payment]
+  D --> E[Release stock]
+  class C bad
+  class D warn
+  class E warn
+```
+
+Between the charge and the refund, the customer's card shows a charge and the stock count is lower. That window is the missing isolation. A refund is also a new transaction, not an erase: the bank statement shows both lines.
+
+## Choosing
+| Situation | Pick |
+| --- | --- |
+| Two tables in one database | A local transaction |
+| Several databases from one vendor, short transactions, an XA transaction manager | 2PC is acceptable |
+| Services each own a database, steps may take seconds or hours | A saga |
+| A step has no safe undo, like an email sent | Reorder the steps so it runs last, or ask a person |
+| Money moves and you need a final consistent state | A saga with compensations plus reconciliation |
+
+## What goes wrong: a prepared transaction left behind
+A coordinator process is killed during a deploy, and a prepared transaction stays on a database. The PostgreSQL manual says prepared transactions keep their locks and interfere with VACUUM, and in extreme cases the database may shut down to prevent transaction ID wraparound. The symptom is rows that stay locked and a growing list in the `pg_prepared_xacts` view. Confirm by checking that view for old entries. Resolve each by hand with `COMMIT PREPARED` or `ROLLBACK PREPARED`, after finding out what the coordinator decided.
+
+## When a saga is the wrong tool
+When a business rule needs two records to be consistent at every instant, such as a unique constraint across services, a saga cannot enforce it. Move both records into one database, or merge the services. For a two-step process on one database, a saga adds more code than it saves.
+
+## Common mistake
+Writing compensations that only work once. A refund that runs twice refunds twice. Give each compensation an idempotency key and make it safe to retry.
+
+```resources
+paper | Sagas | https://www.cs.cornell.edu/andru/cs711/2002fa/reading/sagas.pdf | Hector Garcia-Molina, Kenneth Salem | The 1987 paper: a long transaction as a sequence of transactions, with compensating transactions for a partial run.
+paper | Spanner: Google's Globally Distributed Database | https://www.usenix.org/system/files/conference/osdi12/osdi12-final-16.pdf | Corbett et al. | Two-phase commit between Paxos group leaders, with the transaction manager's state replicated.
+docs | PostgreSQL: PREPARE TRANSACTION | https://www.postgresql.org/docs/current/sql-prepare-transaction.html | PostgreSQL Global Development Group | Prepared transactions are durable, keep locks, and are meant for an external transaction manager.
+article | Pattern: Saga | https://microservices.io/patterns/data/saga.html | Chris Richardson | Orchestration, choreography, compensations and the lack of isolation.
+article | Pattern: Transactional outbox | https://microservices.io/patterns/data/transactional-outbox.html | Chris Richardson | Store the message in the same transaction, relay it, and make consumers idempotent.
+```
+
+```quiz
+A coordinator crashes after all participants voted yes in 2PC. What happens to the participants? | They commit after a timeout, since all voted yes ; They stay in doubt and keep their locks ; They abort and release their locks to stay available | 1 | A participant cannot know the decision, so it keeps its promise and its locks until it hears from the coordinator.
+In the order saga, shipping fails at step 3. What runs? | Refund the payment, then release the inventory ; Release the inventory, then refund the payment ; Cancel the order record and leave the payment alone | 0 | Compensations run in reverse order for completed steps only. Shipping never committed.
+Why must saga steps and compensations be idempotent? | Messages and retries can deliver them more than once ; A step that fails halfway must restart from the first line ; The orchestrator skips a step that ran before | 0 | Relays and brokers can redeliver, so a repeated step must have the same effect as one run.
+```
+
+```story
+A checkout service charges a card, then calls the warehouse to reserve stock. Last week the warehouse call timed out after the card was charged, and nobody noticed for two days. The team makes it a saga: the order stays pending, a failed reservation triggers a refund, and a timeout alarm catches stuck orders. Customers see pending for a few seconds and never a charge for something unshipped.
+```
+
+```interview
+What is two-phase commit and what is its main weakness? | In the first phase the coordinator asks each participant to prepare and vote, and each one stores its work and keeps its locks. In the second phase it tells everyone to commit if all voted yes, or roll back otherwise. The weakness is blocking. If the coordinator dies after the votes, participants cannot decide alone, so they wait while holding locks.
+Why do microservices usually use sagas instead of 2PC? | Each service owns its own database, and many brokers, Kafka among them, are not part of a two-phase commit. A saga makes each step a local transaction that commits and releases its locks, with a compensating transaction to undo it if a later step fails. The trade-off is no isolation, so other readers can see intermediate states, and the compensations have to be written and made idempotent.
+An order saga is stuck, with the payment taken and stock not reserved. What do you check? | First I would look at the saga's state record and its age, since each saga keeps one and has a timeout. Then I would check whether the stock call failed or the event was lost, using the outbox table. If it is stuck, the timeout path should run the compensation, which here is the refund. Retries must be idempotent so the refund runs once in effect.
+```
