@@ -74,6 +74,12 @@ Why route different steps to different model sizes? | Small models are worse tha
 Your bar is 90 percent. Over 20 test inputs, model B gets 17 right at $0.004 per email and model C gets 19 right at $0.020. Which do you pick? | C, because it clears the bar of 90 percent ; B, because it is the cheaper of the two ; Whichever scored higher on a public leaderboard | 0 | B scores 85 percent, below the bar, so its price does not matter yet. C scores 95 percent and is the cheapest model that clears it.
 ```
 
+```interview
+How do you choose a model for a task? | I start from the task and what a wrong answer costs me, then use public benchmarks only to shortlist. Some benchmarks are contaminated, because the test questions leaked into training, and others are saturated, because the top models all score near 100 percent. So I collect at least 20 real inputs, 50 is better, run every candidate on all of them with the same prompt and score each output. Then I pick the cheapest model that clears the quality bar I wrote down first.
+A large model or a small one, how do you choose? | I route by step: the large model plans and judges, the mid-size model does the work, the small model scans and classifies. Using the biggest model everywhere wastes money and time, and using the smallest everywhere fails on hard steps. The invented review example makes the gap concrete: the small model at $0.0005 per review costs $5 for 10,000 reviews a night, while the large one at $0.02 costs $200. Unless my own test shows a real quality gap, the extra $195 buys nothing.
+Your test shows model A ahead of model B by two answers, but the ranking flips when you rerun it. What do you check? | I check the size of the test set first, because a gap that small can be luck. On 10 examples one flipped answer moves a score by 10 points, so the order changes from run to run. I run the same models twice and compare the order, then add more examples until it holds. I also check that the inputs are not all clean and easy, because a test set of easy cases makes every model look good.
+```
+
 ```story
 A team picks the model at the top of a ranking site for a customer email classifier. It is slow, costs ten times more than needed, and scores no better than a small model on their emails. A one-hour test of three models on fifty real emails would have saved them months of bills.
 ```
@@ -179,6 +185,12 @@ A user says the bot got expensive overnight. Which log lets you find why? | Erro
 Your script works, but the API key is in the source file you push to a public repo. What should you do? | Revoke it and use an environment variable ; Delete the key from the file and push a new commit ; Make the repository private | 0 | Assume a published key is stolen. The old commit still holds it and going private does not undo the exposure, so revoke it.
 ```
 
+```interview
+What happens in one API call to a model? | I send a model name, a system prompt and a list of user and assistant messages over HTTPS with my key in a header. The provider checks the key, counts the input tokens and queues the request, and the model writes the answer one token at a time until it finishes or hits my cap. I get back the text, a stop reason and the usage counts for input and output tokens. The API is stateless, so to continue a conversation I send the whole history again.
+When do you call a model and when do you write plain code? | I use a model for fuzzy language work such as summarizing or classifying, and plain code when the rule is exact. Adding up a customer's cart total is three lines of ordinary code that give the exact answer every time, while a model is slower, costs money and can make an arithmetic slip. I compare costs too: in the gift example the call came to about $0.0009, with output at 52 of the 90 tokens but about 87 percent of the bill, because output tokens cost five times as much. Even a cheap call adds up at volume, so exact work stays in code.
+The monthly bill is higher than you expected. What do you check? | I look at the logged input tokens per call, because a long system prompt or a growing history is usually the cause. My first request is the pattern: 38 input and 52 output tokens at $3 and $15 per million came to about $0.000894. I also check that a max output length is set, so one runaway reply cannot cost much. Then I keep logging the request, the response and the token counts, since that is the only way to trace a bill after the fact.
+```
+
 ```story
 A student builds a gift-idea website. The first version is twenty lines: take the visitor's text, send it to a model, show the reply. It works the same afternoon. Everything else in AI engineering, from agents to retrieval, is built by adding things around that one call.
 ```
@@ -279,6 +291,12 @@ course | Prompt Engineering Interactive Tutorial | https://github.com/anthropics
 How does a model remember what was said earlier? | The API stores the whole chat on its servers ; You resend the earlier messages each time ; The model keeps its own notes between calls | 1 | The API is stateless, so your code resends the history.
 Your support bot passes its test set today. Next month the provider ships a new model ID. What should you do? | Switch the config to the new ID at once, newer is better ; Wait until the old ID is removed, then switch to the new one ; Run your eval set on the new ID first, and switch only if it passes | 2 | A new version can be better overall and still break your prompt, so test before you move.
 A chat grows to 10 turns and each call is getting slower and costlier. What is the sensible fix? | Trim or summarize the oldest turns ; Switch to a much larger and smarter model ; Lower the temperature setting to zero | 0 | Every call pays for the whole history, so shorten it.
+```
+
+```interview
+How does a model remember what was said earlier in a chat? | It does not, because each call is a blank slate, so my app is the memory. The list has a role on each message: a system message for standing instructions, user messages for what the person asks, and assistant messages for the model's earlier replies. Every call sends the whole list in order and the model writes the next assistant message. To make it remember something I include it, and to make it forget I leave it out.
+When a chat gets long, do you drop the oldest turns or summarize them? | I would start by saying dropping is cheap, but the model loses facts from the start, such as the user's budget. Summarizing keeps the gist but costs an extra model call and can drop details. A common middle path keeps the system message, a short summary and the last few turns. The bill is what forces the choice: by turn 10 a single call sends about 1,450 tokens, of which 1,400 are old history.
+The model forgets something you told it in turn 1. What do you check? | I print the list of messages just before the call and look for the missing line, because either my code trimmed it or rebuilt the list from scratch. If the history sits in one global list, I also check that two users are not sharing it, since each session needs its own. Then I keep the turn, or replace the early turns with a short summary. I never rely on the model remembering, because there is no hidden memory slot behind the API.
 ```
 
 ```story
@@ -393,6 +411,12 @@ You must label 100,000 reviews overnight, and speed does not matter. What fits b
 Costs did not drop after you turned on prompt caching. What do you check first? | Whether the model name changed between calls ; Whether something near the top of the prompt, such as a timestamp, changes on every call ; Whether the stream was switched on for the request | 1 | Caching only matches an identical start of the prompt, so a changing line near the top breaks it every time.
 ```
 
+```interview
+How does streaming work and what does it actually change? | The server keeps one HTTP connection open and writes small named events as the model produces tokens, and my code appends each piece to the screen. Two times matter: time to first token is the wait before anything appears, and total time is how long the whole answer takes. Streaming improves the first and leaves the second unchanged. That is why an eight second reply feels different when the first words show up in half a second.
+When do you stream and when do you skip it? | I stream when a person is reading the answer as it arrives, because they see progress instead of a blank screen. I skip it when code parses the answer, since a parser cannot read a reply until it is complete, or when I must check the whole answer before anyone sees it, such as a safety filter. For bulk work nobody is waiting on, such as labeling 100,000 reviews overnight, a batch job is the better trade because it is cheaper and the results arrive within hours. I pick by who is waiting and what happens to the output.
+You turn on prompt caching and the bill does not drop. What do you check? | I check what changes near the top of the prompt, because caching only matches an unchanged prefix. A timestamp at the top of the system prompt breaks the match on every call. Then I look at the usage fields my provider returns for cached tokens, to see whether anything was cached at all. Caching only pays off when many calls share the same opening text.
+```
+
 ```story
 A chat reply takes eight seconds to finish. Without streaming, the user stares at a blank screen for eight seconds. With streaming, the first words appear in half a second and the user reads while the rest arrives. Same total time, completely different feeling.
 ```
@@ -476,6 +500,12 @@ Where should an API key live? | In the front-end code sent to browsers ; In a co
 A model's reply contains an HTML script tag and your page inserts it as HTML. What is the risk? | It could run code in visitors' browsers ; The reply may be cut off before the end ; The model will forget the earlier context | 0 | Treat model output as untrusted. Sanitize it or render markdown safely.
 ```
 
+```interview
+Which API errors do you retry and why? | I read the status code first, because only errors that can pass on their own are worth retrying. A 400 means my request is malformed or too long, and a 401 or 403 means the key is wrong, so the same call fails again. A 429 means a rate limit, so I wait and retry with exponential backoff, 1 second, then 2, then 4, with random jitter, and I honour a retry-after header. A 500 or 529 means the provider is overloaded, so I retry a few times and then show a plain message.
+Retry a few more times, or fail fast and tell the user? | I cap the attempts and the longest wait, then show a plain message instead of retrying forever. Without jitter the waits total 1 + 2 + 4 = 7 seconds across three retries, and jitter adds a random fraction so many clients do not retry together. Retrying a 400 five times sends the same oversized prompt five times and fails five times, so the cap saves the user's time. A retry only earns its place on rate limits, overload and timeouts.
+Odd pop-ups appear after one particular answer. What do you check? | I test the renderer with the harmless string `<img src=x onerror=alert(1)>` and see whether an alert box appears. If it does, the renderer allows raw HTML, so a prompt-injected answer can run code in visitors' browsers. I look for a script tag in that answer, and I also check for a "javascript:" link address, which a safe renderer blocks. The fix is a sanitizer library or a safe markdown renderer that does not allow raw HTML.
+```
+
 ```story
 A chatbot answers with a friendly message that contains a hidden script tag, planted earlier by a user's clever prompt. The page inserts the reply as HTML, and the script runs in other visitors' browsers. It is a classic web attack, delivered by an AI. The fix is old and simple: never trust text, even when a model wrote it.
 ```
@@ -551,6 +581,12 @@ course | Multimodal models | https://huggingface.co/learn/computer-vision-course
 How is video often given to a model? | As one huge image file in a single call ; As sampled frames, usually with a transcript ; Only the audio track can be given to a model | 1 | Frames are sampled at intervals and sent with the transcript, though some providers accept video files directly.
 Why downscale large images before sending? | Models reject any image over one megapixel ; Smaller images are always sharper to read ; Up to the provider's size limit, bigger images cost more tokens | 2 | Cost follows image size until the provider's cap. Smaller images cost less and are often enough for the task.
 You must extract a total, date and vendor from a receipt photo. What should you ask for? | JSON output with exactly those fields ; A free-text paragraph about the receipt ; A short poem summing up the receipt | 0 | Structured output makes the data easy to check and use in code.
+```
+
+```interview
+How does an image become tokens and why does that matter? | I would start with the provider cutting the image into patches and turning each patch into vectors that the model reads like tokens, so a larger image means more patches and a higher bill. Under the lesson's invented rule of one token per 1,000 pixels, a 1000 by 1000 image is 1,000,000 pixels and 1,000 tokens, while 500 by 500 is 250,000 pixels and 250 tokens. Halving each side cuts the cost to a quarter. Real providers also cap the size, and an image over the cap is shrunk before it is counted.
+A vision model or a dedicated OCR tool, how do you choose? | I use a vision model when I also need understanding, such as what a receipt is for, and a dedicated OCR tool for printed text at scale, where it can be more reliable and cheaper. The weak spots are small text, blurry photos, handwriting and exact positions, so I test on my own images rather than a clean demo. A receipt shot at an angle in dim light can return a total that looks right and is wrong. When the result feeds code, I ask for structured output.
+Receipt totals from your pipeline look fine but are off by a digit. What do you check? | I check 20 samples by hand, because a plausible number is the usual failure and it raises no error. In code I test that the line items add up to the total, which catches the slip without reading every image. Then I look at the inputs, since dim light, an angle and tiny text are the common weak spots. If the work is printed text at scale, I compare a dedicated OCR tool on the same samples.
 ```
 
 ```story

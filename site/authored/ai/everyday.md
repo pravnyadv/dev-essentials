@@ -59,6 +59,12 @@ A model calls your weak paragraph "excellent" every time you ask. What do you tr
 A model gives a confident answer you cannot check. What is the sensible next step? | Trust it, since confident answers are usually right ; Check the key facts against another source first ; Ask again and keep whichever reply is longer ; Add the word please to the question next time | 1 | Confidence is not evidence. Check anything that matters against something independent.
 ```
 
+```interview
+What is the difference between using a model as a tutor and using it as a shortcut? | As a tutor I ask it to explain a concept, then quiz me one question at a time and grade my answers. In the fractions example that means a pizza analogy, five practice questions and feedback after each one, so in ten minutes I find the step I get wrong. As a shortcut I ask for the answers and learn nothing. The same tool becomes a tutor or a shortcut depending on what I ask it to do for my thinking.
+Should I let the model write something for me, or do the thinking myself? | I choose by whether the skill is the point. Explaining, practising and critiquing build skill, so there I make the model work on my thinking rather than instead of it. Writing it for me gives me text quickly and builds little, so I save that for work where the skill is not the point, like tidying an email. When I want a draft improved I write the draft first and ask what the weakest part of it is.
+The model praises everything I write, even a paragraph I know is weak. What do I check? | I treat that as the agreement failure, since models are further trained on human ratings and people tend to rate agreeable answers higher. I paste in a paragraph I know is flawed and ask for problems, and if it finds none I ask again for three specific weaknesses. If a step of an explanation does not make sense to me, I say so and ask for a different example instead of nodding along.
+```
+
 ```story
 Two students prepare for the same biology test. One asks a chatbot for a summary of the chapter and reads it once. The other asks it to quiz her on the chapter, finds she keeps missing the difference between two processes, and asks for a clearer explanation of exactly that. On test day the second student remembers more, because she had to pull the answers out of her own head, which strengthens memory far more than rereading a summary does.
 ```
@@ -124,6 +130,12 @@ How much checking does a question about medicine or law deserve? | A quick glanc
 You ask a chatbot with no search tool "are you sure?" and it says yes. What have you learned? | Very little, it only looked at its own earlier answer ; That the answer has now been double-checked ; That it looked up a second source to confirm ; That its confidence level is well calibrated | 0 | Models often agree or flip when asked. Without a visible source you can open, a yes from the model is not a check.
 ```
 
+```interview
+What can go wrong with a fluent AI answer, and how do I check one? | A fluent answer is not a verified one, because a model writes confident text whether it is right or wrong, and it does not look facts up unless it is connected to a search tool. I open every source it cites, since a made-up link looks just like a real one, and I search for a short quote to confirm the source actually says it. I cross-check the key fact in a second, independent place and recompute numbers with a calculator. I also ask what it assumed and what it is unsure about.
+A quick check or a full check, how do I choose? | I set the amount by what is at stake. For a joke or a recipe idea a quick glance is enough, for homework or a work email I confirm the key claims, and for health, money, law or safety I use an authoritative source or a professional and treat the model as a starting point only. The point is to match the check to the cost of being wrong, not to treat every answer the same way.
+A model says I pay $65 for a jacket at $80 with 15% off. What do I check? | I recompute it myself, because models do arithmetic by predicting text, not by calculating. 15 percent of 80 is 12, and 80 minus 12 is 68, so the model was close and wrong, which is the kind of slip that is easy to miss. If it can run code or a calculator tool I look at what it did, not only at the answer.
+```
+
 ```story
 A student writes a history essay with help from a chatbot, which cites a book that sounds perfect. The librarian cannot find it. The title was invented from the author's real name and a plausible subject. The student rewrites a page the night before it is due, and now checks every source before it goes in.
 ```
@@ -185,6 +197,12 @@ An email says: "Dear Maria Lopez, order 4471 is late. As discussed at the Tuesda
 A friend says "this app never trains on your chats, it says so in its ad". What is the best next step? | Trust it, since ads must be accurate ; Assume it holds for free and paid plans alike ; Ask the chatbot, since it knows its own policy ; Read the privacy page and check your own plan and settings | 3 | An ad is not the policy, and terms differ by plan and change over time.
 ```
 
+```interview
+What happens to a message I type into a chat app, and why does it matter? | It leaves my device and reaches the provider's servers, where the model reads it and writes a reply. The provider may then keep a copy, let staff look at some of it for safety, or add it to training data, and each of those is a separate choice that depends on the service and my plan. That is why the settings page matters more than the logo on the app. Some apps offer a temporary chat, and most let me delete history.
+More context or more privacy, how do I choose? | I pick the level by risk. The more context I give, the better the help, so withholding everything makes answers vague, but health, money and other people's secrets need a lot of care, while a recipe or a poem needs none. The other option is a tool that runs on my own computer, where the text never leaves it, and the trade is that those models are usually smaller and less capable.
+I removed the customer's name from an email before pasting it. Is that enough? | Not always. Redaction works when the details are separate from the question, but rare details can identify someone without a name, such as a rare job, a small town or a date. I read the text again and ask whether someone who knows my workplace could still guess who it is. If they could, I describe the situation in general terms or do not share it.
+```
+
 ```story
 A new employee pastes a customer complaint, with the customer's full name and order history, into a free chatbot to help write a reply. A week later the privacy team asks about it. The fix would have taken ten seconds: replace the name and numbers with placeholders. The same reply, and no data left the company.
 ```
@@ -244,6 +262,12 @@ What is a good test of whether you used AI to learn or to skip learning? | You c
 Why is it risky to accuse someone based on an AI detector? | Detectors miss all AI text, so they prove nothing ; Detectors often err and can flag honest work ; Detectors only check spelling and grammar ; A low score on one detector clears you everywhere | 1 | Evidence shows high error rates, so a flag alone is not proof.
 Your school has no clear rule for an assignment. What should you do? | Use it quietly and say nothing to anyone ; Check whether a classmate got away with it ; Ask your teacher before you use it ; Ask the AI itself whether it is allowed | 2 | The person who set the assignment decides what is fair. Asking first protects you.
 A student pastes AI code, passes the tests, then cannot write the next function. What went wrong? | She broke the school's policy ; The tests were too easy ; The model gave wrong code ; She borrowed the result and did not learn the skill | 3 | Passing the tests showed the code worked, not that she could write it. The explain-and-redo test catches this.
+```
+
+```interview
+How do I tell whether I used AI to learn or to skip learning? | I use the explain test: after the session, could I explain every part of the work in my own words with the chat closed. Another version is to close the chat and write three sentences about what I learned, and if I cannot, I borrowed rather than learned. Passing the tests or scoring well does not prove it, because the code can work while I cannot write the next one. So I check what I can do alone.
+Use AI heavily or avoid it, how do I choose where the line is? | I start with the rule, because the same use can be fine in one class and cheating in another, and the explain test never overrides the rule. Inside what the rule allows, I use it for explanations, practice questions and feedback on my own draft, and I do the graded thinking myself. Heavy use trades skill for speed, and avoiding it entirely costs me a tool that employers expect, so most courses land on that middle path.
+My essay is flagged by a detector and I am called in. What do I do? | I show my own trail: the outline, the drafts and the sources I read, all with dates. Detectors are unreliable, so a flag is not proof, and evidence of my process is what settles it. In the story the teacher reads the draft history and drops the matter. That is why I keep dated drafts and a short note on how I used the tool before anyone questions the work.
 ```
 
 ```story
@@ -308,6 +332,12 @@ article | Scammers use AI to enhance their family emergency schemes | https://co
 You get an urgent voice message from a relative asking for money. What do you do? | Send the money fast because the voice sounds right ; Reply to that same message and ask for proof ; Wait a day to see if a second message comes ; Call back on a number you already know first | 3 | A cloned voice can sound perfect, so verify through a separate channel you already trust.
 In the US, who can hold copyright in an image made entirely by an AI? | Generally no one, as it lacks a human author ; The company that built the model, in every case ; The first person who posts it on the internet ; Whoever wrote the most detailed prompt for it | 0 | The US Copyright Office requires human authorship, so purely AI output is not protected, though human contributions can be.
 A viral clip has no Content Credentials, but a news site you trust says it was filmed at the event. What is the best conclusion? | The clip is fake, because the label is missing ; The clip is probably real, and the trusted source counts more than the label ; The clip is real, because the news site said so ; The clip is real only if a detector tool agrees | 1 | Credentials help when present, but they are optional and can be removed, so a missing label proves nothing either way.
+```
+
+```interview
+What does copyright require, and who owns what an AI makes? | In the United States, copyright needs human authorship, so material produced purely by an AI is not protected. My own writing, my selection and arrangement, and my edits can be, but typing a prompt is not enough on its own to count as authorship. Other countries differ, and whether training models on copyrighted work is lawful is still being decided in court. In practice I do not claim AI output as hand-made work where it matters, I do not present an AI image as a real photograph, and I check the tool's terms for commercial use.
+Should I trust a deepfake detector or the source of the media? | I put more weight on the source, because detection tools make mistakes in both directions and a real photo can be wrongly called fake. People also use the doubt as an excuse, saying a real recording is just AI, so I judge by who posted it first, whether others confirm it, and whether it fits what else I know. Content Credentials help when present, but they can be stripped, so a missing label proves nothing either way.
+I get a voicemail in my cousin's voice asking me to wire 800 dollars. What do I do? | I hang up and call back on a number I already know, because a few seconds of a person's voice can be cloned well enough to fool relatives. In the worked example the cousin answers at home right away and the voicemail was a clone, and the check cost one minute. If she does not answer I call another relative or a friend who would know where she is, and I do not send money until someone confirms. A code word agreed with my family settles it in seconds.
 ```
 
 ```story

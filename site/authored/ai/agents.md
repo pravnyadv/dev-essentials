@@ -70,6 +70,12 @@ What should you do before adding an agent loop? | Add more tools to the call to 
 Task: find out why a customer's invoice total changed. You cannot say in advance which records you will need. What fits? | A workflow that always fetches the same three records ; One long prompt with every record pasted in ; A model loop that picks the next record to open, with a step limit | 2 | Unpredictable steps are where an agent earns its extra cost, and the step limit keeps it bounded.
 ```
 
+```interview
+What is the difference between a workflow and an agent, and why does it matter? | A workflow runs a fixed path in my code and calls the model at set points, such as classify, then draft, then check. An agent lets the model decide which step comes next. The difference matters because a workflow is predictable, cheap and easy to test, while an agent handles open-ended work and costs more in tokens, latency and debugging. I start with a single model call with good context and add a loop only when my evals show a need.
+A fixed workflow or an agent loop, how do you choose? | I ask whether I can list the steps ahead of time. Tagging support emails is fixed, so the workflow makes one call and sends 500 tokens. Give it an agent loop and it makes four calls, and each tool result adds 300 tokens, so they send 500, 800, 1,100 and 1,400 tokens, which is 3,800 in total, or 7.6 times the input for a task that needed one call. For an invoice that is wrong, where the steps depend on what I find, I use an agent, and I usually keep a loop only inside the one step that needs it.
+The same email gets two different tags on two runs. What do you check? | I treat that as the sign I reached for an agent where a workflow would do. I run the same 20 emails twice and count how many come back with a different tag, turning randomness down where the model allows it. A fixed workflow should disagree far less. If the agent disagrees often, the freedom it has is not buying anything.
+```
+
 ```story
 You want to know the cheapest flight to Lisbon next month. A fixed workflow can search one website and show the result: three steps you wrote. An agent can decide to check three sites, notice that weekday flights are cheaper, look at nearby airports and come back with options. The workflow follows your plan. The agent makes its own.
 ```
@@ -134,6 +140,12 @@ article | Agents | https://huyenchip.com/2025/01/07/agents.html | Chip Huyen | T
 Which task suits an agent best today? | Drafting a quarterly strategy memo for the board ; Fixing a failing unit test in a repo ; Choosing which customers to refund with no spending limit | 1 | The test run is a check that does not come from the model. The memo has no such check and the refunds are hard to undo.
 What should you do if you cannot define success for a task? | Start with a workflow and a reviewer ; Build a full agent now and see what happens ; Write a longer prompt describing success | 0 | Reliability has to be shown before autonomy is granted.
 An agent is 95 percent reliable per step and a task needs 30 steps. About how often does it finish without error? | About 95 percent of the time ; About 50 percent of the time ; About 21 percent of the time | 2 | 0.95 multiplied by itself 30 times is about 0.21. Small error rates compound.
+```
+
+```interview
+Why does a coding agent work today when a market research agent does not? | I would explain it this way: both use the same model, and what differs is whether the task has a verdict that does not come from the model. A coding agent edits a function and runs the tests, and the failing and passing tests tell it whether it was right, step after step. An agent writing a market analysis has no test, so it stops when the text sounds finished, and that is a feeling, not a check.
+The work can be checked automatically but a wrong action is hard to undo. Agent or workflow? | I run the checklist before building: can success be tested, what is the worst a wrong action can do, can it be undone, how many steps, and what does one run cost. For booking meetings by email, 8 steps at 95 percent per step finish cleanly about 66 percent of the time, and a wrong invite is not a small cost. So I start with a draft-and-confirm workflow and a person approving each invite, then loosen it as evals show a high pass rate.
+A finished run ends with "done" and a tidy report. What do you check? | I take ten finished runs and check every claim against its source by hand, then count the runs with at least one unsupported claim. A figure that appears in no source is the symptom I am looking for. I do this before anyone trusts the agent and again after every change to the prompt or model. I also remind people that 17 of 20 passes is a rough warning light, since the true rate could sit anywhere from about 65 to 95 percent.
 ```
 
 ```story
@@ -245,6 +257,12 @@ The agent calls the same failing tool again and again. What is the best fix? | A
 A run takes 12 turns and each turn adds about 300 tokens to the history. Roughly how many tokens does the last turn send, ignoring the starting prompt? | About 300, only the newest turn ; About 12, one per turn taken ; About 3,300, all earlier turns resent | 2 | Each turn resends the whole history, so the last turn carries the 11 earlier turns, about 11 x 300 = 3,300.
 ```
 
+```interview
+What is the agent loop and what ends it? | It is a while loop with a model call inside. I send the goal, the history and the tool definitions, and if the reply is a tool call I run it, append the call and its result to the history, and send the longer history again. It ends when the model gives a final answer, or when a step limit, cost cap or timeout stops it. I log every call and give a person a way to interrupt.
+When do you drop the loop and write plain code? | I read the logs of twenty runs. If every run makes the same three calls in the same order, the model is not deciding anything, so I write those three calls as plain code and skip the loop. It will be faster, cheaper and easy to test. I also watch the cost, because in one trace the new information was about 280 tokens while the loop sent 450, 580 and 730 tokens, 1,760 in total, since each turn resends the whole history.
+The agent calls the same failing tool with the same arguments five times. What do you check? | I log every call and look for identical pairs of tool name and arguments, which is the repeat spiral. The model sees the same result each time, so it thinks it made no progress and tries again. Clear tool errors help, and the harness can notice the repeat and either stop the run or return "You already tried this and got this result. Try something different." I keep a step cap as the backstop.
+```
+
 ```story
 A new employee is told "find out why the checkout page is slow". They look at one thing, then decide what to look at next based on what they found, repeating until they have the answer. An agent loop is exactly that: look, decide, act, look at the result, decide again.
 ```
@@ -337,6 +355,12 @@ You vote over 5 calls, but the model misreads one kind of message the same way e
 A product page needs facts extracted, copy drafted, then checked against the facts. Which pattern is this? | A router between handlers ; An orchestrator and workers ; A prompt chain of steps | 2 | A fixed sequence where each step feeds the next is a chain.
 ```
 
+```interview
+What are the five workflow patterns? | Prompt chaining, where each step feeds the next with checks between. Routing, which classifies the input and sends it to a specialized prompt or model. Parallelization, which runs independent subtasks at once or votes on the same task. Orchestrator-workers, where a lead splits an unpredictable task, and evaluator-optimizer, where a critic checks a draft until the criteria pass. Each one adds calls, so I add a pattern only when it improves a measured result.
+Voting over several calls or one plain call, how do you choose? | Voting only pays when mistakes differ between calls. At 80 percent per call, three independent votes put the majority right about 90 percent of the time, and five votes reach 94.2 percent, so each extra pair buys less. The temperature has to be above 0, otherwise I mostly get the same label three times. If the model misreads one kind of message the same way every time, the vote gives the same wrong answer.
+The evaluator-optimizer loop reaches its three-round cap every time. What do you check? | I save every round and compare them. If the critic raises a new complaint each round and the draft keeps changing, my criteria are too vague. If round 3 looks almost the same as round 1, the revisions are flipping back and forth. Either way I cut the loop and rewrite each criterion so it can be answered pass or fail.
+```
+
 ```story
 A newsroom has an assembly line: a reporter drafts, an editor checks facts, a copy editor polishes. Nobody decides the order each time. That newsroom is one of the five patterns, a chain. The others change the shape: a desk that sends each story to the right editor, three reporters checking the same fact, or an editor who hands out pieces as the story grows.
 ```
@@ -395,6 +419,12 @@ course | AI Agents in LangGraph | https://www.deeplearning.ai/short-courses/ai-a
 Which task suits several agents best? | Searching twenty independent sources ; Editing one function in a single file ; A tightly coupled multi-module refactor | 0 | Independent subtasks parallelize with little conflict.
 What is a main cost of multi-agent systems? | Each agent needs its own copy of the model weights ; Token use that grows with every agent added ; Subagents cannot use any tools at all | 1 | Each agent carries its own context, so total tokens rise quickly.
 Two agents edit different parts of a program that must agree on an interface. What goes wrong? | They always agree because they share one prompt ; The lead agent silently overwrites one of the results ; They assume different things and the pieces clash | 2 | Tightly coupled work belongs in one context.
+```
+
+```interview
+When do several agents help and when do they hurt? | I would say they help when the work splits into independent pieces, such as research across many sources or an audit of many files, because each subagent gets its own context window and the lead's context stays small. They hurt when pieces depend on each other, because the agents make conflicting assumptions. Two agents editing different parts of one program can decide the interface differently and the pieces do not fit.
+One agent or a lead plus five subagents, how do you choose? | I weigh the token cost against the waiting time. In an invented example, one agent researching five competitors uses 100,000 tokens in one long run, while five subagents at 60,000 each plus 20,000 for the lead comes to 320,000, about 3.2 times more, but the five readings happen at once. Anthropic's research system beat a single agent by 90.2 percent on its own test and used about 15 times the tokens of a normal chat, against about 4 times for a single agent. I would pay that only when the split and the time saved are worth it.
+The merged table has duplicates and one competitor missing. What do you check? | I read the task text each subagent received. Vague wording like "research pricing" makes two subagents cover the same competitor while a third is skipped. I give each one a distinct slice, a fixed output format and a list of the fields I need. I also remember that the lead only sees what a subagent chose to report, so a number left out is gone.
 ```
 
 ```story
@@ -483,6 +513,12 @@ article | Harness design for long-running application development | https://www.
 What is the difference between a reset and compaction? | A reset starts fresh, compaction trims in place ; Reset and compaction are two names for one thing ; Compaction deletes files from the project folder | 0 | A reset avoids lingering context anxiety but needs a good handoff.
 What is the shared state between sessions of a long task? | The chat window that the user keeps open ; Files such as notes, tests and git history ; The model's own memory from earlier runs | 1 | Durable artifacts let a fresh agent pick up the work.
 An agent marks its own work as done, but half the feature is missing. What helps? | A separate evaluator that tests the app ; A longer prompt that says to be thorough ; A larger context window for the same agent | 0 | A separate checker can be tuned to be skeptical and gives the worker concrete failures to fix. The same agent, a longer prompt or more context does not change who is grading.
+```
+
+```interview
+How do you keep a long agent run coherent past one context window? | I give it structure: a plan, a progress file and clean handoffs. An initializer expands the spec into a feature list, a worker takes one feature at a time and commits, and an evaluator runs the app and the tests. The shared state is the progress file, the git log and the tests, so each session can start cold. A good handoff also says the exact next step, what was tried and failed, and how to run the tests.
+Compaction or a reset, how do you choose? | Compaction replaces the history with a summary and keeps the same agent, which is quick but small errors can stack up. A reset starts a fresh agent from a handoff plus the real files. In an invented example with a 100,000 token window and 90,000 used, compaction leaves 95,000 free, while a reset starts at about 21,000 used and 79,000 free. I would test my model first, because one that shows context anxiety and wraps up early does better with a reset.
+An agent announces done with five of twenty features working. What do you check? | I compare its claim with the feature list and the test results. The cause is that it judged completion by feel. The fix is to make the list the definition of done, where only a passing test changes a feature to done and the run ends when the list is complete, not when the agent says so. I also check the handoff, because without what was tried and failed a fresh agent rebuilds the same dead end.
 ```
 
 ```story
@@ -660,6 +696,12 @@ article | Introducing AgentKit | https://openai.com/index/introducing-agentkit |
 When is a framework most worth using? | For a quick script of about 20 lines ; When you need approvals and tracing ; When you want to avoid reading the docs | 1 | Those are costly to build and are what frameworks provide.
 What is the main risk of a framework? | It makes the model give worse answers ; It cannot call tools you define yourself ; Hidden prompts make debugging harder | 2 | You must be able to see what the model saw.
 A teammate says the prompt edit they made has no effect. What do you check first? | The raw request sent to the provider ; The model's temperature setting ; The number of tools registered | 0 | Frameworks can wrap your prompt in their own instructions, so read what the model actually received.
+```
+
+```interview
+What does a framework actually do for you? | I would explain it as the same loop every agent has: call the model, check for a tool call, run it, add the result and repeat. A framework wraps that loop and adds saved state, retries and tracing. Nothing in it makes the model smarter, it organizes the same API calls. Saved state is the part beginners miss, because the framework writes a checkpoint after each step.
+A framework or your own loop, how do you choose? | You can write the core loop in under 100 lines, so I do that once to learn it. A framework earns its place when I need durable state, human approval steps, tracing or many integrations. For a six-step task that pauses for approval at step 4, the framework resumes at step 4 after a restart, while my own loop with no saved state starts at step 1 and repeats steps 1 to 3. For a script that calls a model twice, it is more weight than help.
+A teammate says their prompt edit has no effect. What do you check? | Some frameworks add their own instructions around mine and build the final prompt several layers down, so the edit does nothing visible. I log the raw request sent to the provider, or use the framework's tracing, and read what the model actually received. If I can do neither, I treat that as a warning sign. Before committing I also check whether I can see the exact prompts, swap models, and read how it handles errors and retries.
 ```
 
 ```story

@@ -119,6 +119,12 @@ What most affects whether the model uses a tool well? | The programming language
 The model asks to run delete_file with path "../../secrets". What should your code do? | Check the path and refuse to run it ; Run it, since the model chose that path ; Ask the model to retry with a longer path | 0 | Tool arguments come from a model that can be tricked, so validate before running.
 ```
 
+```interview
+Who runs a tool call, and what does the model actually see? | For tools I define, the model does not run code. It returns a tool call, and my program runs the function and sends the result back as a new message, and the model then continues. The model sees only the tool's name, description and JSON schema for arguments, so the description is the real interface. I say what the tool does, when to use it and what each argument means.
+A narrow tool or a broad one like run_sql, how do you choose? | I prefer narrow tools for anything with side effects, because get_order is limited by design while run_sql can answer many questions and can also delete a table. I also skip tools the model does not need: adding two numbers is fine because code is exact, but a tool that returns the capital of France wastes a round trip since the model already knows. Every call and every result also adds tokens to the next request, since each call resends the earlier messages.
+The model keeps picking the wrong tool. What do you check? | I look at whether two descriptions sound alike, then log every call during tests and count the wrong picks. A concrete test is to define two tools with nearly identical descriptions, ask five questions that need one or the other, and count. Then I rewrite the descriptions to say when each applies and rerun, expecting fewer wrong choices. If the arguments are slightly off, such as "#8123" instead of "8123", I return an error that shows the expected format.
+```
+
 ```story
 A model on its own cannot tell you if your package shipped. Give it a function, track_order(order_id), and it can. The model never runs the function. It writes "please call track_order with 8123", your program runs it, and the answer goes back so the model can reply in plain language. That small handshake is how AI starts doing things.
 ```
@@ -192,6 +198,12 @@ Why be careful combining web search with sensitive tools? | Search results arriv
 Your app must show each agent only their own team's tickets. Which tool fits? | A custom tool that checks the agent's permissions ; The provider's built-in web search tool ; A file search over public documents | 0 | Private data and your access rules belong in a tool you control.
 ```
 
+```interview
+What is a server-side tool and how does it differ from one I write? | The provider runs it, and I switch it on in the request while the model decides when to use it. Common ones are web search, code execution in a sandbox and file search over uploaded documents. The results come back in the same response, often with citations, so I do not write or run the search itself. Computer use looks similar, but my own program performs the clicks, so it is not a server-side tool.
+Built-in web search or my own tool, how do I choose? | I ask where the data lives and whose permissions apply. "What did the central bank announce today?" fits built-in web search, because the facts are current and the sources are public. "How many open tickets does customer 4412 have?" needs my own tool, because the data is private and the access rules are mine. Many apps use both.
+An answer cites a page that does not support the claim. What do you check? | I open the link and look for the sentence, because a confident answer with a link whose page says something different is the symptom. I also check whether the source is weak, such as a forum post or an old page, and I show the source name to the user. I keep tools that can change things away from an agent that browses, and I read the usage logs for the number of searches behind one answer.
+```
+
 ```story
 You ask a model about yesterday's football result. It was trained months ago, so it cannot know. With the provider's web search switched on, it searches, reads two pages, and answers with links. You did not write a search tool. The provider ran it for you.
 ```
@@ -248,6 +260,12 @@ docs | Tool use with Claude | https://platform.claude.com/docs/en/agents-and-too
 What is wrong with a tool that returns 40,000 tokens of raw rows? | It floods the context and buries key facts ; It arrives too fast for the model to read ; It breaks the tool's declared JSON schema | 0 | Return concise, relevant results and offer filters or pagination.
 How do you know a tool is well designed? | Its description is long, so no detail is missed ; Agents use it correctly on real tasks ; It exposes many options and parameters | 1 | A good description helps, but only a run on real tasks shows whether the model picks the tool and passes the right arguments.
 Two tools, search_orders and find_orders, confuse the model. What is the best fix? | Rename them search_orders_v1 and search_orders_v2 ; Tell the prompt to always use search_orders ; Merge them or sharpen both descriptions | 2 | Overlapping tools make the model guess. Clear, distinct descriptions help.
+```
+
+```interview
+Why design a tool for the model rather than for a developer? | The model never sees my code. It sees each tool's name, description and argument schema as text, and my program sends all of them on every call. So the description has to say what the tool does, when to use it and what comes back. At an invented 150 tokens per tool, 30 tools is 4,500 tokens of definitions per call, and a 10-call task resends 45,000 tokens of tool text before any real work.
+One tool that can do anything, or several narrow tools? | I merge tools that do the same job and keep separate the ones with different risks, such as read_order and cancel_order. A single do_anything(action, params) tool has a schema that says nothing about what is valid, so I cannot validate arguments, and I cannot allow reading while blocking deleting because every action looks the same. Fewer, higher-level tools still beat many thin ones, so one search for customers by name works better than five API calls the model must chain.
+The model picks search_customers on Monday and find_user on Tuesday for the same question. What do you check? | That is the overlapping tools symptom. I run each of ten realistic questions five times and tally which tool is called, and if one question splits close to evenly between the two, they overlap. Then I merge them or write in each description when it should not be used. I also watch the transcript for the same three calls in a row, which means I wrapped the API one endpoint at a time.
 ```
 
 ```story
@@ -343,6 +361,12 @@ A search tool builds a SQL string from the model's argument. What is the safe ch
 A tool returns an empty list because the database was down. What went wrong? | The tool should have returned an error saying it failed ; The model should have searched a second time ; Nothing, an empty list is a valid result | 0 | Empty means nothing matched, so a failure must be reported as a failure.
 ```
 
+```interview
+Why validate arguments when the schema already describes them? | The model writes the arguments, and they can be missing, the wrong type or dangerous. The schema can say quantity is an integer and 1,000,000 is an integer, so types are only the first filter. I add checks on meaning in code beside the tool, such as a refund not exceeding the order total or a booking date not in the past. If a search tool builds a SQL string from the argument, I use parameterized queries and an allowlist instead.
+How much do you retry, and when do you stop? | Three attempts is a typical cap, then I stop and report what was tried. A bad argument is the model's fault, so I return "order_id must be digits only, got '#8123'" and it fixes it. A timeout is the world's fault, so the harness may retry once. An empty result is not a failure at all, because retrying will not help and the model should tell the user.
+A tool returns an empty list and the user is told their order is missing. What do you check? | The likely cause is that the tool catches every exception and returns an empty string. The model reads nothing as no order exists. To confirm, I switch off the service the tool depends on and read what the tool returns, and it should say it failed. Empty means nothing matched, so a failure has to be reported as a failure.
+```
+
 ```story
 A tool is asked to look up order "ABC" and crashes because order ids are numbers. If the loop crashes too, the user sees nothing. If the tool returns "No order with id ABC. Order ids are numbers like 8123. Ask the customer for the number.", the agent recovers and asks the right question. Good errors turn failures into next steps.
 ```
@@ -423,6 +447,12 @@ article | Code execution with MCP | https://www.anthropic.com/engineering/code-e
 Why not connect every MCP server you can find? | The protocol allows only one server per app ; Descriptions use context and servers get access ; Each extra server is billed as a separate model call | 1 | Context budget and trust both argue for connecting only what the task needs.
 What does MCP standardize? | The binary format used to store model weights ; The exact wording of every system prompt ; How agents discover and call tools and data | 2 | It is the protocol between a client app and tool servers.
 A server you installed asks for your whole home folder, but you only need one notes folder. What should you do? | Point it at only the notes folder ; Give it the home folder, since MCP blocks anything dangerous itself ; Give it the home folder, since it only reads | 0 | A server runs with the access you give it, and MCP does not limit that for you, so scope it to what the task needs.
+```
+
+```interview
+What is MCP and what can a server offer? | I would describe MCP as a standard way to plug tools and data into any compatible agent, so an integration is written once. A server can offer tools, which are actions the model can ask for, resources, which are data the app can read, and prompts, which are templates the user can pick. The app is the host and holds the client, and servers run locally over stdio or remotely over HTTP. MCP is plumbing: it makes connecting easy but does not make the model better at choosing tools.
+An MCP server or plain functions in my own code? | If my app has two tools and nobody else will use them, plain functions in the same codebase are simpler. MCP pays off when many apps share an integration or when I want a third-party server that someone else maintains. I also count the context cost, because 8 servers with 6 tools each is 48 descriptions, about 7,200 tokens at 150 each, which is 7.2 percent of a 100,000 token window before I type a word.
+The MCP tools never appear in my agent. What do I check? | I run the server command by hand in a terminal and read its error, because the server usually failed to start from a wrong path or a missing runtime. A local stdio server also breaks silently if it prints debugging text to standard output, since that channel carries the protocol, so I log to standard error instead. If two servers expose tools with similar names, I disable one and test again.
 ```
 
 ```story
@@ -561,6 +591,12 @@ Your notes server returns every matching line from 400 files. What is wrong? | I
 Your server works in the Inspector but the agent shows garbled replies. What is the likely cause? | The model is too small to read replies ; A stray print() wrote to standard output, which carries the protocol ; The schema has too many fields | 1 | Stdio uses standard output for protocol messages, so debug text must go to standard error.
 ```
 
+```interview
+What happens between the model asking for a tool and my function running? | The SDK reads each function when the server starts and takes the name, the docstring and the type hints to build the description and argument schema the model sees. A client connects and asks for the tool list. When the model picks search_notes with a query, the SDK checks the arguments against the schema, runs my function and wraps the returned text in a protocol message. A vague docstring means a vague tool, because the model never sees my code.
+A read tool or a write tool on my server, how do I treat them differently? | Reading a few lines is low risk, and writing files is not. For add_note I build the path, resolve it and refuse the call unless the result still sits inside the notes folder, because a title like "../../.bashrc" points outside it. I also keep the write tool small and clearly named, and use a host that asks the user to approve tool calls before any write. The server cannot force that approval, so it depends on the host's settings.
+The server works in the Inspector but the agent shows garbled replies. What do I check? | That is usually a stray print statement writing to standard output, which carries the protocol, so debug text belongs on standard error. If the tool does not show up at all, the server crashed at startup and I run it directly to read the error. If the model never uses the tool, the description does not say when to use it, and the Inspector cannot show that because it has no model in it.
+```
+
 ```story
 You keep your notes in a folder of text files and wish your coding agent could search them. A few lines of code later, you have an MCP server with one tool, search_notes. Now any app that supports MCP can use your notes once you add the server to its settings.
 ```
@@ -661,6 +697,12 @@ Which is read-only context chosen by the app or user? | A tool the model decides
 Why are a server's tool descriptions a security concern? | They slow the connection to the server ; They get sent on to the user's browser ; The model reads them as instructions | 2 | A malicious description can steer the model.
 A server with your private notes, one that reads untrusted web pages and one that can send email are all connected. What is the risk? | A page could tell the model to email your notes ; Web pages will slow the model and raise its running costs ; The email tool will overwrite notes with page text | 0 | That needs all three: private data, untrusted content and a way to send. Remove any one and the leak is blocked.
 Your agent can read your private notes and browse the web. Which single change removes the most risk? | Add a server that summarises each page it reads ; Stop it sending anything out, including fetching addresses it picks ; Rename the notes server to something harder to guess | 1 | Without a way out, a page can steer the model but cannot carry your notes away. A summary of a page still comes from untrusted text.
+```
+
+```interview
+What is the difference between a resource and a tool, and why does it matter? | A resource is data the app or user attaches, identified by a URI, and it is read-only context. A tool is an action the model chooses to run, with arguments, and it can change things. So I prefer resources for reading and tools for doing. Read-only does not mean safe, because if a stranger wrote the text the model can still be steered by it.
+Approval prompts for every action, or almost none? | Asking before every action feels safe but trains people to click yes without reading. Fewer, narrower tools mean fewer prompts, so each prompt means more. I require approval for writes and sends and let read-only calls on a scoped folder run freely. I also cover any request to a place I did not choose, not only email.
+My agent reads private notes and browses the web, and I worry about a leak. What do I check? | I check the three conditions: it sees private data, it reads content strangers wrote, and it can send data out. With a notes server and a browsing server together, a page can tell the model to send my notes somewhere. I would run them in separate sessions or add approval before any message leaves the machine. I also pin versions and compare descriptions after an update, because a rug pull changes a description I already approved.
 ```
 
 ```story

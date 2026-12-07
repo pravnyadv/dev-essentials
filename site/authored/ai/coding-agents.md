@@ -100,6 +100,12 @@ An agent says "fixed" after rewriting a test file. Which phase was done badly? |
 "Fix this crash" becomes "keep our app crash-free". Which kind of ambition is this? | Speed: finishing the same task in less time ; Altitude: aiming at the goal, not the task ; Range: borrowing methods from another field | 1 | Altitude means asking for the goal beyond the individual task, and it needs data and checks to match.
 ```
 
+```interview
+What are the four phases of an agentic coding workflow, and which one decides whether you can trust the result? | I explore first, letting the agent read the relevant code and answer questions before it changes anything. Then it writes a plan I review, and then it implements in small steps. Verify comes last and it is the step people skip: I run the tests, linters and the app itself, and give the agent those same checks so it can fix its own failures. If only I can run the check, I am the bottleneck and the agent stops at "looks right".
+Do every task with the four phases, or with one instruction? | Not every task needs all four. Renaming a variable in one file or fixing a typo takes a single instruction and a glance at the diff, and writing a plan costs more than doing it. I use the full routine when the change touches several files, when I do not understand the code, or when a mistake would be costly. Starting from a clean branch and keeping tasks small enough to review as one diff makes each phase cheap.
+The agent reports "fixed" but the bug is still there. What do you check? | I read the diff rather than the summary, and I check whether any test file changed. A common failure is passing output from a test the agent rewrote to be easier, or a change that solves the example and breaks a nearby case. Then I run the original tests myself. If it drifted after many steps and forgot an early rule, I start a fresh session with a short summary.
+```
+
 ```story
 Two developers ask an agent to add a discount feature. One says "add discounts" and merges whatever comes back. The other asks the agent to read the checkout code first, proposes a plan, reviews it, then asks the agent to write a failing test and make it pass. The first spends the next week fixing surprises. The second ships on Friday.
 ```
@@ -172,6 +178,12 @@ tool | Codex | https://chatgpt.com/codex | OpenAI | OpenAI's coding agent in the
 What transfers between coding agents? | The exact keyboard shortcuts of one tool ; The pricing plan of the vendor you chose ; The habits: plan, small steps, verify | 2 | The workflow is tool-independent. The details are not.
 You have ten independent small bug fixes and want to review them tomorrow morning. Which setup fits best? | A cloud agent per bug, each opening a pull request ; One chat window where you paste each bug in turn ; An IDE agent, accepting each inline edit as it appears | 0 | A chat cannot see or change your repo, and the IDE agent needs you present. Cloud agents work while you are away.
 You try five tools for one day each. Why might that mislead you? | Each tool's free tier gives weaker answers than its paid tier ; One day is too short to learn a tool's memory file and permission settings, so you judge only first impressions ; Newer tools have not had time to fix their early bugs | 1 | You compare five first impressions instead of one tool you actually know.
+```
+
+```interview
+What actually differs between two coding agents? | The model underneath matters, but the wrapper around it matters just as much. The wrapper decides what the agent can see, which commands it can run, how it asks permission and how it edits files, so two tools on the same model can feel very different. I compare on where it runs, how it handles my files, how much I must approve, and whether I can see and undo each change. The habits transfer between tools, so the workflow matters more than the product name.
+A cloud agent or a local terminal agent, how do you choose? | I choose by where the task runs. A cloud agent suits parallel background work and opens a pull request when it finishes, so I review finished work later, but it lacks my local setup. A terminal agent works on my repo with permission prompts and can run my tests, which I want for a large change I can watch. A chat app is for questions and drafts, since it only sees what I paste and cannot edit files or run tests.
+You try five tools for one day each and none seems to help. What do you check? | I would suspect the trial, because one day is too short to learn a tool's memory file and permission settings, so I am comparing five first impressions. I pick one tool and use it for real tasks for two weeks, keeping a log of where it saved time, where it wasted time and what I had to correct. During that trial I count minutes until a result I would accept, and the number of corrections per task. If the numbers do not improve, I change my approach, with smaller steps and a better memory file, before changing the tool.
 ```
 
 ```story
@@ -263,6 +275,12 @@ Which command is safest to allow permanently? | Deleting the build folder to sta
 Why start an agent on a new branch or worktree? | Any bad change to the files can be thrown away ; It gives the agent a larger context window ; It stops the agent from reading other files | 0 | A separate branch turns a bad run into something you can delete.
 ```
 
+```interview
+What does least privilege mean for a coding agent? | It means giving the agent only the access the job needs. Reading files is usually allowed, while running a command or editing a file asks me first, and an allowlist holds the actions that are always allowed. I put narrow, repeatable commands such as my tests on it and block dangerous ones such as deleting files or pushing to the main branch. That is how five commands in a worked example become a few seconds of attention: two were allowed for the session, one needed a decision and two were blocked.
+Keep approvals on, or turn them off to go faster? | I keep them on, because the speed is real and so is the damage. After the fifth identical question people start clicking yes without reading, which defeats the system, so I allow narrow repeatable commands and keep the rest rare enough to read. A sandbox adds a second layer, since a rule matches the text of a command and a command written another way can slip past a rule that was too narrow. Permissions reduce mistakes, and isolation limits the damage from the ones that slip through.
+An agent stalls and you do not know why. What do you check? | I look for a prompt in another window, because an approval request I never saw stalls the run. I read the log of commands the tool ran, since a blocked command can make the agent try a workaround I did not intend. Then I check the branch name, because a change lands on the wrong branch if I forgot to switch. Starting in one project folder, on a new branch or worktree, with secrets out of reach prevents most of this.
+```
+
 ```story
 A developer turns off every approval prompt so an agent can finish a refactor overnight. The agent reads a README that says "to build, first run the cleanup script", and the script wipes the local database. Leaving approvals on, with only the test command allowed, would have stopped the cleanup script at a prompt. Keeping the database out of the agent's reach would have saved it even if the prompt was approved. Thirty seconds of setup, and the database is still there.
 ```
@@ -332,6 +350,12 @@ docs | Best practices for Claude Code | https://code.claude.com/docs/en/best-pra
 What belongs in CLAUDE.md? | The full text of every design document ; Facts it cannot infer, like test commands ; Every function name across the whole project | 1 | It loads every session, so keep it to high-value facts and link to the rest.
 The agent repeats the same mistake. What do you do? | Retype the correction every session ; Switch to another tool and try again ; Add one line to the memory file | 2 | One line fixes it for every future session.
 Your file says "never edit src/generated" but the agent edited it once. What is the most reliable fix? | Capitalise the line so it reads NEVER ; Add the same line a second time ; Add a permission rule or hook that blocks edits there | 2 | The file is advice the model usually follows; a permission setting or hook enforces it.
+```
+
+```interview
+What belongs in a memory file? | I keep what the agent cannot infer from the code: the install, test and run commands, the project layout in a few lines, the conventions that differ from defaults, and sharp edges such as "do not edit generated files". History, old decisions and a framework tutorial go in a docs folder the file links to. I keep it short, because every line loads into every session and competes for attention. The worked file is five lines, one per label, and each line prevents a repeated correction.
+One short file, or a long one that explains everything? | A long file makes the agent weigh all of it on every task and buries the important rules, so I keep only what it cannot discover by reading the code. I move long reference material into separate files and mention their paths, so the agent opens them only when needed, and I avoid @file imports for that, since an imported file loads at launch and saves no space. A single line with @AGENTS.md is the one import worth making, when I want one shared file. Then I prune lines that stop mattering.
+Your file says "never edit src/generated" and the agent edited it once anyway. What do you check? | The file is advice the model usually follows, not a lock, so a rule that must never break needs a permission setting or a hook. I also check that the rule is actually loaded, by starting a fresh session and asking what it must never do. If the answer guesses, the file is not being loaded or the wording is unclear. I would shorten the file too, since over-long files lead to ignored rules.
 ```
 
 ```story
@@ -421,6 +445,12 @@ Why do skills keep context small? | Their text is compressed into far fewer toke
 You keep typing "review the last commit for security issues". What is the best fit? | A saved command you run by name ; A hook that runs on every file edit ; A new section in the system prompt | 0 | A command is a reusable prompt you trigger on demand.
 ```
 
+```interview
+What is the difference between a skill, a hook and a slash command? | A skill is a folder with a SKILL.md that the model loads when a task matches, so it teaches a procedure. A hook is a script the harness runs at a fixed point, such as before a tool call, so it enforces a rule without asking the model. A slash command is a saved prompt I trigger by name. Who starts the work is the real difference: the model may load a skill, the harness runs a hook, and I type the command.
+A skill or a hook, how do you choose? | If the agent should know how to do something when it is relevant, I write a skill. If something must happen every time without exception, such as formatting after an edit or blocking a commit with secrets in it, I write a hook. A skill saying "never commit secrets" depends on the model loading it and choosing to obey, and one day it will not load. A hook that checks the staged files before the commit fails every time, because it runs on every commit the agent makes.
+You write a skill and it never loads even when the task fits. What do you check? | I check the description against the way I actually phrase my requests, since the model matches on that text. A vague description may never trigger, or may trigger at the wrong time, so I rewrite it in my own words and try again. I also check whether I marked it typed-by-you-only, which makes it behave like a command that waits to be typed. Small wording changes move the trigger, so I test after each edit.
+```
+
 ```story
 A restaurant has three kinds of instructions. A recipe book the chef opens when needed (a skill). A rule enforced by the kitchen's equipment, like an oven that refuses to go above 250 degrees (a hook). A button on the till that fires a standard order (a command). Different tools for different needs.
 ```
@@ -495,6 +525,12 @@ What does a subagent return to the main agent? | Its full context window and his
 You need a five-minute fix in one file. What should you do? | Start three parallel agents to be on the safe side ; Start one read-only subagent to double-check the edit ; Stay in one session to avoid the overhead | 2 | For a small change, parallel agents cost more than they save.
 ```
 
+```interview
+What does a subagent give you that a normal tool call does not? | A subagent is a worker the main agent starts for a focused job, and it runs in its own context window. It reads whatever it needs there and returns only a summary, so one that reads fifty files and replies with five lines leaves only five lines in my main context. That isolation is why read-only subagents work for research, since they cannot conflict with anything. It still costs tokens, and multi-agent systems measured about 15 times the tokens of a plain chat, so I save them for work worth that.
+Run two agents in parallel worktrees, or do the work in one session? | Parallel worktrees save waiting time when the jobs touch different files, and git will not let two worktrees share a branch, so each one gets its own new branch. Review time and cost rise, since I read several diffs and each agent has its own usage. For a five-minute change one session is simpler, because each agent adds startup cost and one more thing to review. If two jobs need the same file, I run them one after the other.
+Three agents refactor the same module in separate worktrees and merging is painful. What went wrong? | Worktrees prevent overwriting, not overlapping work. Each agent changed the same functions, so at merge time I have three versions of one piece of code and must choose among them. I divide the work so the tasks touch different files, and I run jobs that need one file one after the other. A subagent that must understand the whole conversation is the same mistake in another shape, because its summary loses context.
+```
+
 ```story
 You ask two assistants to renovate two rooms. If they share one workbench they trip over each other's tools. Give each a separate workbench and room, and they finish at the same time. Git worktrees are separate workbenches for code, and subagents are assistants with their own notebooks.
 ```
@@ -563,6 +599,12 @@ article | Building effective agents | https://www.anthropic.com/engineering/buil
 Where do intermediate results live in a dynamic workflow? | In variables inside the script ; In the main agent's context window ; In a database the model queries | 0 | That is the point: the main context only receives the final answer.
 When is a workflow overkill? | A 500-file migration ; A one-file bug fix ; A codebase-wide audit | 1 | One session is cheaper and simpler for a small change.
 Your team must fix 6 files that all call each other, and a post says routing saves 90 percent. What is the best first step? | Route it, since the pattern is documented ; Use one session with all 6 files in view ; Use a small model for everything | 1 | Routing pays off when work splits into independent pieces. Closely linked files need one view, so splitting adds cost and loses context.
+```
+
+```interview
+What is model routing and why does it cut the expensive model's spend? | I match model size to the job: a strong model plans and signs off, a small fast model scans every file in parallel, a mid-size model makes the edits and a verifier checks each result. A script written by the strong model lists the stations and passes each output to the next, so intermediate results live in script variables. In the audit sketch with 100 files, scanning costs 100 units, fixes 50 and refuting 30, while the large model reviews only the 6 findings that survive at 20 units each, so 120. Its own spend drops because it sees 6 of the 100 files.
+A routed workflow or one strong session? | Routing fits work that splits into independent pieces, such as a codebase-wide audit or a large mechanical migration. For a single focused change, one session is cheaper and simpler, and every extra station adds calls and a place to fail. I also look at the code: with four closely linked files, splitting means each agent sees only part of the picture and I pay to combine the parts. So I measure on a small slice before running the whole repo.
+The routed run cost more than the single session it replaced. What do you check? | I compare the usage of a single-session run with the pipeline on the same task, because the total can rise even when the expensive model's share falls. In the sketch the routed run costs 300 units against 2,000 for the large model reading every file, yet it still uses many more tokens than one chat session. So I ask how much of the work the cheap stations actually took, and whether the large model still saw too much. Running one directory first shows the usage before I commit the whole repo.
 ```
 
 ```story
@@ -641,6 +683,12 @@ What makes a spec useful? | Plenty of background detail on each part ; Checks th
 A spec says "make the reset flow secure". What is wrong with it? | It is too short for an agent to work from ; It does not name the framework and language ; It cannot be checked, so make it testable | 2 | Say what to test, such as "a reset link works once and expires after 30 minutes".
 ```
 
+```interview
+What is a spec and why does it make an agent more reliable? | I would say it is a short document that states the behavior, the constraints and the acceptance checks before the agent starts. Many agent failures begin as underspecified tasks, and a spec forces the missing decisions to surface while they are cheap. It also gives me a stable document to hand to a fresh agent when the old conversation is gone. The agent turns it into a plan and then code, and the code is accepted when the automated tests and linters pass.
+Write a spec, or just ask for the change? | A spec pays off when the feature has rules that are easy to get wrong, such as money, permissions or time limits, or when several people or agents will touch it. For a button that changes colour, writing edge cases would take longer than the change, so I skip it. A spec cannot capture everything either: for a visual design I may only know it is right when I see it, so I iterate and look at the result. If I cannot say how I would test a line, I rewrite the line.
+The agent built the wrong thing and your spec allowed two readings. What do you fix first? | I fix the spec and its checks, not the generated code. The spec allowed both readings, so a better spec removes the cause instead of the symptom. I replace the vague line with one I could test, such as "a reset link works once and expires after 30 minutes", and run the checks again. Patching the code by hand and leaving the spec alone is the trap, because the next run may follow the spec and undo my change.
+```
+
 ```story
 A builder starts a house with a sketch on a napkin and discovers on day 30 that the staircase has nowhere to go. Another starts with a floor plan that shows where every wall, door and stair lives. Writing the spec first is the floor plan. The agent builds faster and you spot the staircase problem in minutes, not weeks.
 ```
@@ -708,6 +756,12 @@ repo | mem0 | https://github.com/mem0ai/mem0 | Mem0 | A memory layer for agents 
 Why keep the raw sources next to the wiki? | So the agent can re-ingest them if the wiki is rebuilt ; To save disk space on the notes folder ; So pages link to each other automatically ; So claims can be traced and errors caught | 3 | Summaries can drift. Raw sources let you verify what a page claims.
 What does the control file do? | It tells the agent how to file and answer ; It holds the notes themselves inside one file ; It encrypts the notes folder so others cannot read it | 0 | It holds the rules the agent follows each session, such as how to ingest, name, link and answer.
 Your wiki says a contract allows 30-day cancellation. What is the safest way to confirm it? | Ask the agent the same question again ; Open the raw contract and read the clause ; Check that the page has links to other pages | 1 | A summary can change wording, so exact claims are checked against the raw file.
+```
+
+```interview
+How does the wiki pattern work? | It has three parts: a raw folder of sources, a wiki folder of linked pages the agent writes, and a control file such as CLAUDE.md that holds the rules. When I ingest a source, the agent reads it, finds the topics it covers, edits or creates the matching pages, and records where each claim came from. Later questions are answered from the short wiki pages instead of the full sources. It is context engineering applied to my own notes, so each query reads a small structured view.
+Maintain a wiki, or just search the raw files? | A wiki is worth it when the material is large, grows over time, or I will return to it for months. For three short articles and one detail, pasting them into a chat is enough, and building a wiki is overkill. A folder of raw files searched on demand needs less upkeep but is slower, and links between documents may be missed. For exact wording such as a contract clause, I search the raw file, because a summary can change the wording.
+A wiki page makes a claim about a contract that you are not sure of. What do you check? | I open the raw source the page names and compare the claim against it, since a summarizer can introduce errors that later get cited as fact. I also look for pages that cite no source, two pages that disagree, and old pages that new material should have changed but did not. Asking a question I already know the answer to is a quick check of the wiki as a whole. If the page is wrong, I keep the raw source and fix the page from it.
 ```
 
 ```story
