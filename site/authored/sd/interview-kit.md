@@ -351,13 +351,13 @@ The design is in [Design a Chat System](/sd/docs/case-studies/chat-system).
 ## Web crawler
 The design is in [Design a Web Crawler](/sd/docs/case-studies/web-crawler).
 
-**Scale 10x. What changes at ten times the pages?** The lesson's rates become 16,000 pages a second, 20 PB a month, 64 Gbit/s of download and a seen-URL filter of about 12.5 GB. At one request per second per host you need 16,000 hosts in flight, so the per-host scheduler and the DNS cache become the limits.
+**Scale 10x. What changes at ten times the pages?** Multiplying the lesson's figures by 10 (my estimate, not in the lesson): 16,000 pages a second, 20 PB a month, 64 Gbit/s of download, and a seen-URL filter of about 12.5 GB (10 billion URLs at 10 bits each). At one request per second per host that is 16,000 hosts in flight. My estimate is that the per-host scheduler and the DNS cache become the limits; the lesson only says per-host delays and DNS can limit you first.
 
 **Worker failure. A crawler worker crashes after taking a link. What happens?** The loop removes the link from `links_to_crawl` and then inserts it into `crawled_links`, so a crash between the two loses it. The lesson does not cover this gap; reason about a lease or a mark-in-progress state so a retry can pick the link up.
 
 **Dedupe consistency. How exact is duplicate detection?** The Bloom filter is approximate: at 10 bits per URL it wrongly skips about 1 percent of new URLs. Content signatures catch mirrors, with a Jaccard score above about 0.9 treated as a duplicate, and URLs are normalized first. The trade is deliberate, since an exact check costs a lookup per link.
 
-**Cost. What is the expensive part?** About 72 PB over three years and 6.4 Gbit/s at current rates. The biggest lever is not fetching duplicates or low-value pages at all, using the Bloom filter and per-host caps, rather than buying cheaper storage.
+**Cost. What is the expensive part?** About 72 PB over three years and 6.4 Gbit/s at current rates. My estimate: the biggest lever is not fetching duplicates or low-value pages at all, using the Bloom filter and per-host caps, rather than buying cheaper storage.
 
 **Abuse and politeness. How do you avoid being the attacker?** At 1,600 requests a second, one small site is under attack, so obey robots.txt (cache it at most 24 hours, allow on 4xx, disallow on 5xx) and allow one request per second per host. The frontier becomes a priority layer feeding per-host queues, and traps are capped by URL length, depth and pages per host.
 
@@ -442,7 +442,7 @@ The design is in [Consistent Hashing](/sd/docs/data/consistent-hashing).
 ## Rate limiting
 The design is in [Rate Limiting](/sd/docs/reliability/rate-limiting).
 
-**Scale 10x. What changes at ten times the requests?** Every check in a shared Redis becomes ten times the operations, so put the limiter at the gateway and shard counters by key. Local buckets cut the Redis load but let each server enforce its own limit (reasoning).
+**Scale 10x. What changes at ten times the requests?** Inferred, not from the lesson's numbers: every check in a shared Redis becomes ten times the operations, so shard counters by key. Local buckets cut the Redis load but let each server enforce its own limit.
 
 **Redis failure. The limiter's store goes down. What happens to the API?** Every request waits on Redis, so the limiter becomes the outage. Fail open, give the Redis call a timeout of a few milliseconds, keep a kill switch and dark launch it first so you can see what it would block.
 

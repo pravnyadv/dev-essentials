@@ -729,9 +729,9 @@ A read checks the memtable first, then level 0 files, then one file per deeper l
 ## Three amplifications
 RocksDB's tuning guide defines the costs.
 
-- Write amplification: bytes written to storage divided by bytes the application wrote.
+- Write amplification: bytes written to storage divided by bytes written to the database.
 - Read amplification: disk reads per query.
-- Space amplification: size of the files on disk divided by the size of the data.
+- Space amplification: size of the database files on disk divided by the data size.
 
 An engine trades these against each other. The LSM-tree paper says it is most useful where inserts outnumber finds.
 
@@ -781,7 +781,7 @@ Result: documents 1 and 4.
 Many matches need an order. TF-IDF scores a term higher if it appears often in the document (term frequency) and in few documents overall (inverse document frequency). BM25 adds two parts: repeated occurrences count less each time (saturation), and long documents are scored down.
 
 ## Why search is a separate store
-Ranked search needs a posting-list structure that a transactional database does not keep as its main layout. The usual setup keeps the primary database as the source of truth and copies changes into the search index. In Elasticsearch, new documents become searchable at the next refresh, by default about every second for indices that are being searched, so results lag the database. The sync is eventual, as in [replication](/sd/docs/data/replication).
+Ranked search needs a posting-list structure that a transactional database does not keep as its main layout. The usual setup keeps the primary database as the source of truth and copies changes into the search index. In Elasticsearch, new documents become searchable at the next refresh. By default Elasticsearch refreshes every second, but if an index has had no search for 30 seconds (`index.search.idle.after`) and `refresh_interval` is not set explicitly, background refreshes pause until a search arrives. Results lag the database. The sync is eventual, as in [replication](/sd/docs/data/replication).
 
 ## What goes wrong: compaction falls behind
 An LSM engine accepts writes faster than compaction can merge them. Files pile up in level 0, and each read must check more of them. Reads slow down first, then the engine throttles writes. Confirm it by watching the file count in level 0 and the compaction backlog. The fix is more disk bandwidth for compaction, a larger memtable, or different compaction settings. A delete writes a marker, so a mass delete adds data until compaction removes it.
