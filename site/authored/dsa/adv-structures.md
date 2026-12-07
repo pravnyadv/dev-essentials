@@ -271,3 +271,71 @@ video | Red-black trees in 4 minutes - Intro | https://www.youtube.com/watch?v=q
 article | Red-Black Tree | https://www.programiz.com/dsa/red-black-tree | Programiz | Properties, rotations and insert and delete cases
 tool | Red-Black Tree visualisation | https://www.cs.usfca.edu/~galles/visualization/RedBlack.html | David Galles | Animated red-black insert and delete
 ```
+
+# data-structures/tree/segment-tree | learn
+```quiz
+The array holds 5 numbers. The flat tree array is rounded to a full power of two. How many cells does it allocate? | 9 ; 11 ; 13 ; 15 | 3 | The 5 leaves are rounded up to 8, and a full tree over 8 leaves needs 2 times 8 minus 1 cells.
+What does building the tree cost, in the array form the lesson uses? | O(n) ; O(log n) ; O(n squared) ; O(n log n) | 0 | There are n minus 1 internal nodes and each one is filled by a single call to the operation, so the build is linear.
+A query covers a node's whole range. What does the code do? | Splits the range again ; Returns the stored value at once ; Scans the leaves below it ; Returns the fallback value | 1 | Full overlap is one of the two stop cases, and the stored value already holds the answer for that slice.
+```
+```interview
+How does a segment tree answer a range sum, and what does it cost? | Each node holds the operation applied to one slice of the array, and the root covers the whole array. A query has three cases: outside the range returns the fallback, fully inside returns the stored value, and partial overlap goes to both children. Only the two boundary paths are walked, so a query costs O of log n. The build costs O of n, and the flat array needs about 2n cells.
+Why not use a prefix sum array for range sums? | A prefix sum array answers a range in O of 1 with a single subtraction, which beats the tree. The problem is an update, because changing one element forces every later prefix to change, which is O of n. A segment tree pays O of log n for both jobs, so it wins when the data changes between queries. If the array never changes, prefix sums are simpler and I would say so.
+A query returns the fallback value for a range that clearly has numbers. What do you check? | The fallback leaking out means a partial overlap was treated as no overlap. I check the two stop tests first, because swapped comparisons send a valid slice down the outside branch. Then I check the child indexes, since a wrong offset makes both children point at one node. A query over the whole array must return the root value, which shows whether the tree or the query is wrong.
+```
+```resources
+video | Segment Tree Data Structure - Min Max Queries - Java source code | https://www.youtube.com/watch?v=xztU7lmDLv8 | Stable Sort | Segment tree for range min and max queries with Java code
+article | Segment Tree | https://cp-algorithms.com/data_structures/segment_tree.html | cp-algorithms | Build, query, point update and lazy propagation
+tool | VisuAlgo Segment Tree | https://visualgo.net/en/segmenttree | VisuAlgo | Interactive range queries and updates
+```
+
+# data-structures/tree/fenwick-tree | learn
+```quiz
+In the tree over 8 elements, which cells does an update at position 5 touch? | 5, 6 and 8 ; 5, 7 and 8 ; 4 and 5 ; 5, 6 and 7 | 0 | Adding the lowest set bit gives 5, then 6, then 8, and each of those cells covers position 5.
+What does one cell hold? | One element of the array ; A sum over a slice of the array ; The running total from the start ; The count of items below it | 1 | The lowest set bit of the index sets the slice length, so cell 4 covers positions 1 to 4 and cell 6 covers 5 to 6.
+Which costs does the structure give for update and prefix sum? | O(1) then O(n) ; O(n) then O(1) ; O(log n) then O(n) ; O(log n) for both | 3 | The two walks each touch about log n cells, which is the balance the structure exists to give.
+```
+```interview
+How does a Fenwick tree answer a prefix sum, and why is it fast? | Each cell holds the sum of a short slice of the array, and the slice length is the lowest set bit of the index. For a prefix sum I start at the index and keep clearing the lowest set bit, adding each cell on the way to zero. That walk visits about log n cells. An update walks the other way, adding the lowest set bit, and touches the same order of cells.
+Why use this instead of a prefix sum array or a segment tree? | A prefix sum array answers a range in O of 1 but costs O of n per update, so it fails when data changes. A segment tree also gives O of log n and works for min, max and any other operation. A Fenwick tree only sums, but it needs less memory and a few lines per operation, so the constants are better. I choose it when the operation is addition and the array is large.
+A range query returns a wrong total after one update. What do you check? | I check the update walk first, because it must add to every cell that covers the position, stepping by the lowest set bit. Then I check that indexes are one based, since a value at 0 makes the walk stand still and the update never ends. I also confirm that increase adds a difference rather than overwriting the value. Printing the tree after one update on a small array shows all three.
+```
+```resources
+video | Fenwick Tree range queries | https://www.youtube.com/watch?v=RgITNht_f4Q | WilliamFiset | How the lowest set bit decides which range each cell covers
+article | Fenwick Tree | https://cp-algorithms.com/data_structures/fenwick.html | cp-algorithms | Prefix sums with point updates, plus range update variants
+tool | VisuAlgo Fenwick Tree | https://visualgo.net/en/fenwicktree | VisuAlgo | Interactive Fenwick tree updates and queries
+```
+
+# data-structures/bloom-filter | learn
+```quiz
+A lookup returns false. What does that prove? | The item was never inserted ; The item was inserted at least once ; The filter is more than half full ; The hash functions disagreed | 0 | A single zero bit can only come from an item that was never inserted, since inserts never clear bits.
+Why is deletion not supported? | The bit array cannot be resized ; Hashes change after every insert ; Clearing a bit could erase evidence of other items ; Deletion would need a second array | 2 | Bits are shared between items, so clearing one for a removed item can turn a real member into a definite no.
+Which change lowers the false positive rate? | Using a smaller bit array ; Storing more bits for each item ; Inserting each item twice ; Searching with only one hash | 1 | More bits per item leaves room between the set bits, which cuts the chance that an absent item finds them all set.
+```
+```interview
+How do insert and lookup work, and what does each cost? | The filter is a bit array of m bits with k hash functions. On insert I hash the item k times and set those k bits to one. On lookup I hash the same way, and if any bit is zero the item was never inserted. If all are one the answer is maybe, because other items may have set those bits. Both operations are O(k), which is treated as O(1).
+Why use a Bloom filter instead of a hash set? | A hash set stores every key, so memory grows with the number of items and with key length. A Bloom filter needs only a few bits per item and gives a fast no for items that were never added. I use it when a small false positive rate is acceptable, for example to skip disk reads or to filter seen articles. If I need exact answers or deletion, a hash set is the right tool.
+My false positive rate in production is much higher than the formula predicted. What do I check? | I check how many items are actually in the filter, since the rate climbs as n grows and the filter fills. Then I check the ratio of bits to items and the number of hash functions, using the formula to see what rate those values allow. I also check that the hash functions are independent, because the formula assumes that. Weak or correlated hashes give a higher rate than predicted.
+```
+```resources
+video | Bloom Filters Explained by Example | https://www.youtube.com/watch?v=gBygn3cVP80 | Hussein Nasser | Worked example of inserts, lookups and false positives
+article | Bloom filter | https://en.wikipedia.org/wiki/Bloom_filter | Wikipedia | Definition, false positive rate and sizing
+tool | Bloom Filters by Example | https://llimllib.github.io/bloomfilter-tutorial/ | llimllib | Interactive page to add words and see bits set
+```
+
+# algorithms/cryptography/polynomial-hash | learn
+```quiz
+Why does the Horner hash apply the modulus inside the loop instead of once at the end? | To make the hash depend on the order of letters ; To keep every hash value odd ; To stop the running number growing past the exact integer range ; To allow a different base for each letter | 2 | Applying the modulo at each step gives the same final value while keeping the working number small.
+Hashing ace with base 26 and letters a=1, c=3, e=5 gives 759. What does rolling the window to ceb give? | 2160 ; 2080 ; 2210 ; 759 | 0 | Removing the share of a leaves 83, times 26 plus b=2 gives 2160.
+The hash uses modulus 101. How often do two different words collide? | Almost never ; About 1 in 2 ; About 1 in 101 ; About 1 in 10 | 2 | Only 101 different values exist, so any two words match with probability near 1 in 101.
+```
+```interview
+How does a polynomial rolling hash work and what does it cost? | I treat the letters as coefficients of a polynomial and evaluate it at a fixed base, modulo a large number. Horner's rule does that in one pass with a multiply and an add per letter, so hashing a word of length L is O(L). The rolling update removes the leading letter and adds the new one, which is O(1) when I compute base^(L-1) once up front. The lesson code recomputes that power in a loop on every roll, so each roll there is O(L). With the power stored, the extra space is O(1).
+Why use a rolling hash instead of hashing every window from scratch? | Hashing every window separately makes a search over a text of length n cost O(n times m), because each of the n windows takes m steps. With the leading power precomputed, each roll is O(1), so the scan is O(n + m) on average. The price is accepting that hashes can collide. That is why a match is confirmed letter by letter before it is reported. The lesson code recomputes the power on each roll, so it would not reach that bound until the power is stored.
+Your rolling hash search reports matches that are not there. What do you check? | I check whether the candidates are compared letter by letter after the hashes match, since a hash match is only a hint. I check the modulus and base, because a small modulus like 101 collides often and real code takes a large prime. I also check the arithmetic, since the subtraction can go negative and the code needs to add the modulus first. In JavaScript I check the size of the numbers against the safe integer limit.
+```
+```resources
+video | L03: Polynomial Rolling Hash | https://www.youtube.com/watch?v=eeiSPXCzUiE | CodeNCode | Polynomial rolling hash for strings
+article | String Hashing | https://cp-algorithms.com/string/string-hashing.html | cp-algorithms | Polynomial hash definition, collisions and choice of base and modulus
+article | Rolling hash | https://en.wikipedia.org/wiki/Rolling_hash | Wikipedia | Rolling hashes and their use in Rabin-Karp
+```

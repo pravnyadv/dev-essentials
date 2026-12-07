@@ -50,7 +50,7 @@ function subarraySum(nums, k) {
       P('M', '4sum', '4Sum'), P('M', '3sum-smaller', '3Sum Smaller'), P('H', 'trapping-rain-water', 'Trapping Rain Water')] },
 
   { id: 'sliding-window', core: true, name: 'Sliding Window', signals: ['Longest or shortest contiguous subarray or substring', 'Constraint on the window (at most k distinct, or sum >= s when all numbers are positive)', 'Fixed size k window'],
-    topics: ['foundations/array', 'foundations/string', 'data-structures/hash-table', 'data-structures/deque'],
+    topics: ['foundations/array', 'foundations/string', 'data-structures/hash-table', 'data-structures/deque', 'foundations/monotonic-queue'],
     code: `function longestUnique(s) {
   const inWindow = new Set();
   let best = 0, left = 0;
@@ -98,7 +98,7 @@ function subarraySum(nums, k) {
       P('H', 'reverse-nodes-in-k-group', 'Reverse Nodes in k-Group')] },
 
   { id: 'monotonic-stack', core: true, name: 'Monotonic Stack', signals: ['Next greater or smaller element to the left or right', 'Each item waits until something bigger or smaller arrives', 'Largest rectangle, stock span or "how many days until" problems'],
-    topics: ['data-structures/stack', 'algorithms/uncategorized/rain-terraces'],
+    topics: ['data-structures/stack', 'algorithms/uncategorized/rain-terraces', 'foundations/monotonic-queue'],
     code: `function nextGreater(a) {
   const out = Array(a.length).fill(-1), st = [];
   for (let i = 0; i < a.length; i++) {
@@ -114,7 +114,7 @@ function subarraySum(nums, k) {
       P('H', 'largest-rectangle-in-histogram', 'Largest Rectangle in Histogram'), P('H', 'maximal-rectangle', 'Maximal Rectangle'), P('H', 'trapping-rain-water', 'Trapping Rain Water'), ] },
 
   { id: 'top-k', core: true, name: 'Top K Elements', signals: ['K largest, smallest or most frequent', 'Merge k sorted inputs', 'Running median', 'You repeatedly need the current min or max'],
-    topics: ['algorithms/ml/knn', 'data-structures/heap', 'data-structures/priority-queue', 'algorithms/sorting/heap-sort'],
+    topics: ['algorithms/ml/knn', 'data-structures/heap', 'data-structures/priority-queue', 'algorithms/sorting/heap-sort', 'foundations/quickselect'],
     code: `// Keep a min-heap of size k: its root is the kth largest.
 // JS has no built-in heap, so use MinHeap from the Heap topic.
 function kthLargest(nums, k, MinHeap) {
@@ -145,7 +145,7 @@ function kthLargest(nums, k, MinHeap) {
       P('M', 'partition-labels', 'Partition Labels'), P('H', 'data-stream-as-disjoint-intervals', 'Data Stream as Disjoint Intervals'), P('H', 'the-skyline-problem', 'The Skyline Problem')] },
 
   { id: 'binary-search', core: true, name: 'Modified Binary Search', signals: ['Sorted or rotated input', 'Minimise the maximum or maximise the minimum', 'A yes/no check that flips once over a range'],
-    topics: ['algorithms/search/linear-search', 'algorithms/search/jump-search', 'algorithms/search/interpolation-search', 'algorithms/search/binary-search', 'algorithms/math/square-root'],
+    topics: ['algorithms/search/linear-search', 'algorithms/search/jump-search', 'algorithms/search/interpolation-search', 'algorithms/search/binary-search', 'algorithms/math/square-root', 'foundations/binary-search-on-answer'],
     code: `function firstTrue(lo, hi, ok) { // smallest x in [lo, hi] with ok(x); assumes ok(hi) is true, otherwise it returns hi
   while (lo < hi) {
     const mid = lo + Math.floor((hi - lo) / 2);
@@ -160,7 +160,7 @@ function kthLargest(nums, k, MinHeap) {
       P('H', 'median-of-two-sorted-arrays', 'Median of Two Sorted Arrays'), P('H', 'split-array-largest-sum', 'Split Array Largest Sum'), P('H', 'find-minimum-in-rotated-sorted-array-ii', 'Find Minimum in Rotated Sorted Array II')] },
 
   { id: 'tree-traversal', core: true, name: 'Binary Tree Traversal', signals: ['Visit every node in a given order', 'Build or serialise a tree', 'Properties like depth, symmetry or equality'],
-    topics: ['data-structures/tree', 'algorithms/tree/depth-first-search', 'algorithms/tree/breadth-first-search', 'data-structures/tree/binary-search-tree'],
+    topics: ['data-structures/tree', 'algorithms/tree/depth-first-search', 'algorithms/tree/breadth-first-search', 'data-structures/tree/binary-search-tree', 'foundations/lowest-common-ancestor'],
     code: `function inorder(node, visit) {
   if (!node) return;
   inorder(node.left, visit);
@@ -174,7 +174,7 @@ function kthLargest(nums, k, MinHeap) {
       P('H', 'serialize-and-deserialize-binary-tree', 'Serialize and Deserialize Binary Tree'), P('H', 'binary-tree-maximum-path-sum', 'Binary Tree Maximum Path Sum')] },
 
   { id: 'dfs', core: true, name: 'Depth-First Search', signals: ['Explore a path fully before backing up', 'Paths, depth, connected components', 'Visit every node of a tree or graph, or follow one path to its end before trying another'],
-    topics: ['algorithms/graph/articulation-points', 'algorithms/graph/bridges', 'algorithms/graph/strongly-connected-components', 'algorithms/graph/eulerian-path', 'algorithms/graph/depth-first-search', 'algorithms/tree/depth-first-search', 'data-structures/graph'],
+    topics: ['algorithms/graph/articulation-points', 'algorithms/graph/bridges', 'algorithms/graph/strongly-connected-components', 'algorithms/graph/eulerian-path', 'algorithms/graph/depth-first-search', 'algorithms/tree/depth-first-search', 'data-structures/graph', 'foundations/bipartite-graph'],
     code: `function dfs(node, seen = new Set()) {
   if (!node || seen.has(node)) return;
   seen.add(node);
@@ -188,7 +188,7 @@ function kthLargest(nums, k, MinHeap) {
       P('H', 'binary-tree-maximum-path-sum', 'Binary Tree Maximum Path Sum'), P('H', 'longest-increasing-path-in-a-matrix', 'Longest Increasing Path in a Matrix')] },
 
   { id: 'bfs', core: true, name: 'Breadth-First Search', signals: ['Shortest path in an unweighted graph or grid', 'Level-by-level processing', 'Minimum number of steps or moves'],
-    topics: ['data-structures/queue', 'algorithms/graph/breadth-first-search', 'algorithms/tree/breadth-first-search'],
+    topics: ['data-structures/queue', 'algorithms/graph/breadth-first-search', 'algorithms/tree/breadth-first-search', 'foundations/bipartite-graph'],
     code: `function levelOrder(root) {
   // On a graph or grid, add a seen Set and skip neighbours already in it.
   const out = [], q = root ? [root] : [];
@@ -246,7 +246,7 @@ function kthLargest(nums, k, MinHeap) {
       P('H', 'n-queens', 'N-Queens'), P('H', 'sudoku-solver', 'Sudoku Solver'), P('H', 'word-break-ii', 'Word Break II'), P('H', 'expression-add-operators', 'Expression Add Operators')] },
 
   { id: 'dp', core: true, name: 'Dynamic Programming', signals: ['Count the ways, min cost or max value', 'Choices at each step with overlapping subproblems', 'Brute-force recursion repeats the same inputs'],
-    topics: ['foundations/memoization', 'foundations/recursion', 'algorithms/graph/travelling-salesman', 'algorithms/sets/maximum-subarray', 'algorithms/uncategorized/unique-paths', 'algorithms/uncategorized/best-time-to-buy-sell-stocks', 'algorithms/sets/longest-increasing-subsequence', 'algorithms/sets/shortest-common-supersequence', 'algorithms/math/fibonacci', 'algorithms/math/integer-partition', 'algorithms/string/longest-common-substring', 'algorithms/string/regular-expression-matching', 'algorithms/uncategorized/recursive-staircase', 'algorithms/sets/knapsack-problem', 'algorithms/sets/longest-common-subsequence', 'algorithms/string/levenshtein-distance'],
+    topics: ['foundations/memoization', 'foundations/recursion', 'algorithms/graph/travelling-salesman', 'algorithms/sets/maximum-subarray', 'algorithms/uncategorized/unique-paths', 'algorithms/uncategorized/best-time-to-buy-sell-stocks', 'algorithms/sets/longest-increasing-subsequence', 'algorithms/sets/shortest-common-supersequence', 'algorithms/math/fibonacci', 'algorithms/math/integer-partition', 'algorithms/string/longest-common-substring', 'algorithms/string/regular-expression-matching', 'algorithms/uncategorized/recursive-staircase', 'algorithms/sets/knapsack-problem', 'algorithms/sets/longest-common-subsequence', 'algorithms/string/levenshtein-distance', 'foundations/bitmask-dp', 'foundations/interval-dp'],
     code: `function coinChange(coins, amount) {
   const dp = Array(amount + 1).fill(Infinity);
   dp[0] = 0;
@@ -351,7 +351,7 @@ const union = (a, b) => { a = find(a); b = find(b); if (a === b) return false; i
       P('H', 'concatenated-words', 'Concatenated Words'), P('H', 'palindrome-pairs', 'Palindrome Pairs')] },
 
   { id: 'bits', name: 'Bit Manipulation', signals: ['Find the single or odd one out', 'Powers of two', 'Subset enumeration via masks', 'Constant-space tricks'],
-    topics: ['algorithms/math/binary-floating-point', 'algorithms/math/bits', 'algorithms/math/is-power-of-two'],
+    topics: ['algorithms/math/binary-floating-point', 'algorithms/math/bits', 'algorithms/math/is-power-of-two', 'foundations/bitmask-dp'],
     code: `const single = nums => nums.reduce((a, b) => a ^ b, 0); // pairs cancel under XOR
 const isPowerOfTwo = n => n > 0 && (n & (n - 1)) === 0; // a power of two has one 1-bit; n - 1 flips it and all lower bits
 // Subsets of an n-item list: for (let mask = 0; mask < 1 << n; mask++), bit i of mask says whether item i is in.`,
