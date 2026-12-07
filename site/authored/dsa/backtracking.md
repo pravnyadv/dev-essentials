@@ -276,3 +276,115 @@ How the without-repetition code works for A, B, C. It sets A aside and finds all
 
 # algorithms/sets/combination-sum | after Code
 Why `startFrom` matters. Each call loops from `startFrom` and passes its own index down. Passing the same index (not index + 1) lets a number repeat: after choosing 2 you may choose 2 again. Never looking at earlier candidates means a set is built in only one order: once 3 is chosen, 2 is never added after it, so [2,2,3] is found but [2,3,2] and [3,2,2] are not. That is how the answers stay unique without any de-duplication step.
+
+# algorithms/math/factorial | learn
+```quiz
+Why is 0! defined as 1? | It keeps n! = n times (n - 1)! working ; Because 0 times anything is 1 ; Because it removes the base case ; Because 1 is the first positive integer | 0 | The empty product is 1, and the rule n! = n times (n - 1)! only holds at n = 1 if 0! is 1.
+The loop multiplies from 2 up to n. How many multiplications does it do for n = 6? | 6 ; 5 ; 4 ; 1 | 1 | The loop starts at 2, so it runs for 2, 3, 4, 5 and 6, which is five multiplications.
+How does factorialRecursive(1) end the chain of calls? | It calls itself with 0 first ; It returns 0 for the empty product ; It returns the number 1 twice ; It returns 1, the base case | 3 | The call for 1 is not above 1, so it returns 1 at once and every waiting caller multiplies on the way back.
+```
+```interview
+How does the recursive factorial work, and what does it cost? | The call for n waits for the call for n minus 1, then multiplies on the way back. The chain stops at 1, which returns 1. There are n multiplications, so the time is O(n). The stack holds every waiting call, so the extra space is O(n).
+Why prefer the loop over the recursive version? | The loop keeps one running product and needs no stack, so the extra space is O(1). It also cannot exhaust the call stack for a large n. The recursive version reads closer to the definition, which is fine for teaching. In production I would take the loop.
+A totals service returns slightly wrong results for large factorials. What do I check? | I check the type of the numbers first. JavaScript numbers are doubles, which hold every integer exactly only up to 2 to the 53, and 19 factorial is already past that. Factorials stay exact a little longer because they carry many factors of two, but from 23 factorial the result is a rounded value with no warning. I would switch to BigInt and add a test against a known large value.
+```
+```resources
+video | Finding Factorials with Recursion | https://www.youtube.com/watch?v=xkugTlnxtpA | Wisc-Online | Computes factorials with a recursive function
+article | Factorial | https://en.wikipedia.org/wiki/Factorial | Wikipedia | Definition, values and recursive formula
+```
+
+# algorithms/uncategorized/recursive-staircase | learn
+```quiz
+How many ways are there to climb 5 stairs with steps of 1 or 2? | 5 ; 6 ; 8 ; 13 | 2 | Ways(5) is ways(4) plus ways(3), which is 5 plus 3, giving 8.
+Why does the brute force version use O(n) stack space? | Pending calls wait for both answers, so they pile up ; It stores a memo table of size n ; It copies the array at every step ; It queues every stair count it meets | 0 | Each live call is waiting on two smaller calls, so the longest chain of waiting calls is about n deep.
+What sequence do the counts 1, 2, 3, 5, 8, 13 match? | Powers of two ; Fibonacci, shifted by one ; Prime numbers, in order ; Triangular numbers, in order | 1 | The recurrence is the same as Fibonacci, and starting at 1 and 2 instead of 1 and 1 shifts the sequence by one place.
+```
+```interview
+How do you count the ways to climb n stairs with steps of one or two, and what does it cost? | The last move is either one stair or two. So the count for n is the count for n minus 1 plus the count for n minus 2, with 1 and 2 as the base cases. Written directly as recursion, that tree repeats the same subproblems and takes exponential time. Filling the values from the bottom up makes it O(n) time, and keeping only the last two makes the space O(1).
+Why memoize the recursion instead of leaving it plain? | The plain recursion asks for the same stair count many times, which is why the call tree blows up. Memoizing stores each answer the first time and returns it on later asks. That turns the time into O(n) at the cost of an O(n) table. The iterative version reaches the same time with O(1) space, so memoization wins only when the recursion is the clearer expression.
+The count for 45 stairs takes minutes in production. What do I check? | I check that the code is not the plain recursive version. With about 45 stairs the repeated calls dominate, while the iterative loop finishes at once. I also check that only the last two values are kept, since a full table is fine but unnecessary. The answer for 45 stairs is about 1.8 billion, so caching by stair count also helps if the same value is asked often.
+```
+```resources
+video | Climbing Stairs - Dynamic Programming - Leetcode 70 - Python | https://www.youtube.com/watch?v=Y0lT9Fck7qI | NeetCode | Recurrence for counting ways to climb stairs
+article | Climbing stairs to reach the top | https://www.geeksforgeeks.org/count-ways-reach-nth-stair/ | GeeksforGeeks | Recursive and optimized solutions with code
+```
+
+# algorithms/uncategorized/hanoi-tower | learn
+```quiz
+How many moves does the minimal solution need for 4 disks? | 8 ; 7 ; 16 ; 15 | 3 | The count is 2 to the n minus 1, and 2 to the 4 is 16, so 4 disks need 15 moves.
+With 3 disks moving from A to C, what is the first move? | Disc 1 from A to C ; Disc 1 from A to B ; Disc 2 from A to B ; Disc 3 from A to C | 0 | The two smaller disks move out of the way, and the smallest goes straight to the target pole, as the move trace shows.
+Why is the minimum number of moves 2 to the n minus 1? | Because every disk moves exactly once ; Because the count doubles and adds one each level ; Because only the largest disk matters ; Because poles can be reused without cost | 1 | Moving n disks needs two moves of n minus 1 disks plus one move for the largest, so each level doubles the total and adds one.
+```
+```interview
+How does the recursive Hanoi solution move n disks, and what does it cost? | To move n disks to the target pole, I first move the top n minus 1 disks to the spare pole. Then I move the largest disk to the target. Then I move the n minus 1 disks from the spare onto the target. The same steps repeat on a smaller stack, so the move count is 2 to the n minus 1, which is exponential.
+Why use recursion here rather than trying to plan the moves iteratively? | The recursive plan follows directly from the rules, so the code is three lines plus a base case. An iterative version exists and is efficient, but it needs a rule about the smallest disk that is harder to explain and easy to break. Recursion also makes the cost visible, since each level doubles the work. The stack depth is only n, so recursion is safe for any disk count a person would use.
+My Hanoi function prints the right number of moves but sometimes puts a big disk on a small one. What do I check? | I check the argument order in the two recursive calls. The spare pole and the target pole must swap roles between the first and third call. If they do not, the smaller stack lands in the wrong place and the next move breaks the rule. A run with 3 disks should match the seven move trace exactly.
+```
+```resources
+video | Towers of Hanoi: A Complete Recursive Visualization | https://www.youtube.com/watch?v=rf6uf3jNjbo | Reducible | Visual build-up of the recursive solution and why it takes 2^n - 1 moves
+article | Tower of Hanoi | https://en.wikipedia.org/wiki/Tower_of_Hanoi | Wikipedia | Puzzle rules, the recursive solution and the move count
+```
+
+# algorithms/sets/power-set | learn
+```quiz
+How many subsets does a set of 4 elements have? | 4, one per element ; 8, twice the element count ; 12, three per element ; 16, one per bit pattern | 3 | Each element is either in or out, so the count is 2 to the 4, which is 16 including the empty set and the full set.
+In the bit counter version, what does each bit of the counter decide? | Which subset comes out first ; The order inside the subset ; Whether a duplicate is skipped ; Whether one element is in the subset | 3 | Bits from 0 up to 2 to the n minus 1 cover every in and out choice for every element exactly once.
+Why does the cascading version double the list of subsets at each element? | It removes duplicates as it grows ; Every existing subset gets a copy with the new element ; It sorts the subsets by size ; It stores each subset twice for safety | 1 | Each old subset stays and a copy with the new element is added, so the list size doubles per element and ends at 2 to the n.
+```
+```interview
+How do you generate the power set, and what does it cost? | A set of n elements has 2 to the n subsets, counting the empty set and the set itself. One way is to count binary numbers from 0 to 2 to the n minus 1, where each bit says whether that element is in the subset. The other is to walk the elements and either take or skip each one. Every method must write out 2 to the n subsets, so the output size sets the cost.
+Why choose the bit counter version over backtracking? | The bit version is a loop with no recursion, so it is short and has no stack to overflow. Its limit is the counter width, since JavaScript bit shifts work on 32 bits, which caps it at about 30 elements. Backtracking has no such limit and is easier to change when only some subsets are wanted. Both produce the same 2 to the n subsets.
+A power set job on a 25 element set runs out of memory. What do I check? | I check the size of the output first. 25 elements means about 33 million subsets, and holding them all in an array is the problem. I would stream each subset to the caller or to disk instead of collecting them. I also check the counter, because a 32 bit shift breaks once the set passes 30 elements.
+```
+```resources
+video | Subsets - Backtracking - Leetcode 78 | https://www.youtube.com/watch?v=REOH22Xwdkk | NeetCode | Builds every subset with a include-or-skip recursion
+article | Power set | https://en.wikipedia.org/wiki/Power_set | Wikipedia | Definition of the power set and why it has 2^n members
+```
+
+# algorithms/sets/combinations | learn
+```quiz
+How many ways are there to choose 2 letters from A, B, C, D? | 12 ; 6 ; 4 ; 8 | 1 | The count is 4 factorial over 2 factorial times 2 factorial, which is 6. The 12 option counts the ordered pairs instead.
+Five flavours, three scoops, repetition allowed. How many combinations? | 60, ordered picks without repetition ; 125, ordered picks with repetition ; 35, unordered picks with repetition ; 10, groups of three different flavours | 2 | The with repetition formula is 7 factorial over 3 factorial times 4 factorial, which is 35.
+Why does the without repetition code pass only the options after the current one? | It stops repeats and mirrored pairs like AB and BA ; It keeps the options sorted ; It allows a letter to be picked twice ; It reverses the order of the result | 0 | Passing later options means each group is built once, in a fixed order, so neither repeats nor mirrored copies appear.
+```
+```interview
+How many combinations of r items from n are there, and how does generating them behave? | Without repetition the count is n factorial over r factorial times n minus r factorial. Choosing 2 of 4 gives 24 over 2 times 2, which is 6. Generating them costs about the size of the output, and each group is built once. The recursive code passes only the options after the current one, which is what removes repeats and mirrored pairs.
+Why does order decide between a combination and a permutation? | A combination treats AB and BA as the same group, and a permutation treats them as different. Lotteries are combinations because the draw order does not matter. A safe code is a permutation because 472 and 724 are different codes. Counting the orderings a group hides is the factor that turns one count into the other.
+A combination generator returns AB and BA as separate results. What do I check? | I check the slice passed to the recursive call. Without repetition it must start after the current option, at index plus one, so later calls cannot pick an earlier letter again. If the call passes the whole list each time, both orders appear. Starting at the current index is a different bug: it allows a letter twice, as in AA. Sorting the input first also makes duplicates easier to spot in the output.
+```
+```resources
+video | Combinations - Leetcode 77 - Python | https://www.youtube.com/watch?v=q0s6m7AiM7o | NeetCode | Backtracking solution that picks k numbers out of n
+article | Generating all K-combinations | https://cp-algorithms.com/combinatorics/generating_combinations.html | cp-algorithms | Ways to generate all k-element combinations in order
+```
+
+# algorithms/sets/permutations | learn
+```quiz
+How many permutations do the letters A, B, C have? | 3, one per letter ; 9, three per letter ; 6, three factorial ; 27, three cubed | 2 | Every arrangement of 3 distinct letters counts, so the total is 3 factorial, which is 6.
+A lock has 3 dials with 10 digits each. How many codes are there? | 720, if digits cannot repeat ; 30, three times ten ; 100, ten pairs squared ; 1000, ten to the third | 3 | With repetition every dial has all 10 options and the choices multiply, giving 10 cubed.
+Why does the code insert the first element into every slot of each smaller permutation? | To remove duplicate letters ; To cover every possible position for it ; To sort the permutations ; To reverse every permutation | 1 | The smaller permutations already hold every order of the rest, so placing the first element at each slot covers every full arrangement exactly once.
+```
+```interview
+How do you generate all permutations of a list, and what does it cost? | There are n factorial arrangements without repetition. The code takes the first element aside, generates every permutation of the rest, then inserts that element into every position of each one. Each arrangement is built once, so the cost follows the size of the output. For 8 items that is 40,320 results.
+Why is the count n to the r when repetition is allowed rather than n factorial over n minus r factorial? | With repetition every slot has all n choices, so the counts multiply as n times n, r times. That is n to the r. Without repetition each pick removes one option, so the product falls to n times n minus 1 and so on. For 3 dials of 10 digits the first rule gives 1000 codes, while picking 3 distinct digits gives 720.
+The permutation job for 12 items never finishes. What do I check? | I check the size of the result it is trying to build. 12 factorial is about 479 million arrangements, so no code will enumerate them quickly. I would stream the results, or ask whether the caller needs every arrangement at all. Often the caller needs one valid order or a sample, and a random shuffle gives that in O(n).
+```
+```resources
+video | Backtracking: Permutations - Leetcode 46 - Python | https://www.youtube.com/watch?v=s7AvT7cGdSo | NeetCode | Backtracking walkthrough that generates every ordering
+article | Permutation | https://en.wikipedia.org/wiki/Permutation | Wikipedia | Definition, counting and notation for permutations
+```
+
+# algorithms/sets/combination-sum | learn
+```quiz
+For candidates 2 and 3 with target 6, which groups are returned? | [2,4] and [3,3] ; [2,2,2] and [3,3] ; [6] and [3,3] ; [3,2,1] and [3,3] | 1 | The search saves a group when the remainder hits zero, so only the groups made of 2s and 3s that total 6 appear.
+Why does the recursive call start at the current candidate index rather than the next one? | So each candidate is used at most once ; So the input stays sorted ; So duplicates are skipped ; So the same candidate can be reused | 3 | Reuse is allowed here, and starting at the current index lets the search pick the same number again while never going back to an earlier one.
+What happens when a branch makes the remaining sum negative? | The branch stops and the choice is undone ; The answer is saved as a valid group ; The loop restarts from zero ; The target is reduced to fit | 0 | All candidates are positive, so once the remainder is negative no further pick can bring it back to zero.
+```
+```interview
+How does the combination sum search work, and what does it cost? | I keep the numbers chosen so far and how much of the target is left. If the remainder hits 0 I save the group, and if it goes below 0 I stop and undo the last choice. Each call tries candidates from a start index onward, so the same number can be reused but earlier ones cannot come back. The cost follows the size of the search tree, and pruning on a negative remainder keeps it from running forever.
+Why use backtracking here instead of dynamic programming? | The question asks for every combination, not the count or the best one. Dynamic programming is the natural tool when only the number of ways or the fewest items matters. Backtracking walks the answers once and writes each one out. It also carries the partial group through the recursion, which is what lets it return the actual numbers.
+Combination sum returns [2,3] and [3,2] as two answers. What do I check? | I check the start index passed into the loop. It must begin at the current candidate and never go back to earlier ones, which keeps the order inside each group fixed. A call that always starts at 0 lets the search pick the same numbers in any order. Sorting the candidates first makes the duplicates obvious when I test.
+```
+```resources
+video | Combination Sum - Backtracking - Leetcode 39 - Python | https://www.youtube.com/watch?v=GBKI9VSKdGg | NeetCode | Decision tree and backtracking code for reusing candidates to hit a target
+article | Backtracking | https://en.wikipedia.org/wiki/Backtracking | Wikipedia | General backtracking technique of building candidates and abandoning dead ends
+```

@@ -194,3 +194,121 @@ How does binary search work and what does it cost? | I keep a range of positions
 Why not just use a hash map for lookups? | A hash map gives O(1) average lookup but needs extra memory and does not keep order. Binary search needs no extra memory on an already sorted array. It also answers questions a hash map cannot, like the first item at or above a value.
 My binary search loops forever on some inputs. What do I check? | I check the range update first. If the loop is lo <= hi and I set lo = mid or hi = mid, the range can stay the same size. I move both past mid. I also check the midpoint calculation, and test with one and two elements.
 ```
+
+# algorithms/search/linear-search | learn
+```quiz
+In the worst case, how many comparisons does linear search make on n items? | 1 comparison ; log n comparisons ; n comparisons ; n squared comparisons | 2 | The target can be last or missing, so every item is checked once.
+What is the best case for a version that stops at the first match? | 1 comparison when the target is missing ; 1 comparison when the target is first ; n comparisons in every case ; log n comparisons | 1 | The loop returns as soon as it sees the target, so the first slot is the cheapest.
+This linear search returns two indexes for the repeated target. What is different about it? | It does not stop at the first match ; It sorts the array first ; It uses a hash set internally ; It skips duplicate values | 0 | It walks the whole array to collect every index, so it always makes n comparisons.
+```
+```interview
+How does linear search work, and what does it cost? | I look at each item in turn and compare it with the target. If the version stops at the first match, the best case is one comparison and the worst is n, when the target is last or missing. Time is O(n) and extra space is O(1). It needs no sorted input, which is its advantage.
+Why not always sort and use binary search? | Sorting costs O(n log n) once, which only pays off if I search many times. For a single lookup, scanning is cheaper. Sorting also needs a copy or reorders the data in place. I sort when the data is stable and queried often, and I scan when it changes with every query.
+Searching a column of ten million rows by scanning takes seconds. What do you check? | I check whether an index exists on that column before touching the code. A scan over ten million rows is the expected cost of O(n), so the fix is a structure that skips rows. If the search repeats, a hash index gives O(1) average lookups. If the data is sorted, a binary search gives log n.
+```
+```resources
+video | 7.1 Linear Search Algorithm - Linear Search in C | https://www.youtube.com/watch?v=C46QfTjVCNU | Jenny's Lectures CS IT | Step by step linear search with code
+article | Linear Search | https://www.programiz.com/dsa/linear-search | Programiz | Algorithm, complexity and code
+```
+
+# algorithms/sorting/bubble-sort | learn
+```quiz
+Why is the best case n comparisons for bubble sort? | A pass with no swaps ends the loop after one scan ; Odd and even passes are compared separately ; The array is already sorted so no pass runs ; Each pass halves the remaining range | 0 | Sorted input makes no swaps, so the first pass finishes and the loop stops.
+Why is bubble sort stable? | It sorts equal values into a separate list ; It swaps only neighbours that are strictly out of order ; It compares each pair exactly once ; It copies equal values last | 1 | Equal neighbours are never swapped, so they cannot pass each other.
+After one pass of bubble sort, what is guaranteed? | The smallest item is at the front ; The array is sorted ; The largest remaining item is at the end ; Half the array is sorted | 2 | Each pass carries the biggest value it meets to the end of the unsorted part.
+```
+```interview
+How does bubble sort work, and what does it cost? | Each pass compares neighbouring pairs and swaps them when they are out of order. After one pass the largest remaining item is at the end. A pass with no swaps means the array is sorted, so the loop stops. Average and worst are O(n squared), and the best case with the early exit is O(n).
+Why does the early exit matter, and when does it not help? | Without it, every input takes about n times n minus one over two comparisons. With it, sorted input finishes after one pass of n minus one comparisons. It does not help reversed input, because every pass still makes swaps. So the best case improves and the worst case does not.
+Your bubble sort takes ten passes on an array that was already sorted. What do you check? | I check that the swap flag is reset at the start of every pass. If it is set once and never cleared, the loop never sees a clean pass. I also check the loop bounds, since the sorted tail should shrink each pass. A sorted input should stop after the first pass.
+```
+```resources
+video | Bubble sort in 2 minutes | https://www.youtube.com/watch?v=xli_FI7CuzA | Michael Sambol | Short animated walkthrough
+article | Bubble Sort | https://www.programiz.com/dsa/bubble-sort | Programiz | Algorithm, complexity and code
+tool | VisuAlgo: Sorting | https://visualgo.net/en/sorting | VisuAlgo | Animated bubble sort and other sorts
+```
+
+# algorithms/sorting/selection-sort | learn
+```quiz
+How many comparisons does selection sort make on already sorted input? | n, because it stops early ; About n squared, it scans the rest each pass ; log n, because the range halves ; n log n, matching merge sort | 1 | It never stops early, so the cost is the same for sorted and reversed input.
+Why is selection sort not stable? | It compares values with loose equality ; It copies the array before sorting ; A swap can jump the smallest item over an equal one ; It sorts from the right end | 2 | The long range swap moves the item past values it should have stayed behind.
+When is selection sort a reasonable choice? | When writes are expensive and memory is tight ; When the input is nearly sorted ; When the data must stay stable ; When the array is very large | 0 | It makes at most n minus one swaps and needs only a few variables, though the comparisons stay quadratic.
+```
+```interview
+How does selection sort work, and what does it cost? | Each pass scans the unsorted part for the smallest value and swaps it into the next slot on the left. The sorted part grows by one each pass. The scan covers the rest of the array every time, so comparisons are about n squared over two in every case. Memory is O(1) and the sort is not stable.
+Why choose insertion sort over selection sort? | Insertion sort costs O(n) on nearly sorted input, because each item is already close to its place. Selection sort always scans the whole remainder, so its comparisons stay n squared whatever the input. Insertion sort is stable too. I only pick selection sort when the number of writes matters more than comparisons.
+Your selection sort changes the order of two records that compare equal. Why? | Selection sort swaps the smallest value across the array, and that swap can jump it over an equal value. It only ever compares values, so the pair looks interchangeable. With labels on the two records the change is visible. A stable sort keeps the input order for equal keys.
+```
+```resources
+video | Selection sort in 3 minutes | https://www.youtube.com/watch?v=g-PGLbMth_g | Michael Sambol | Short animated walkthrough
+article | Selection Sort | https://www.programiz.com/dsa/selection-sort | Programiz | Algorithm, complexity and code
+tool | VisuAlgo: Sorting | https://visualgo.net/en/sorting | VisuAlgo | Animated selection sort and other sorts
+```
+
+# algorithms/sorting/insertion-sort | learn
+```quiz
+Why is the best case for insertion sort n and not n squared? | It checks only every other item ; It halves the range on each round ; Each new item needs one comparison and no swaps ; It detects sorted input before the loop | 2 | On sorted input every item is already in place, so each round stops after the first comparison.
+What does each swap in insertion sort fix? | Exactly one pair that is out of order ; Exactly one item's final position ; The whole sorted part at once ; Half of the remaining pairs | 0 | Each swap fixes exactly one inverted pair, so the swap count equals the number of inversions.
+Insertion sort on 8 items in reverse order makes how many swaps? | 8, one per item ; 28, because every pair is out of order ; 44, one per comparison made ; 64, one per pair of passes | 1 | Every pair of items is inverted, and 8 times 7 over 2 is 28.
+```
+```interview
+How does insertion sort work, and what does it cost? | I take the next item and move it left past every larger neighbour until it meets one that is not larger. Everything to its left is already sorted, so it stops there. On random input the moves average about n squared over four. On sorted input each item makes one comparison, so the best case is O(n).
+Why is insertion sort a good choice for small or nearly sorted input? | Each swap fixes exactly one pair that is out of order. If there are few such pairs, there are few swaps. That is why nearly sorted data costs close to O(n) even though the worst case is n squared. The constants are small and it sorts in place, which makes it the usual choice for tiny arrays inside a bigger sort.
+A batch of 30 records sorts instantly but 30,000 takes minutes. What does that tell you? | The growth is quadratic. 30,000 is a thousand times 30, so n squared work is about a million times larger. Every extra record is compared with the ones before it. That is the n squared term showing up. I would move to a merge or quick sort above a few hundred items.
+```
+```resources
+video | Insertion sort in 2 minutes | https://www.youtube.com/watch?v=JU767SDMDvA | Michael Sambol | Short animated walkthrough
+article | Insertion Sort | https://www.programiz.com/dsa/insertion-sort | Programiz | Algorithm, complexity and code
+tool | VisuAlgo: Sorting | https://visualgo.net/en/sorting | VisuAlgo | Animated insertion sort and other sorts
+```
+
+# algorithms/sorting/merge-sort | learn
+```quiz
+Why is merge sort O(n log n) in every case? | The split is always in half and each level merges n items ; It picks a good pivot every time ; It skips work on runs already sorted ; It sorts only half the array each call | 0 | Halving gives log n levels and the merge touches every item once per level.
+Why does merge sort need O(n) extra memory? | The recursion stack holds n frames ; The merge writes into a new array of the combined size ; Each node keeps a pointer to the next ; The halves are stored as linked lists | 1 | The merged output is built in a separate array before it replaces the input.
+What keeps merge sort stable when the two front items are equal? | Equal items are skipped ; The right half is merged first ; The left item is taken first on a tie ; Equal items are compared by index | 2 | Taking from the left on a tie preserves the original order of equal items.
+```
+```interview
+How does merge sort work, and what does it cost? | I split the array in half, sort each half the same way, then merge the two sorted halves. The merge compares only the two front items and takes the smaller each time. The splitting stops at single items. There are log n levels and each level merges n items, so the time is O(n log n) in every case.
+Why choose merge sort over quicksort for a sort that must be stable? | Quicksort swaps items across the array, so equal keys can change order. The in-place version is not stable. Merge sort takes the left item on a tie, which keeps equal keys in their input order. The price is O(n) extra memory for the merge.
+Your merge sort runs out of memory on an array of 200 million items. What do you do? | I check how many arrays the merge allocates, since the extra memory should be O(n), not n per level. Reusing one buffer removes most of it. If the data no longer fits at all, I switch to an external merge over sorted chunks on disk. The algorithm stays the same and the merge becomes streaming.
+```
+```resources
+video | 2.7.2. Merge Sort Algorithm | https://www.youtube.com/watch?v=mB5HXBb_HY8 | Abdul Bari | Divide and conquer merge sort with analysis
+article | Merge Sort | https://www.programiz.com/dsa/merge-sort | Programiz | Algorithm, complexity and code
+tool | VisuAlgo: Sorting | https://visualgo.net/en/sorting | VisuAlgo | Animated merge sort and other sorts
+```
+
+# algorithms/sorting/quick-sort | learn
+```quiz
+What is the worst case for quicksort, and what causes it? | O(n log n) when the pivot is random ; O(n squared) when the pivot splits off nothing ; O(n) when the array is sorted ; O(n log n) when the array is reversed | 1 | A pivot that is always the smallest or largest leaves one side empty, so the depth becomes n.
+How does the in-place partition place the pivot? | Smaller items go to a left zone, then the pivot follows ; The pivot is copied to the end of the array ; The array is split into two new arrays ; The pivot is compared with every item twice | 0 | The zone grows from the left, and one final swap puts the pivot right after it.
+What is the memory cost of the in-place version, and why? | O(n), for the new arrays at each level ; O(1), because it swaps in place ; O(n log n), for the merged halves ; O(log n) stack, up to O(n) when lopsided | 3 | Only the recursion stack is extra, and a bad split makes it as deep as the array.
+```
+```interview
+How does quicksort work, and what does it cost? | I pick a pivot and partition the array so smaller items sit before it and larger items after. The pivot is then in its final place. I recurse on the two sides. With balanced partitions the depth is log n and the work is O(n log n), while a lopsided split costs O(n squared).
+Why is quicksort usually preferred over merge sort in practice? | The in-place version sorts inside the array with only a stack of recursion. It also walks memory in order, which the CPU likes. That makes its constant factor small even though both are O(n log n) on average. I accept the O(n squared) worst case and protect against it with a random or median pivot.
+Your quicksort is fast on random data and very slow on sorted data. Why? | On sorted input a first or last item pivot is always the smallest or the largest. That means the partition splits off nothing and the depth becomes n. The cost turns into O(n squared). I switch to a random or median of three pivot so the split does not follow the input order.
+```
+```resources
+video | 2.8.1 QuickSort Algorithm | https://www.youtube.com/watch?v=7h1s2SojIRw | Abdul Bari | Partitioning and recursion in quicksort
+article | Quicksort | https://www.programiz.com/dsa/quick-sort | Programiz | Algorithm, complexity and code
+tool | VisuAlgo: Sorting | https://visualgo.net/en/sorting | VisuAlgo | Animated quicksort and other sorts
+```
+
+# algorithms/sorting/counting-sort | learn
+```quiz
+Why is counting sort n plus r instead of n log n? | It compares each pair once ; It sorts the keys first ; It indexes by value, so no comparisons are made ; It recurses on halves of the range | 2 | The counts and positions are computed arithmetically, and r is the size of the value range.
+Why is counting sort a bad fit for an array holding only 1000 and 1001? | The values are too large for a counter ; Duplicate values break the counting step ; The output cannot stay stable ; It allocates 1002 counters for 2 items | 3 | The count array runs from zero to the largest value, so the range decides the memory.
+What makes this version of counting sort stable? | Each placement moves that value's position up by one ; Equal items are grouped in a set first ; The count array is sorted before use ; Items are placed in random order | 0 | Walking the input forward and advancing each position keeps equal items in their original order.
+```
+```interview
+How does counting sort work, and what does it cost? | I count how many times each value appears in an array sized by the value range. Then I turn the counts into positions and place each item at its spot. Since values are used as indexes, no items are compared. The time and space are O(n plus r), where r is the size of the value range.
+Why not use counting sort for arbitrary integers? | The counters go from zero to the largest value, so the range decides the memory. Sorting two items with values near a million allocates a million counters. It suits small keys, or a spread that is close to the number of items. For wide keys I would use radix sort or a comparison sort.
+Your counting sort crashes on an array holding a negative value. What do you check? | The value is used as an index, so a negative value points outside the array. I check whether the count array starts at the minimum value instead of zero. Then I size it by the difference between the maximum and the minimum. Subtracting the minimum before indexing gives every value a valid slot.
+```
+```resources
+video | Learn Counting Sort Algorithm in LESS THAN 6 MINUTES! | https://www.youtube.com/watch?v=OKd534EWcdk | CS Dojo | Short walkthrough of counting occurrences
+article | Counting Sort | https://www.programiz.com/dsa/counting-sort | Programiz | Algorithm, complexity and code
+tool | Counting Sort visualization | https://www.cs.usfca.edu/~galles/visualization/CountingSort.html | David Galles | Interactive counting sort
+```

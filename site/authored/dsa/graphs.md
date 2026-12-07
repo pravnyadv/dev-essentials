@@ -272,3 +272,87 @@ Best distances: A 0, B 7, C 9, D 20, E 20, F 11. The route to E is A to C to F t
 
 Limit: every edge weight must be 0 or more. The algorithm treats the closest unfinished vertex as final, which is only safe when no later edge can make a route shorter. With a negative edge, use Bellman-Ford instead. Cost: with a priority queue the work is about (edges) x log(vertices).
 
+
+# data-structures/graph | learn
+```quiz
+A graph has 1,000 vertices and 5,000 edges. Roughly how much space does an adjacency list need, against a matrix? | About 5,000 entries instead of 11,000 ; The same number of cells as the matrix ; About 1,000,000 entries instead of 11,000 ; About 11,000 entries instead of 1,000,000 | 3 | The list holds one entry per vertex and two per edge, so V + 2E. A matrix holds V squared cells whatever the edge count.
+Which question is faster to answer with an adjacency matrix than with an adjacency list? | List every neighbour of a given vertex ; Walk every edge once from end to end ; Is there an edge between two given vertices ; Store a graph that has very few edges | 2 | The matrix has one cell per pair, so the lookup is a single read. Listing neighbours means scanning a whole row, which the list does faster.
+In the lesson's getAdjacencyMatrix, what does a missing edge hold, and why? | Zero, so unweighted edges and missing edges match ; Infinity, so shortest-path code treats it as unreachable ; Null, so callers must test for it by hand ; Minus one, so weights can be added without checks | 1 | Shortest-path code needs no route to be larger than any real cost, so it starts from Infinity. Edges made without a weight get 0, so a real edge in an unweighted graph shows as 0.
+```
+```interview
+How is a graph stored, and what does each representation cost? | I keep either a list of neighbours per vertex or a grid with a cell for every pair. The list uses one entry per vertex plus two per edge, so V + 2E entries. The matrix uses V squared cells whatever the edge count is. Checking one edge is a single cell in the matrix and a scan in the list, while listing neighbours is the other way round.
+Why would you use an adjacency matrix when it costs more memory? | I use it when the graph is dense, because the gap closes as edges approach V squared. It answers whether an edge exists, and what it weighs, in constant time, which matters in algorithms that ask about many pairs. On a sparse graph the matrix wastes memory and listing neighbours means scanning a whole row.
+Shortest paths come out as zero instead of infinity when vertices are unconnected. What do you check? | I check how the adjacency matrix marks a missing edge. The lesson fills it with Infinity because no route must be larger than any real cost. Edges created without a weight get 0, so in an unweighted graph a real edge is 0 and a missing one is Infinity. If the matrix were initialised with zeros, every pair would look joined at no cost.
+```
+```resources
+video | 6.1 Graph Representation in Data Structure | https://www.youtube.com/watch?v=5hPfm_uqXmw | Jenny's Lectures CS IT | Adjacency matrix versus adjacency list
+article | Graph (abstract data type) | https://en.wikipedia.org/wiki/Graph_(abstract_data_type) | Wikipedia | Graph operations and common representations
+tool | Graph Data Structures - VisuAlgo | https://visualgo.net/en/graphds | VisuAlgo | Adjacency matrix, adjacency list and edge list views of a graph
+```
+
+# algorithms/graph/breadth-first-search | learn
+```quiz
+Why does breadth-first search find the route with the fewest edges? | Because it sorts edges by weight before the search ; Because distances never decrease along the visit order ; Because it explores one branch to the end first ; Because it keeps a stack of the vertices still open | 1 | Vertices leave the queue in order of distance, so the first time a vertex is reached it is at the smallest edge count.
+On an undirected graph, what stops a shared neighbour from being queued twice? | It is marked as seen when it is dequeued ; The edge back to the parent is skipped only ; The queue is cleared between levels ; It is marked as seen when it is queued | 3 | In the trace, D is touched by both B and C. Marking on enqueue stops the second copy from joining the queue.
+A BFS runs on a graph with 1,000 vertices and 5,000 edges. What is the time cost? | O(V + E), so about 6,000 steps ; O(V * E), so about 5,000,000 steps ; O(E log V), so about 50,000 steps ; O(V squared), so about 1,000,000 steps | 0 | Each vertex and each edge is handled a constant number of times, and the two costs add rather than multiply.
+```
+```interview
+How does breadth-first search work and what does it cost? | I start from one vertex and put it in a queue. I take vertices out in the order they went in and add their unseen neighbours to the back. That visits everything one edge away before anything two away. Each vertex and edge is handled a constant number of times, so it is O(V + E) time, and the queue holds up to V vertices.
+Why pick BFS over DFS for a shortest route on an unweighted graph? | BFS reaches vertices in order of distance, so the first time it reaches a vertex it has used the fewest edges. DFS follows one chain to the end, so the first route it finds may be long. The price is memory, since the queue can hold a whole level while DFS only keeps the current path on the stack.
+On an undirected graph my BFS visits the start vertex twice. What do I check? | The default allowTraversal in this code marks each vertex the first time it is offered as a neighbour, but it never marks the start. So the start is still open when a neighbour points back at it. I mark the start as seen before the first enqueue, or I pass my own callback that seeds a seen set with the start. With that fix each vertex joins the queue once.
+```
+```resources
+video | Breadth First Search (BFS): Visualized and Explained | https://www.youtube.com/watch?v=xlVX7dXLS64 | Reducible | Animated BFS and why it finds shortest paths in unweighted graphs
+article | Breadth-first search | https://cp-algorithms.com/graph/breadth-first-search.html | cp-algorithms | Algorithm, implementation and applications
+tool | Graph Traversal (Depth/Breadth First Search) - VisuAlgo | https://visualgo.net/en/dfsbfs | VisuAlgo | Step-by-step BFS on a graph you can edit
+```
+
+# algorithms/graph/depth-first-search | learn
+```quiz
+What keeps track of where the recursive DFS is on the graph? | A priority queue ; A hash table ; The call stack ; A ring buffer | 2 | Each recursive call is one step down the current path, and returning pops that step. The open calls are the path.
+On the traced graph DFS reaches A, B, D, C, E, F while BFS reaches A, B, C, D, E, F. What explains the difference? | DFS sorts neighbours before it visits them ; BFS runs on the reversed graph ; DFS follows one path to the end before returning ; BFS skips vertices it has already reached | 2 | DFS goes as deep as it can and backs out, so D is entered before C. BFS finishes every vertex one edge away before going further.
+A DFS on a chain of 100,000 vertices throws a RangeError. What is the cause? | The graph has a cycle, so remove the duplicated edges ; The visited set is too small, so size it to the vertex count ; The neighbours are unsorted, so sort them before recursing ; The recursion depth exceeds the call stack, so use an explicit stack | 3 | Each recursive call keeps a frame, and the stack is limited. An explicit stack keeps the same order without the recursion.
+```
+```interview
+How does depth-first search work and what does it cost? | I enter a vertex, then recurse into every neighbour I have not seen yet. Each call stays open until all of that branch is finished, then I back out. The open calls form the current path, so the recursion depth is the length of that path. Each vertex and edge is handled a constant number of times, so the time is O(V + E).
+Why use DFS instead of BFS? | DFS needs only the current path on the stack, while BFS can hold a whole level in its queue, so DFS uses less memory on a wide graph. It is also the natural tool for questions about finishing times, such as cycles in a directed graph, topological order and connected components. I use BFS instead when I want the fewest edges.
+My DFS never finishes on a graph with a cycle. What do I check? | I check the allowTraversal callback. The default one marks each vertex the first time it is offered and refuses it afterwards, so a cycle cannot loop. A custom callback that returns true for every neighbour, or never records what it let through, keeps re-entering the cycle until the stack overflows. I make it record each vertex it allows, and I seed it with the start vertex as the lesson shows.
+```
+```resources
+video | Depth First Search Algorithm | https://www.youtube.com/watch?v=7fujbpJ0LB4 | WilliamFiset | DFS walkthrough with code
+article | Depth First Search | https://cp-algorithms.com/graph/depth-first-search.html | cp-algorithms | Algorithm, implementation and applications
+tool | Graph Traversal (Depth/Breadth First Search) - VisuAlgo | https://visualgo.net/en/dfsbfs | VisuAlgo | Step-by-step DFS on a graph you can edit
+```
+
+# algorithms/graph/detect-cycle | learn
+```quiz
+In an undirected graph, why is going A to B and straight back to A not a cycle? | It reuses the same edge, which a simple cycle forbids ; It visits too few vertices to close a loop ; It leaves the graph disconnected after the move ; It changes the parent of A in the search tree | 0 | A simple cycle is a closed route with no repeated edge or vertex. Walking back over the edge just used repeats that edge.
+Why does the undirected DFS ignore the edge from a vertex back to its parent? | Because parent edges are always the heaviest ; Because the parent is already in the black set ; Because that edge is the one just walked, not a cycle ; Because the search always starts at the parent | 2 | Every undirected edge is walkable both ways, so the parent is always seen again as a neighbour. Only a visited vertex that is not the parent means a cycle.
+The disjoint-set test merges the two ends of each edge. What does it mean when both ends are already in one group? | The graph has a vertex with no edges ; The edge closes a cycle ; The edge must be reversed before merging ; The graph is still a tree | 1 | A merge only happens between separate groups. If the ends are already joined, a path between them exists and this edge closes it.
+```
+```interview
+How do you detect a cycle in a directed graph and what does it cost? | I run a depth-first search and keep three sets: not visited, on the current path, and finished. If I reach a vertex that is still on the current path, the walk has come back to itself and there is a cycle. After finishing a vertex I move it to the finished set so I never explore it again. Each vertex and edge is handled once, so it is O(V + E).
+Why use disjoint sets rather than DFS for an undirected graph? | The DFS version has to ignore the edge back to the parent, because every undirected edge is seen from both ends. Disjoint sets avoid that: I start with each vertex alone, merge the ends of each edge, and an edge whose ends share a set closes a cycle. It also looks at every edge, so it finds a cycle in any component, not just the one I started from. With union by rank and path compression each lookup and merge is close to constant time.
+My cycle check says there is no cycle, but I know there is one. What do I check? | I check whether the cycle sits in a part of the graph the search never reached. The undirected DFS in this lesson starts from one vertex, so with edges A-B plus the triangle C-D-E it returns null. I wrap the search so it starts again from every vertex not yet visited, or I switch to the disjoint-set version, which walks all the edges.
+```
+```resources
+video | G-19. Detect cycle in a directed graph using DFS | https://www.youtube.com/watch?v=9twcmtQj4DU | take U forward | Tracks the current recursion path to spot a back edge
+article | Checking a graph for acyclicity and finding a cycle in O(M) | https://cp-algorithms.com/graph/finding-cycle.html | cp-algorithms | DFS colouring method that finds a cycle
+```
+
+# algorithms/graph/topological-sorting | learn
+```quiz
+When does a directed graph have a topological order? | When every vertex has an incoming edge ; When it has fewer edges than vertices ; When it is strongly connected ; When it has no directed cycle | 3 | An order needs every edge to point forward, which a cycle makes impossible. Every DAG has at least one such order.
+The lesson's topologicalSort still returns a list for a graph with a cycle. Why is that list not an ordering? | The stack order is reversed for cyclic graphs ; The DFS never notices the cycle, so the order is invalid ; The visited set drops the cyclic vertices ; A cycle makes the edge count exceed V | 1 | The code only pushes vertices as DFS finishes them and never tests for an open vertex. A cycle goes unreported and some edge points backwards in the result.
+With the prerequisite-count method, how do you know the graph has a cycle? | Every vertex reaches a count of zero at some point ; Some vertex is taken twice from the ready list ; The stack comes out in sorted order ; The ready list empties before every vertex is placed | 3 | A cycle leaves each vertex in it with an unfinished prerequisite, so none of them ever becomes ready. If the ready list runs dry early, the rest is blocked.
+```
+```interview
+How does a topological sort work and what does it cost? | I can count unfinished prerequisites for each vertex and repeatedly take one whose count is zero. Or I run a depth-first search and push each vertex onto a stack when everything it points to is done, then read the stack from the top. Both give a valid order, though not always the same one. Each vertex and edge is handled once, so the cost is O(V + E).
+Why does the dependency edge run from lib to app and not the other way? | The order lists each vertex before everything it points to. If app needs lib, then lib must be installed first, so the edge must leave lib and arrive at app. Getting the direction backwards produces an order that installs app before its dependency. That error still looks like a valid sort, so a test on the output order is what catches it.
+Deploys started running in the wrong order after I added a dependency. What do I check? | I check whether the code detects cycles at all. The DFS version in this lesson never notices one: it still returns a list, and that list breaks some edges. I run a cycle check first and refuse to schedule when one is found. The counting method does notice it, because the ready list empties before every vertex is placed.
+```
+```resources
+video | Topological Sort Algorithm | https://www.youtube.com/watch?v=eL-KzMXSXXI | WilliamFiset | Topological ordering of a DAG using DFS
+article | Topological Sorting | https://cp-algorithms.com/graph/topological-sort.html | cp-algorithms | DFS-based topological sort with code
+tool | Topological Sort (DFS) | https://www.cs.usfca.edu/~galles/visualization/TopoSortDFS.html | David Galles (USFCA) | Animated topological sort on a directed graph
+```

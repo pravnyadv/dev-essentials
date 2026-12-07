@@ -22,6 +22,8 @@ Fumadocs (Next.js, static export) renders all three. No backend. Each track is i
 - `scripts/patterns.mjs`, `explain.mjs`, `walkthroughs.mjs`: problem patterns.
 - `scripts/build-dsa.mjs`: upstream + `authored/foundations/` (read by `lib-upstream.mjs`) into `content/dsa/` (as `.mdx`, with the upstream text escaped), `src/generated/dsa.json` and the images in `public/content/`. It fails on a topic in two chapters, a topic with no sections, a broken image or a bad pattern quiz.
 - `authored/dsa/<chapter>.md`: visuals added on top of the upstream text, never edits to it. Each block is headed `# <topic id> | top`, `| before <Section>` or `| after <Section>` and holds markdown: ```mermaid diagrams and charts (see Diagrams below), trace tables, short worked examples. The build fails on an unknown topic or section.
+- `# <topic id> | learn` in the same files holds a topic's ```quiz (exactly 3), ```interview (exactly 3) and ```resources (2 or more) fences, parsed by `scripts/lib-fences.mjs` (shared with the authored tracks) and shown under the lesson. Every Must Know topic should have one. `# <topic id> | replace` swaps the whole upstream text for an authored lesson (`##` sections), keeping only the upstream code files. `npm run links` checks these resource URLs too.
+- Tiers: 1 Must Know, 2 Advanced, 3 Background (applied math, ciphers, images; not interview material).
 - `DEAD_IMAGES` in `curation.mjs`: upstream image URLs that return 404, dropped by the build. Re-check upstream images when refreshing the vendor clone.
 
 ### Authored tracks (AI and System Design)
