@@ -41,6 +41,15 @@ A typical slot is 45 minutes. One split that works:
 
 The split is a guide. If the interviewer pulls you into one area, follow them, because they are telling you what they care about. State that you will come back to the rest.
 
+## Extending the steps for an interview
+The same four steps compress into spoken sentences. Step 1: "Let me confirm scope and the numbers, then I will assume 10 million users and a 100 to 1 read ratio." Step 2: "Here is the main flow, and I will justify each box as I draw it." Step 3: "The hard part is key generation, so I will go deep there and keep the rest at block level." Step 4: "Given those numbers, a cache and one replica carry reads; the write path is the bottleneck if it grows ten times."
+
+When you are stuck, say what you know and what you would measure: "I have not sized this before, so I would measure the read rate first and pick the cache from that." Or narrow the scope: "Let me handle the failure case first and come back to ranking." Or buy time with structure: "Three things could break here; I will take them in order of likelihood."
+
+In the last two minutes, state the main risk, the first thing you would watch in production, and one thing you would do differently with more time.
+
+Practise the follow-ups in [follow-ups](/sd/docs/interview-kit/design-follow-ups), the numbers in [estimation drills](/sd/docs/interview-kit/estimation-drills), the level you are aiming at in [scoring rubric](/sd/docs/interview-kit/rubric-and-tradeoffs), and a full pass with [mock interviews](/sd/docs/interview-kit/mock-prompts).
+
 ## How real design docs differ
 At work you rarely have 45 minutes and a stranger. You have days, real data and teammates who know the old system. Malte Ubl's post on design docs at Google lists a common structure: context and scope, goals and non-goals, the actual design, alternatives considered, and cross-cutting concerns such as security, privacy and observability. Non-goals matter as much as goals. They are things you could reasonably do but chose not to, such as full ACID transactions for a new store.
 
