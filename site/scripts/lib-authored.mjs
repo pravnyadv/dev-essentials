@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { diagramSvg, figureMdx } from './lib-diagrams.mjs'
 import { pageTree, writeGenerated, writeIfChanged } from './lib-files.mjs'
 import { topicsIn } from './lib-lessons.mjs'
-import { LEVELS, RESOURCE_KINDS } from '../src/lib/vocab.mjs'
+import { learningFences, takeFence } from './lib-fences.mjs'
+import { LEVELS } from '../src/lib/vocab.mjs'
 
 export const CARDS = {
   pattern: ['Problem', 'Solution', 'Use when', 'Avoid when'],
@@ -20,7 +21,6 @@ const cardKind = labels => Object.keys(CARDS).find(k => CARDS[k].join() === labe
 const blocksIn = body => [...body.matchAll(/^```(mermaid|card) (.+)\n([\s\S]*?)^```$/gm)].map(m => ({ kind: m[1], arg: m[2].trim(), lines: m[3].trim().split('\n') }))
 const here = new URL('.', import.meta.url).pathname
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const repoOf = url => url.match(/^https:\/\/github\.com\/([^/]+\/[^/#?]+)\/?$/)?.[1]
 
 // Inline maths is $tex$ with no space just inside either dollar and no digit right after the closing one,
 // so prices such as "$3 and $15" or "$5/$10" stay text. Write \$ for a literal dollar that would otherwise match.
@@ -96,31 +96,10 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, CA
 
   function parseTopic(chapter, { fields: [slug, title, level, minutes], body }, file) {
     const fail = msg => errors.push(`${file} ${slug}: ${msg}`)
-    const fence = kind => {
-      const re = new RegExp('```' + kind + '\\n([\\s\\S]*?)```\\n?')
-      const m = body.match(re)
-      body = body.replace(re, '')
-      return m ? m[1].trim().split('\n').filter(Boolean) : []
-    }
-    const resources = fence('resources').map(l => {
-      const [kind, title, url, by, why] = l.split(' | ')
-      if (!Object.hasOwn(RESOURCE_KINDS, kind ?? '') || !new RegExp(`^(https?://|/${name}/)`).test(url ?? '') || !why) fail(`bad resource line: ${l}`)
-      const repo = repoOf(url ?? '')
-      return { kind, title, url, by, why, ...(repo && stars[repo] ? { stars: stars[repo] } : {}) }
-    })
-    const quiz = fence('quiz').map(l => {
-      const [q, opts, answer, why] = l.split(' | ')
-      const options = (opts ?? '').split(' ; ').map(s => s.trim())
-      if (!why || !(+answer in options) || options.length < 2) fail(`bad quiz line: ${l}`)
-      return { q, options, answer: +answer, why }
-    })
+    const fence = kind => { const [lines, rest] = takeFence(body, kind); body = rest; return lines }
+    const { resources, quiz, interview, body: bare } = learningFences(body, { track: name, stars, fail })
+    body = bare
     const story = fence('story').join(' ')
-    // Interview practice, one `question | spoken answer` line each.
-    const interview = fence('interview').map(l => {
-      const [q, a] = l.split(' | ')
-      if (!q?.trim() || !a?.trim() || l.split(' | ').length !== 2) fail(`bad interview line: ${l}`)
-      return { q: q.trim(), a: a.trim() }
-    })
     // Attribution for a lesson that adapts openly licensed text, one `name | url | license` line per source.
     const adapted = fence('adapted').map(l => {
       const [name, url, license] = l.split(' | ')

@@ -2,10 +2,12 @@
 // and copies their images to public/content. Fails on content that would render broken.
 // Visuals added on top of the upstream text live in authored/dsa/<chapter>.md: blocks headed `# <topic id> | <where>`, where
 // <where> is `top`, `before <Section>` or `after <Section>`, holding markdown with ```mermaid <caption> diagrams and charts.
+// `learn` instead holds the topic's ```quiz, ```resources and ```interview fences (lib-fences.mjs), shown under the lesson.
 import { cpSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { DEAD_IMAGES, DEMOS } from './curation.mjs'
 import { figureMdx } from './lib-diagrams.mjs'
+import { learningFences } from './lib-fences.mjs'
 import { pageTree, writeGenerated, writeIfChanged } from './lib-files.mjs'
 import { loadUpstream } from './lib-upstream.mjs'
 import { LEVELS } from '../src/lib/vocab.mjs'
@@ -43,6 +45,22 @@ for (const f of existsSync(authored) ? readdirSync(authored).filter(f => f.endsW
     const [id, where] = head.slice(2).split(' | ').map(s => s.trim())
     ;(overlays[id] ??= []).push({ where, md: lines.join('\n').trim(), file: f })
   }
+}
+
+// Per-topic quiz, resources and interview card. Every Must Know topic needs all three.
+const learning = {}
+for (const [id, list] of Object.entries(overlays)) {
+  const at = list.findIndex(o => o.where === 'learn')
+  if (at < 0) continue
+  const [{ md, file }] = list.splice(at, 1)
+  if (!list.length) delete overlays[id]
+  const fail = msg => errors.push(`${file} ${id}: ${msg}`)
+  const { resources, quiz, interview, body: left } = learningFences(md, { track: 'dsa', fail })
+  if (left.trim()) fail('learn block holds more than quiz, resources and interview fences')
+  if (quiz.length !== 3) fail(`needs 3 quiz questions, has ${quiz.length}`)
+  if (interview.length !== 3) fail(`needs 3 interview questions, has ${interview.length}`)
+  if (resources.length < 2) fail('needs at least 2 resources')
+  learning[id] = { quiz, resources, interview }
 }
 
 // Upstream text as MDX: braces and stray `<` are escaped outside code, only the inline tags the READMEs use stay JSX,
@@ -95,6 +113,7 @@ const pages = pageTree({
   page: t => ({ slug: slugOf(t.id), ext: '.mdx', title: index.topics[t.id].title, description: `${t.kind} · ${LEVELS[t.level]}`, body: body(t) }),
 })
 for (const [id, list] of Object.entries(overlays)) errors.push(`${list[0].file}: unknown topic ${id}`)
+for (const id of Object.keys(learning)) if (!ids.includes(id)) errors.push(`learn block for unknown topic ${id}`)
 for (const id of Object.keys(DEMOS)) if (!ids.includes(id)) errors.push(`DEMOS: unknown topic ${id}`)
 if (errors.length) { console.error(errors.join('\n')); process.exit(1) }
 
@@ -102,7 +121,7 @@ writeGenerated(out, pages)
 for (const { id } of placed) if (index.topics[id].images) cpSync(index.topics[id].images, join(here, '../public/content', id, 'images'), { recursive: true })
 
 // Data the dashboard, pattern pages and topic extras read: topic urls, learning order, patterns.
-const chapters = index.chapters.map(c => ({ ...c, topics: c.topics.map(t => ({ ...t, sections: undefined, url: topicUrl(c, t), chapter: c.title, ...(DEMOS[t.id] && { demo: DEMOS[t.id] }) })) }))
+const chapters = index.chapters.map(c => ({ ...c, topics: c.topics.map(t => ({ ...t, sections: undefined, url: topicUrl(c, t), chapter: c.title, ...(DEMOS[t.id] && { demo: DEMOS[t.id] }), ...learning[t.id] })) }))
 const topics = Object.fromEntries(chapters.flatMap(c => c.topics.map(t => [t.id, t])))
 const order = chapters.flatMap(c => c.topics.map(t => t.url))
 writeIfChanged(join(here, '../src/generated/dsa.json'), JSON.stringify({ tiers: index.tiers, chapters, patterns: index.patterns, groups: index.groups, topics, order }))
