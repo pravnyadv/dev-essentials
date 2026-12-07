@@ -74,6 +74,12 @@ A script summarises one text file each morning. Which layers does it need? | A m
 A release is called an agent platform with built-in retrieval, tracing and a chat UI. What does the map tell you? | It covers several layers, so list which and compare each to what you use ; It is one new layer, so adopt it in place of your whole stack ; It is an application, so ignore the layers under it | 0 | Mapping a bundle to layers shows which of your tools it overlaps.
 ```
 
+```interview
+What are the layers of the AI tooling stack, and why does the map help? | I think of the stack in seven layers: models, inference, data and retrieval, orchestration, protocols, evals and observability, and applications. Each layer has one job, so when a new tool appears I first ask which layer it replaces and what it leaves to others. That stops me from adopting a bundle to solve one problem. If I cannot say what problem of mine a tool solves today, I bookmark it and move on.
+Should I call an API provider or run an open-weight model myself, and how do I choose? | I choose by what the work allows, not by model quality alone. In the clinic example the patient letters could never leave the building, so the inference layer moved to an open-weight model run locally with Ollama. That bought privacy and control, and the cost was upkeep, because updates, memory limits and restarts now need a person to own them. When the text can leave my machine I keep the API and skip that work.
+My support bot gave a wrong answer and I cannot tell which part is at fault. What do I check? | I follow one question through the hops: the chat page, the script, the embedding call, the vector database, the model API and the logs. Each hop has one job, so I find the first hop where the output goes wrong and fix that one. I also check whether we skipped evals, because without a small test set I cannot tell whether a prompt change made answers better or worse.
+```
+
 ```story
 A hardware store is organized by aisle: fasteners, paint, plumbing. A new gadget does not confuse you because you know which aisle it belongs in. Some products, like a big-box store, sell from several aisles at once. You still ask which aisle each item came from. The AI tooling market is overwhelming until you learn the aisles: models, inference, data and retrieval, orchestration, protocols, evals and observability, and applications.
 ```
@@ -150,6 +156,12 @@ tool | Mistral AI | https://mistral.ai | Mistral | Open and hosted models from a
 Why wrap model calls in one function? | It makes each single call run faster ; It makes switching providers and models easy ; It removes the need for an API key | 1 | Portability is a single point of change.
 What does an OpenAI-compatible endpoint let you do? | Get free tokens from every lab ; Skip authentication on every request ; Reuse one client across providers | 2 | The request format is shared.
 Your only provider has an outage. What would have made recovery easy? | A tested backup behind one wrapper ; A longer timeout on every request ; A bigger model from the same provider | 0 | Keeping a tested fallback behind one function turns an outage into a config change.
+```
+
+```interview
+What are the routes to a model provider, and why does the route matter? | I can go direct to the lab's API, through a cloud such as Bedrock or the Gemini platform, or through a router such as OpenRouter. The route matters because each gives different things, since the cloud brings company controls and billing and a router gives one API for many models with fallback. Each also brings something to watch, like features that arrive later or one more company in the path. I pick by what my team already runs and how quickly I need the newest features.
+Should I build on one provider's special features or keep the code portable? | I keep the portable core, because portability is cheap insurance. Model names and prompts go in config and every call goes through one function such as callModel, so a switch means changing config and rerunning the test set. Provider-specific features like caching and extended thinking I isolate in one place, because they rarely exist on a second provider. Staying on one provider is less work, and a router adds another company in the path, so I pay for portability only where a switch is likely.
+I changed the base URL and the model name, the app runs, but answers got worse. What do I check? | I check the format first, because a prompt that asks for JSON can come back with a sentence in front of it and then my parser fails. In the lesson's invented example the test set passed 94 of 100 before the switch and 81 of 100 after, so I rerun the test set to see the size of the drop. Then I adjust the prompt, rerun, and compare logged token counts and price per token instead of guessing at cost. I also check whether a feature I relied on exists on the new provider.
 ```
 
 ```story
@@ -236,6 +248,12 @@ docs | Inference client | https://huggingface.co/docs/huggingface_hub/en/package
 What does a model card tell you? | Its current price per million tokens ; What the author says about training, limits and license ; How many people downloaded it today | 1 | A card is the author's description of the model: how it was trained, where it fails and which license applies. Price and download counts are shown elsewhere on the page.
 What does Transformers.js do? | Trains models on a GPU cluster ; Hosts demo apps for other people ; Runs models in the browser | 2 | It brings inference to JavaScript environments.
 You find a promising model but its license is unclear. What should you do? | Check the license before commercial use ; Use it anyway, since the weights are public ; Ask in the discussion tab and assume it is fine to use meanwhile | 0 | Licenses vary and some forbid commercial use.
+```
+
+```interview
+What is Hugging Face, and why do I read a model card first? | It is where open AI is shared: a Hub with well over a million models and many datasets, Spaces for demos, libraries such as Transformers, and hosted providers and endpoints. The model card is the author's description, so it should say how the model was trained, what it is bad at and what license it carries. If the limits section is missing I treat that as unknown, not as none. Then I try the model in its Space and check the license before I build on it.
+Should I load a model at 16 bits or at 4 bits, and how do I choose? | I choose by the memory I have and the headroom I need. A 7 billion parameter model takes about 14 GB at 16 bits and about 3.5 GB at 4 bits, because each parameter costs 2 bytes or half a byte. On a 16 GB laptop the 14 GB version leaves about 2 GB for everything else, which is too tight, while the 3.5 GB version fits easily. So I quantize when memory is the limit, and I leave room beyond the weights.
+I try to load a model and get an out-of-memory error. What do I check? | I compare the file size on the Hub with my free memory, because the error means the model is larger than what I have. I check the memory the model will actually run in, GPU memory if there is a GPU and system memory otherwise. A 70 billion parameter model needs about 140 GB at 16 bits and about 35 GB at 4 bits, so on a 16 GB laptop neither fits and I need a smaller model or a provider that hosts it.
 ```
 
 ```story

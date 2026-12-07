@@ -78,6 +78,12 @@ What does a residual connection do? | Halves the batch size for each training st
 After one minute your tiny GPT prints random letters and the loss is still near 4. What should you do? | Wait and keep watching the loss fall ; Add dropout right away to stop memorizing ; Cut the training text to a few lines | 0 | Loss near ln of the vocabulary size means the model has barely learned yet. Add dropout only when validation loss rises.
 ```
 
+```interview
+What is a residual connection and why does a small GPT need one? | I would describe a residual connection as adding a layer's input back onto its output, so the signal has a direct path through the network. That gives the gradient a clear route back through every layer, so early layers still get a useful signal in a deep stack. In the build it comes after multi-head attention and the feed-forward layers, and it is one of the pieces added in the worked-example step where the loss falls from about 2.4 to about 1.5.
+My tiny GPT memorizes the training file. Do I add more text, add dropout, shrink the model, or stop earlier? | I would go in order of effort, which is the order the lesson lists. First I add more text, because a small file holds far fewer facts than a model of millions of parameters can store. Then dropout, then a smaller model, and as a last resort I stop at the step with the lowest validation loss. The signal is always the same: training loss keeps falling while validation loss turns upward.
+My first loss comes out near 4.0 and the samples are random letters. What do I check? | I would first work out what the starting loss should be. If the text has 65 distinct characters, each gets a probability near 1/65, so the loss should start near ln 65, about 4.17. A loss close to that just means the model has not learned yet. A first loss far from it points to a bug in the data or the code, not to a weak model.
+```
+
 ```story
 A hobbyist trains a tiny GPT on a folder of Shakespeare plays on a laptop, with a small model. At first it outputs random letters. After a few minutes it produces words, then lines that look like verse, nonsense but plausibly Shakespearean. Watching the loss number fall while gibberish becomes language does more for your understanding than any article.
 ```
@@ -172,6 +178,12 @@ What does grouped-query attention save? | Compute spent on the feed-forward step
 Two models have the same total size, but one is a mixture of experts with fewer active parameters. Which does less computation per token? | The dense one, because it stores fewer parameters ; Both, since total size is what sets the work ; Neither, since the tokenizer sets the work ; The expert one, as fewer parameters run | 3 | Compute per token follows active parameters, not total size. Both models store the same number of parameters.
 ```
 
+```interview
+What is grouped-query attention and why does it save memory? | I would explain grouped-query attention as letting several attention heads share one set of keys and values. The KV cache stores one key and one value vector per token, per layer, per key-value head, so fewer stored heads means a smaller cache. In the lesson's invented numbers a token costs 524,288 bytes with 32 key-value heads, and an 8,000 token conversation needs about 4.2 GB. Storing only 8 heads brings that to about 1.0 GB, a factor of four, and the quality drop is usually small.
+A dense model or a mixture of experts, how do I choose? | I would compare active parameters, context length and measured quality on my own task, not total parameters. A mixture of experts routes each token to a few experts, so a card that says 671B total and 37B active means the work per token is about that of a 37B model. The catch is memory: every expert must still sit in memory, because the next token might need any of them. At 16-bit that is about 1,342 GB to hold, so a big mixture model still needs a large cluster or heavy quantization.
+Long conversations run out of memory even though the model card says 128K context. What do I check? | I would work out the KV cache rather than trust the context number alone. The cache holds one key and one value vector per token, per layer, per key-value head, so it grows with every layer and every head I keep. In the lesson's numbers, 32 layers, 128 numbers per head and 2 bytes give 524,288 bytes per token, which is about 4.2 GB for 8,000 tokens. If the model card advertises GQA, I check how many key-value heads are actually stored, since 8 instead of 32 cuts that to about 1.0 GB.
+```
+
 ```story
 You read that a new model has "671 billion parameters" and assume it is slow and expensive to run. The model card says "37 billion active". Only a small group of expert sub-networks wake up for each token, so the work per token is about what a 37B model does. You still need enough memory to hold all 671 billion parameters. The headline number and the real cost differ because of one design choice.
 ```
@@ -240,6 +252,12 @@ docs | PEFT | https://huggingface.co/docs/peft | Hugging Face | The standard lib
 You have 800 clean examples and a prompt that works 90 percent of the time. What should you try first? | Tighten the prompt, then compare with tuning ; Train a smaller model from scratch instead ; Gather 100,000 messy examples and fine-tune | 0 | Prompting is cheaper to try. Fine-tune when it falls short on your tests.
 A rank-8 LoRA on a 4096 by 4096 matrix stores about what share of its numbers? | About 5 percent ; About 25 percent ; Under 1 percent | 2 | Two 4096 by 8 matrices are 65,536 numbers in total, versus 16.8 million: about 0.4 percent.
 Your return policy changes monthly and the bot must quote it. What do you change each month? | Retrain the model on new examples ; Edit the document the bot retrieves from ; Raise the LoRA rank of the adapter | 1 | Retrieval reads the current file, so editing one document updates the answers without retraining.
+```
+
+```interview
+What is LoRA and why does it save so much memory? | LoRA freezes the original weights and learns two small matrices whose product is the update. A weight matrix of 4,096 by 4,096 holds 16.8 million numbers, and full fine-tuning would update all of them in every layer. LoRA learns two thin matrices of 4,096 by 8 and 8 by 4,096, about 32,800 numbers each, 65,500 in total, roughly 0.4 percent of the original. The rank is the size dial, and once training is done I can add the product into the weights, so serving costs no extra time.
+When the bot must answer from a policy that changes monthly, do I fine-tune or retrieve? | I would retrieve for the policy and fine-tune only for how the bot answers. Fine-tuning on the policy means building new examples and retraining every month, and the model might still quote last month's rule. Putting the policy in a document that a retrieval step fetches means editing one file. The short version I use is fine-tune for how it answers, retrieve for what it knows.
+My tuned model follows the house format, but it now refuses normal requests. What do I check? | I would assume the gains are hiding losses and test for them. I keep a fixed set of about 20 general prompts, run them on the base model and the tuned one, and read both sets of answers side by side. I also watch validation loss on held-out examples, since a rise there while training loss falls is overfitting. Fewer epochs or a smaller rank usually helps.
 ```
 
 ```story
@@ -322,6 +340,12 @@ course | Hugging Face Deep RL Course | https://huggingface.co/learn/deep-rl-cour
 What is the GRPO advantage of a correct answer when rewards are 1, 0, 0, 1? | +0.5, since reward minus the group mean is 0.5 ; +1, since 0.5 divided by the std of 0.5 ; 0, since the correct answers cancel each other | 1 | Reward minus the group mean is 0.5, and dividing by the standard deviation (0.5) gives +1.
 Why does reinforcement learning for reasoning work best on math and code? | They have the largest training sets online ; These subjects use shorter reasoning chains ; Their answers can be checked automatically | 2 | A computable reward is the requirement.
 A coding model's training reward is 98 percent, but on tests it never saw it passes 40 percent. The most likely cause? | Reward hacking: it satisfied the training checks without solving the task ; The group size is too large for the problem set ; The clipping range is too tight for each step | 0 | A big gap between the reward it trains on and held-out results means the check is being gamed.
+```
+
+```interview
+What is an advantage and why does GRPO need only a group of answers? | I would define the advantage as how much better an answer was than a reference, so the model raises the probability of the sampled reasoning that earned it. Policy gradient is noisy, so a reference score steadies it. PPO gets that reference from a value model, which must guess how good a situation is, and that doubles the memory and work. GRPO drops the value model and uses the group's own average instead, so each answer's advantage is its reward minus the group mean, divided by the group's standard deviation.
+PPO or GRPO, how do I choose? | I would start from the memory and compute I can afford. PPO needs a second model, the value model, which doubles both, so I reach for it only when I want its stability and have the budget. GRPO samples a group of answers per prompt and normalizes against that group, so it needs no value model. In the lesson's worked example, four answers with rewards 1, 0, 1, 0 give a mean of 0.5 and a standard deviation of 0.5, so the advantages are +1, -1, +1, -1.
+Training reward stays flat at 0.5 for a whole batch. What do I check? | I would check how many prompts in the batch had mixed results. If all four attempts are correct, every reward is 1, the mean is 1, the standard deviation is 0 and every advantage is 0. The same happens when all four fail, so the update is empty and nothing is learned. That is why training sets are chosen so problems are neither too easy nor too hard.
 ```
 
 ```story
@@ -420,6 +444,12 @@ Which generation phase is limited by memory bandwidth? | Sampling the next token
 A layer has 15 weights near 0.3 and one weight at 8. Stored in 4 bits with one scale for the whole row, what happens to the small weights? | They are stored almost exactly ; They all snap to about 0.53 ; They all become exactly 0 | 1 | The outlier stretches the range to -8..8, so the step is 1.07 and the nearest levels to 0.3 are -0.53 and 0.53.
 ```
 
+```interview
+What is quantization and why does 4-bit help a model fit? | I would describe quantization as storing the weights with fewer bits, mapping ranges of values to a small set of levels. A model with N parameters in 16-bit form needs about 2N bytes, so a 70 billion parameter model needs about 140 GB, more than one GPU holds. In 8-bit that is 70 GB, and in 4-bit about 35 GB, a little more once the scales are stored. A layer's output is a sum of many weights, so the small rounding errors partly cancel, which is why large models tolerate 4-bit well.
+Do I use 8-bit or 4-bit? | It depends on how much room I need and on the model size. Quality loss at 8-bit is usually negligible, so I keep it when the weights fit. At 4-bit the loss is small for large models and larger for small ones, so I would not push a small model down to 2 bits and expect it to hold. Either way I confirm with perplexity or my own test answers before and after, since a jump up means damage.
+The model works at 8-bit but produces garbage at 4-bit. What do I check? | I would look for an outlier weight. If one weight in a row is 8 and the rest are near 0.3, the range becomes -8 to 8, so the step grows to about 1.07. The nearest levels to 0.3 are then -0.53 and 0.53, so every small weight snaps to 0.53 and the layer breaks. Practical methods give each small group of weights its own scale, so one outlier damages only its group.
+```
+
 ```story
 A model that needs 140 GB of memory will not fit on any single consumer card. Squeeze every number from 16 bits to 4 and it needs 35 GB. Squeeze further or shrink the model and it fits on a laptop. Quantization is the trade of a little accuracy for a lot of room, like saving a photo as a smaller JPEG.
 ```
@@ -482,6 +512,12 @@ tool | r/LocalLLaMA | https://www.reddit.com/r/LocalLLaMA/ | Community | The mai
 Roughly how much memory does a 4-bit 8B model need? | About 16 GB ; About 4 to 5 GB ; About 1 to 2 GB | 1 | Half a byte per parameter is 4 GB for 8 billion parameters, and the runtime adds a little more, so 4 to 5 GB.
 You must summarize 300 confidential contracts and a cloud service is not allowed. Which reason best supports a local model? | It beats a frontier model on legal reasoning ; The documents never leave your own machine ; It serves many users faster than a host | 1 | Local models give privacy, but they are weaker than frontier models on hard reasoning and serve one request at a time well.
 Your laptop has 8 GB of memory. Which model size is realistic at 4-bit? | About 3 to 4 billion parameters ; About 14 billion parameters ; About 70 billion parameters | 0 | Weights take about half a gigabyte per billion parameters, and the system and apps already use 4 to 5 GB of the 8, so only about 3 to 4 GB is free.
+```
+
+```interview
+What memory does a local model need, and why does the rule of thumb stop at the weights? | As a rule, a 4-bit model needs about half a gigabyte per billion parameters, plus some overhead. So a 7 to 8 billion parameter model is about 4 GB of weights and a 14B one about 7 GB. But that number ignores everything else on the machine: on a 16 GB laptop the system and open apps often take 4 to 5 GB, which leaves about 11 GB. I also add 1 to 2 GB for the context cache, which grows as the prompt and conversation get longer.
+Should I run a model locally or use the cloud? | I start from the data and the workload. If the documents must not leave my machine, local wins even when the answers are weaker, which is the case for confidential contracts. Local models are also a cheap test bed for prompts and tool use. If a hundred people need answers together, or the task needs hard multi-step reasoning, a hosted model fits better, because one laptop serves one request at a time well.
+Words arrive every few seconds and the laptop is hot and stuck. What do I check? | I would open the memory monitor while it generates and look for heavy swap use or memory pressure in the red. If the model plus its cache is larger than free memory, the system pushes part of it to disk, and swap is far slower than RAM. To confirm the fit, I compare the model size with free memory: 32B at half a gigabyte per billion needs 16 GB, which does not fit in about 11 GB free. Then I choose a smaller model or a more compressed version.
 ```
 
 ```story

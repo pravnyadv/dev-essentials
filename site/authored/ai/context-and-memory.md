@@ -81,6 +81,12 @@ Why put stable instructions at the start of the prompt? | Models obey the first 
 Your agent re-sends its whole context on every step. Step 1 is 2,000 tokens and each step adds 1,500. About how many tokens does the model read in step 10? | About 15,500 tokens ; About 1,500 tokens ; About 87,500 tokens | 0 | Step 10 holds 2,000 + 9 x 1,500 = 15,500. The 87,500 figure is the total across all 10 steps, not one step.
 ```
 
+```interview
+What are the six kinds of content that make up an agent's context? | I count instructions, knowledge, memory, examples, tools and guardrails. Instructions cover role, goals and boundaries. Knowledge is retrieved documents and schemas, and memory is what happened this session plus what persists. Examples are few-shot demonstrations, tools are their names, descriptions and results, and guardrails are rules and format constraints that I also enforce outside the model. Keeping the six apart makes it easier to notice which one is missing on a bad step.
+Should I trim old tool output a little on every step, or compact in one batch? | I compact in batches, not a little on every step. Trimming has a price: if I edit text that is already in the context, the cached prefix after that point no longer matches and has to be recomputed. Editing once at a compaction point keeps most of the prefix reusable. I also keep the stable instructions first, so the cached start stays the same.
+My agent ignores a rule I gave it at the top. What do I check? | I would print the exact context at the failing step and read it as the model would. Often the needed item is missing, or it is buried under pages of old tool output. I fix what I find there before I change the wording of any instruction. A stale test output from an early step is a classic clue.
+```
+
 ```story
 A new employee on their first day is handed a pile of 400 documents and told "answer customer questions". Another is handed a one-page guide and a link to exactly the three documents that matter for today's question. The second will do better, though both are equally smart. Context engineering is preparing that second desk.
 ```
@@ -151,6 +157,12 @@ paper | Lost in the Middle | https://arxiv.org/abs/2307.03172 | Liu et al. | Mod
 An old and a new version of a spec are both in the context. Which failure is this? | Rot, from an overly long input ; Clash, from conflicting sources ; Poisoning, from one bad early note | 1 | Two versions of the same fact are in the window, so it is clash. Rot is about length, and poisoning needs a wrong fact, not two competing ones.
 Where do models often use information best in a long prompt? | In the exact middle of it ; Spread evenly through all of it ; At the start and the end | 2 | Research found accuracy often dips for facts in the middle of a long context.
 An agent's summary says the API key is invalid, though it never was. Every later step tries to fix the key. Which failure is this? | Poisoning ; Confusion ; Distraction | 0 | A wrong fact entered the context and later steps treated it as true. Confusion is a wrong tool or document, and distraction is repeating past actions.
+```
+
+```interview
+What is context rot and why does a longer input make answers worse? | Rot means accuracy drops as inputs get longer, even on simple tasks. The model is reading more text, so the sentences it needs compete with everything around them, and facts in the middle are the easiest to miss. The cause is not fully understood, which is why I measure it on my own prompts rather than assume a number. Adding unrelated pages of text, about 5,000 tokens each, and watching accuracy is a simple way to find the limit for one task.
+An old and a new version of a spec are both in the context. Do I delete the old item or add a line telling the model to ignore it? | Either can work, and I pick by how much I control the source. If the old item is safe to remove, I remove it, because one source of truth is the cleanest fix. If something else still depends on it, I write one clear sentence, such as "Ignore the earlier shipping time. Use 3 days." What I avoid is leaving both versions and hoping the model prefers the newer one.
+The right tool exists but the agent keeps calling the wrong one. What do I check? | I would look at how many tools are exposed and how their descriptions read. In the lesson's example the agent has 40 tools, the request is last month's sales total, and it calls get_customer because that description mentions sales. Many descriptions overlap, so the model cannot tell them apart. I would expose only the five tools the step needs and rewrite each description to say plainly what it does and when not to use it.
 ```
 
 ```story
@@ -245,6 +257,12 @@ Two subagents each build half of a feature and the merge breaks because they nam
 An agent runs for two hours and starts repeating itself. What helps most? | Start a fresh context with a short written handoff note ; Raising the temperature to break the loop ; Pasting the whole transcript back in again | 0 | A fresh context with a good summary clears accumulated clutter.
 ```
 
+```interview
+What is compaction and what does the note have to keep? | Compaction replaces the older part of the conversation with a short note and the work continues from there. The note keeps decisions, open questions, file paths and failures, and drops raw tool output. In its fullest form it becomes a reset: a fresh context holding only the note, which clears accumulated clutter. Anything left out of the note is gone, so I also write important facts to a file. In the lesson's handoff, a note of about 60 tokens stands in for 80,000.
+One task keeps running for hours, and another is to read fifty files and report. Do I compact, isolate, or use a long window? | I would compact the long running task, because compaction fits one job that keeps going. For reading fifty files and reporting briefly I would isolate: a subagent reads in its own context and returns about ten lines, so my main context stays small. For finding contradictions between any two clauses of a contract I would use the long window, since I cannot know in advance which parts matter. In every case I ask whether I could retrieve instead, because retrieval is usually cheaper.
+After a compaction the agent redoes work it already finished. What do I check? | I would check the note first, because a missing done list is the usual cause. If it lacked a tried list, the agent may also retry an approach that already failed. To confirm, I ask the fresh context what has been decided and compare it with my own log. Then I compact at a clean point, such as after a test run, and save the note to a file as well as the context.
+```
+
 ```story
 A detective on a long case keeps a short notebook: suspects, evidence found, dead ends. They do not re-read every interview transcript each morning. Compaction is the AI version: summarize what has happened into a short note, drop the transcripts, and continue.
 ```
@@ -301,6 +319,12 @@ article | Effective context engineering for AI agents | https://www.anthropic.co
 Where should an agent's notes start out? | In plain files it can read and you edit ; In a vector database the agent maintains ; In the model's weights through fine-tuning | 0 | Files are simple and inspectable. Add retrieval only when you need it.
 Why treat remembered facts as hypotheses? | They always cost too much to store ; They can be wrong or out of date ; Models tend to ignore saved notes | 1 | Memory written by a model can contain errors or go out of date, so check what you can look up.
 An agent's notes say the API limit is 100 requests a minute, but the provider changed it last week. What should the agent do before relying on the note? | Trust it, since it was saved on purpose ; Check the provider's current docs, since the limit can be looked up ; Delete the whole notes file and start over | 1 | A fact that can be looked up should be checked, because saved notes go out of date.
+```
+
+```interview
+What kinds of memory does an agent have? | I would start with working memory: it is the context window, the one place the model can actually see. The rest is stored outside it: session memory is a log or summary of what happened so far, and long-term memory is facts and preferences kept in files, a database or a vector index. Procedural memory is the instructions and skills that tell the agent how to do things. The model keeps nothing between calls, so memory only counts once the harness puts it back in the window.
+Should a fact go into a notes file, or should the agent look it up? | I put it in notes only if it cannot be recovered from the source. What the user prefers, which approach was chosen and why, and which attempts already failed are worth saving. A list of files in the repo goes out of date on the next commit, while the repo itself stays current. On day one I use a 30-line notes file, not a vector database and an extraction pipeline.
+My agent writes code for PostgreSQL 15 after the team moved to 16. What do I check? | I would look at what the harness actually put in the prompt for that call and find the line holding the old version. Then I check the date on that note, because the note was once true. The fix is to date every entry and have the agent check anything it can look up, such as a version, before acting on it. I also treat anything the agent wrote to memory as a hypothesis to verify.
 ```
 
 ```story
@@ -391,6 +415,12 @@ repo | 12-Factor Agents | https://github.com/humanlayer/12-factor-agents | Human
 What is the state of a simple agent? | Its list of messages so far ; Its model weights, saved to disk ; Its API key and account login | 0 | The messages are the whole state, so storing them is enough to resume.
 After a crash you load a history whose last message is a tool call with no result. What do you do before sending? | Send it as it is, since the model will notice ; Drop the call or add a result saying it did not finish ; Delete the whole conversation and start over | 1 | The API rejects a call without a result, so repair it first. Dropping it or adding a placeholder keeps the rest of the history.
 A user asks you to delete their data. What does this imply for saved conversations? | Nothing, because chats are anonymous once the model has read them ; Delete only the user's account row, since chats are separate ; Find their chats by user id and erase them | 2 | Stored history is personal data, so keep it private, deletable and short-lived.
+```
+
+```interview
+What is an agent's state, and what do I store? | For a simple agent the state is its ordered list of messages, including tool calls and tool results. Storing that list is enough to resume, audit and re-read exactly what happened. Alongside it I store metadata: user id, model and prompt version, timestamps and token counts. I also include a version of my message format, so old conversations still load after I change it.
+A conversation is over the token budget. Do I send it all, or summarize the oldest part? | I summarize the oldest part and keep the last few turns. In the lesson's example, 40 messages become 9: the first message, which holds the goal, one summary replacing messages 2 to 33, and the last 7 unchanged. I check that a tool call and its result stay together, and if the cut would split them I move it back one. I do this on a copy, keep all 40 in storage and store the summary as an extra record, so I can still audit the run.
+After a crash the saved history ends with a tool call that has no result. What do I check? | I would not send it as it is, because both APIs reject a call with no matching result and a result with no matching call. I scan saved conversations for that pattern, since the error will only affect interrupted ones. For a harmless read such as a search, I retry or drop the call. For a tool that changes something, such as a refund or an email, I add a result saying the call may or may not have completed, or give it an idempotency key so a retry is safe.
 ```
 
 ```story

@@ -78,6 +78,12 @@ Which text costs more tokens for the same number of characters? | Everyday Engli
 A chat has used 95 percent of the context window. What is a problem with asking for a long answer? | The reply shares the window and may cut off ; The model refuses any request near the limit ; The extra tokens are free, so nothing changes | 0 | The reply also uses window space, so a nearly full window leaves little room to answer.
 ```
 
+```interview
+What is a token and why does the count matter more than the word count? | I would define a token as a piece of text, usually a word or part of a word, and the model reads and writes only tokens. The rule of thumb for English is about 4 characters or 0.75 words per token, so a 1,000-word email is around 1,300 tokens. Cost, speed and quality all follow that count: at $3 per million input tokens the email costs about $0.004 to read. An agent that re-reads a 50,000-token conversation 30 times pays for 1.5 million tokens, about $4.50.
+Should I paste a whole document into the prompt or retrieve the part I need? | I would retrieve the part I need for most questions. Long inputs are slower and cost more, and past a point quality drops too, which is often called context rot. Facts buried in the middle of a long input are especially easy to miss. I save the big paste for a task that truly needs the whole document, such as one question about clause 14, and even then I prefer a short, well-chosen excerpt.
+My assistant forgets an instruction I gave at the start of the chat. What do I check? | The first thing to check is whether the app trimmed old messages to make room, since that is the usual cause. I would count the tokens before sending and read why generation stopped, because most APIs report a length limit. I would also check that the reply itself had room in the window. If costs per message kept rising during the session, that confirms the window was filling.
+```
+
 ```story
 A user pastes a whole contract into a chatbot and asks one question about clause 14. The answer is vague. Nothing is broken: the contract filled most of the model's context window, and clause 14 was one needle in a very large haystack. A short, well-chosen excerpt would have worked better and cost less.
 ```
@@ -160,6 +166,12 @@ A prompt asks for a yes or no verdict first, then the reasons. Why can the verdi
 A model's top token is "Paris" at 92 percent. At temperature 0, what does it output? | Paris, nearly every time it runs ; A random token from the likely few ; Paris, but only 92 percent of the time | 0 | Temperature near 0 makes the highest-probability token win nearly always.
 ```
 
+```interview
+What is next-token prediction and why does it explain the odd behaviour? | I would explain it as a loop: given the tokens so far, the model gives every token in its vocabulary a score, softmax turns the scores into probabilities, and a sampler picks one. It appends that token and runs again, until it outputs a stop token. The model commits to one token at a time and cannot take a token back, and it has no written plan to follow. That is why it can start a sentence confidently and then box itself into an ending that does not fit.
+Low temperature or high temperature, how do I choose? | I choose by what the task needs to be. Near 0 the top token wins almost every time, so output is stable, and I want that for extraction, classification or any form that must return one fixed answer. Higher values flatten the odds, so unlikely tokens get picked more often, which suits brainstorming and creative writing. I set it once, measure by running the same prompt 10 times, and only change it if the final answers vary too much.
+My model repeats the same sentence until it hits the length limit. What do I check? | I would treat it as a sampling loop rather than a prompt problem at first. After a phrase has appeared twice, the most likely next token is often the start of the same phrase again, so the loop feeds itself. To confirm, I rerun with a higher temperature or a repetition penalty, and if the loop disappears, sampling was at least part of the cause. If it survives, I look at the prompt itself.
+```
+
 ```story
 Your phone's keyboard suggests the next word as you type. A language model is that feature scaled up enormously: instead of three suggestions based on your messages, it weighs every token (a word or a piece of one) in its vocabulary using patterns learned from a large part of the internet, and it does it one token after another until the answer is done.
 ```
@@ -240,6 +252,12 @@ video | Let's build GPT: from scratch, in code, spelled out | https://www.youtub
 Token probabilities are A 0.50, B 0.25, C 0.15, D 0.07, E 0.03. Which does top-p 0.85 keep? | Only A and B ; A, B and C ; A, B, C and D | 1 | 0.50 + 0.25 = 0.75 is below 0.85, and adding C reaches 0.90, so D and E are dropped.
 What does a stop sequence do? | Raises the temperature for one token ; Blocks the model from mentioning a topic ; Stops output when the string appears | 2 | It cuts the output at a chosen marker, such as the end of a field.
 You want ten different product name ideas. Which setting fits best? | A higher temperature such as 0.9 ; Temperature 0 with top-k set to 1 ; A very small maximum output length | 0 | Brainstorming benefits from variety, which higher temperature provides.
+```
+
+```interview
+What is top-p and how is it different from top-k? | I would contrast them like this: top-k keeps only the k most likely tokens, for example 40, and samples among them. Top-p keeps the smallest set of tokens whose probabilities add up to p, for example 0.85, so the set grows when the model is unsure and shrinks when it is confident. With probabilities A 0.50, B 0.25, C 0.15, D 0.07 and E 0.03, top-k 2 keeps A and B and rescales them to 0.67 and 0.33. Top-p 0.85 keeps A, B and C, because A and B reach 0.75 and adding C reaches 0.90.
+Should I change temperature or top-p? | I change one, test, then decide. Turning both up at once compounds the randomness and produces nonsense. Temperature rescales the probabilities themselves, so it also changes which tokens survive a later top-p cut, and the order of the settings differs between libraries. A seed helps me debug, but it is not a guarantee of identical output across providers or versions.
+The JSON comes back cut off halfway. What do I check? | That symptom points at max tokens, not at sampling. I check why generation stopped, because most APIs report a length limit, and I raise the cap. If the answer instead ended too early, I would look for a stop sequence that appears inside the content. I would not tune temperature to fix a prompt problem, since no setting repairs unclear instructions.
 ```
 
 ```story
@@ -340,6 +358,12 @@ paper | Attention Is All You Need | https://arxiv.org/abs/1706.03762 | Vaswani e
 What does attention let a token do? | Look only at the single token just before it ; Weigh earlier tokens by their relevance ; Pick the single most frequent earlier token | 1 | Queries are matched against keys of earlier tokens, and the best matches contribute their values.
 Why are very long inputs expensive? | Longer words use a different tokenizer entirely ; The vocabulary grows with the length of the input ; Every token is compared with earlier ones | 2 | Cost rises roughly with the square of the length because of those comparisons.
 A token's scores against three earlier tokens are 3, 1 and 0. Which earlier token contributes most to its output? | The one with score 3, because its key matched the query best ; The one with score 0, because it is the most different ; All three equally, since weights always add to 1 | 0 | Softmax turns the scores into weights and the highest score gets the largest weight (about 0.84 here).
+```
+
+```interview
+What is attention and what do the query, key and value do? | I would say attention lets every token look at every earlier token and decide which ones matter. Each token makes three vectors: the query says what it is looking for, the key says what it contains, and the value says what it offers. The token compares its query with the earlier keys, and the best matches contribute their values. That is how the word "it" can pull in the meaning of the noun it refers to.
+Should I add more layers, or improve the data and tuning? | I would not assume more layers answer my question better. Layers are only one of several things that set quality, along with the amount and quality of training data and how the model was tuned afterward. When two models disagree, I test both on my own examples instead of picking the bigger one. That tells me which one helps on my task.
+The model misses a fact I know is in a very long prompt. What do I check? | I would first move the fact to the start or the end of the prompt and ask again. Models often use a fact in the middle less reliably than one at the start or end, and may miss a line that is present. If the answer changes, position was the cause. If it does not, I check whether the tokenizer hid what I need inside a larger piece, which is the same problem as counting the r letters in "strawberry".
 ```
 
 ```story
@@ -445,6 +469,12 @@ Which stage mainly produces instruction-following behavior? | Pretraining on a v
 A strict three-line house format is needed millions of times a day, and a clear prompt already works but costs many tokens each time. What should you consider? | Retraining the base model every single month ; Keep adding more format rules to the prompt until it never slips ; Fine-tuning a small model on that format | 2 | Past a very large volume, a small tuned model can hold the format without long instructions and cost less per call. A clearer prompt is still the first thing to try.
 ```
 
+```interview
+What is pretraining and what does it produce? | Pretraining is the first stage, where the model reads a huge amount of text and learns to predict the next token. Its knowledge and its ability with language come from this stage, and the result is a base model. A base model can continue any text, but it does not know it is supposed to help you. In the worked example it answers "How do I bake bread?" with a list of search suggestions rather than steps.
+Should missing knowledge be fixed with a prompt, retrieval or fine-tuning? | I match the tool to what is missing. For facts that change often, retrieval, because a company with 200 policy pages updated weekly cannot re-tune each week. For behavior I can describe, a clearer prompt first, since it is free and instant. For consistency at huge scale, such as a brand voice in a fixed three-line format millions of times a day, I consider fine-tuning a small model, and I accept the cost of collecting good examples and the risk of side effects.
+I fine-tuned a model so it would know our company facts, and it still gets them wrong. What do I check? | I would start from the fact that fine-tuning teaches behaviour, not facts. Knowledge comes from pretraining, which has a cutoff date, so answers have the right format but the wrong content. To confirm, I test on examples that were not used in tuning and rerun a small set of general tasks before and after. The fix is to retrieve the facts and put them in the prompt, which keeps them current and shows the sources.
+```
+
 ```story
 Think of training a new employee in four stages. First they read every book in the library (pretraining), so they know a lot but have no idea how to behave at work. Then a mentor shows them example conversations with customers (fine-tuning), and a manager says which of two replies was better (preference tuning). Finally they practice problems with an answer key and get marked right or wrong with nobody watching (reinforcement learning on checkable tasks).
 ```
@@ -518,6 +548,12 @@ article | Building LLM applications for production | https://huyenchip.com/2023/
 A model summarizes a contract and says the notice period is 30 days, but the contract never mentions one. Which check catches this? | Requiring a quote for every claim and searching the contract for it ; Re-reading the summary to see if the wording is fluent ; Asking the model for a shorter summary instead | 0 | A quote that does not exist in the contract cannot be found by text search, so the invented number shows up.
 How can you reduce made-up citations? | Ask the model to be honest in the prompt ; Give sources and demand exact quotes ; Request shorter answers on every question | 1 | Grounding in given text and requiring checkable quotes gives you something to verify mechanically.
 The model states a date in a confident tone. What does the tone tell you? | That the date is probably correct ; That the date came from a trusted database ; Nothing about whether the date is right | 2 | Fluent confidence is the same whether the answer is right or wrong, so check what matters.
+```
+
+```interview
+What is a hallucination and why does the model produce one? | A hallucination is a confident answer that is not supported by the model's knowledge or the provided sources. The training objective rewards fluent continuations and guessing over saying "I do not know", and the printed text carries no sign of how unsure the model was. For a rare fact the probabilities spread thin: an invented 12 percent for one name, 10 for another, 9 for a third. The sampler must still pick something, and it prints that pick in the same confident tone as a name with 95 percent behind it.
+Rewriting an email or summarizing a contract, how much checking do I add? | I scale the rails to what a mistake costs. Rewriting an email to sound politer has few facts to get wrong, so a quick read by me is enough. Summarizing a legal contract needs grounding in the contract text, a short quote for every claim that a text search can confirm, and a second prompt or a person checking a sample. Even then I remember that a quote can exist in the contract and still not support the claim it is attached to.
+The same obscure question gives a different author name on each run. What do I check? | I would treat that as a guess rather than a fact, because the answers vary. The odds for a rare fact spread across many plausible names, so the sampler can pick any of them each run. I would test it on a small set of about 30 questions with known answers, including some whose answers are not in the provided document. Then I give the model sources with exact quotes, or a search tool, and rerun the set to see whether the wrong-answer rate moved.
 ```
 
 ```story

@@ -48,6 +48,12 @@ What stayed constant across the eras? | A model that does the reasoning ; The wo
 A post says "workflow orchestration" cut errors but gives no before and after numbers. What do you do? | Adopt it, since errors fell ; Reject it, since vendors exaggerate ; Ask for the test set, the scores before and after, and how many runs | 2 | A real mechanism may exist, but without a measurement you cannot tell luck from a gain.
 ```
 
+```interview
+What is the difference between context engineering and harness engineering? | Context engineering is deciding what enters the window at each step. Harness engineering is the whole system around the model, such as tests, approvals, tracing and a separate checker. In the lesson's table, the customer order question moves from a clever instruction to a loop with tools to tests, approvals, tracing and a separate checker. My read is that context engineering is mostly a better name for prompt plus retrieval plus memory, while the harness part is real where it produced measured gains.
+A new term arrives from a vendor. How do you decide whether it is real? | I look for the mechanism, the measurement and the old name, in that order. In the lesson's invented term, the app rewrites a vague request before the model sees it, so the mechanism is concrete. The vendor reports 62 of 100 solved before and 71 after, which is 9 points, but 100 requests is small: luck can move a score near 65 by about 5 points, and the gap between two such scores by about 7. Rewriting a request before processing is query rewriting, so I would call it a real technique with a small, uncertain gain.
+A pitch says the harness lets any model act like a top engineer. How do you test it? | I keep the harness fixed, swap in a weaker model and run the same hundred tasks, because twenty is too few to trust a small gap. If the pass count drops a lot, the model still matters, and I expect that. A harness can check, limit and feed a model, but it cannot make the model reason better. One team moved a coding agent from outside the top 30 into the top 5 by changing only the harness, and a weaker model still fails tasks a stronger one passes.
+```
+
 ```story
 A shop owner hears "prompt engineering" in 2023, "agents" in 2024, "context engineering" in 2025 and "harness engineering" in late 2025 or 2026. Each time the headlines say everything changed. A better question each time: what can I now do that I could not do before, and what would I have called this last year?
 ```
@@ -118,6 +124,12 @@ article | Prompt Engineering | https://lilianweng.github.io/posts/2023-03-15-pro
 Why does few-shot prompting work? | It memorizes the examples for good ; It infers the task from the examples ; It retrains its weights on every prompt | 1 | In-context learning lets the model pick up the task from examples in the prompt.
 A teammate's prompt passes the 3 inputs they tuned on. What is the best next step? | Score it once on inputs it was not tuned on ; Ship it because the three inputs pass ; Add more magic phrases to the prompt | 0 | Passing your tuning cases says nothing about new inputs.
 You find a viral "magic prompt" online. How do you decide whether to use it? | Adopt it because it went viral ; Test it on your own inputs ; Adopt it if its author is famous | 1 | Count results on twenty inputs before adopting any prompt.
+```
+
+```interview
+What survived from prompt engineering and what did not? | I would say few-shot examples work because the model infers the task from patterns in the context, which is in-context learning. Chain of thought works on multi-step problems because written reasoning gives later tokens something to build on, and clear delimiters help the model tell instructions from data. ReAct interleaved reasoning with tool calls and is the direct ancestor of agent loops. Secret phrases, "act as a world-class expert" and prompt marketplaces mostly faded as models got better at plain instructions.
+When is chain of thought worth its cost? | It helps on multi-step problems, such as a bill with a discount and tax. It adds cost to a one-step lookup like "What is the capital of France?", because the model writes extra tokens it does not need. Reasoning models are trained to think before they answer, so adding "think step by step" to one may change nothing. I run both versions on my task before I keep the phrase.
+My prompt passes the three inputs I tuned on but fails half of twenty new ones. What do I check? | That looks like the prompt learned my three cases, the way a student memorizes the practice exam. I split my inputs into a tuning group and a held-out group, tune only on the first, then score the second once without changing anything. If the second score is far lower, the prompt overfit. So I keep the held-out group hidden until the end.
 ```
 
 ```story
@@ -220,6 +232,12 @@ Which statement about harness engineering is most accurate? | It applies old ide
 An agent keeps editing a folder it should not touch. Which harness part addresses this? | A firmer line in the prompt ; A switch to a larger model ; A permission rule or hook | 2 | A rule enforced in code runs every time, so the model cannot talk its way past it. A prompt line depends on the model remembering it.
 ```
 
+```interview
+What is a harness, and why did it produce real gains? | I would describe it as everything around the model that turns text prediction into finished work: rule files, tools, sandboxes, orchestration, hooks, observability and context management. Two failures made the case. Some models lose coherence and wrap up early as the window fills, so the harness clears the context and starts a fresh agent with a written handoff. And a model grading its own work tends to praise it, so the harness separates the generator from a skeptical evaluator, and those changes produced measurable gains.
+When is a harness the wrong tool? | Renaming twenty files once does not need sandboxes, tracing and a second agent, so I write a short script and check the result by eye. A harness pays off when the task repeats, runs unattended, or can do real damage. I also watch the bill, because in Anthropic's test the full harness cost about 20 times more, $200 against $9, so the gain has to be worth it.
+My rules file grew to 300 lines and the agent drops rules late in a session. What do I check? | I trim the file to the ten rules that matter and run the same task ten times with each version, then compare the passes. If the short file passes as often or more, the extra rules were noise. I also ask whether the rule should be code instead of a prompt, because a permission rule or a hook runs every time while a prompt line depends on the model remembering it. And I plant a known bug to confirm my evaluator actually fails work I would fail.
+```
+
 ```story
 Two teams use the same model for a coding agent. Team A types prompts into a chat window. Team B built a setup: a rules file, a sandbox, tests the agent can run, a hook that blocks commits with secrets, and a separate reviewer agent. Team B gets far more done with fewer surprises, and the difference is not the model. It is the harness.
 ```
@@ -311,6 +329,12 @@ article | AI Snake Oil and AI as Normal Technology | https://www.normaltech.ai/ 
 A vendor says its product is "agentic". Which fact would show the word is real? | It has a chat window and a friendly name ; The model picks which tool to call next at runtime ; It runs on one of the largest models | 1 | Agentic means the model chooses its own steps, so look for decisions made at runtime.
 When is a multi-agent system justified? | For parallel tasks such as research ; Always, because more agents are smarter ; Never, because one agent always costs less | 0 | Coordination cost makes it overkill for most tasks, but it fits parallel independent subtasks.
 A study finds developers were 19 percent slower with AI tools. How should you treat this? | As proof AI never helps developers ; As irrelevant, since it is one study ; As one small, early data point | 2 | The study had 16 developers and early-2025 tools, so weigh it as evidence, not a verdict.
+```
+
+```interview
+How do you tell a real term from packaging? | I ask what mechanism it names and what question would test it. "Agentic" is real if the model chooses its steps at runtime, and hype if it is stuck on a fixed chatbot flow, so I ask what the model decides. "Skills" is a packaging convention, folders of instructions loaded when relevant, not a new capability. "AGI" has no agreed definition or test, so I treat claims about its date as opinions.
+One agent or a swarm of four, how do you choose? | I check whether the subtasks are independent and large enough to pay for the overhead. In the lesson's invented count, each agent reads the same 8,000 token brief and does about 2,000 tokens of work, so four agents cost 40,000 tokens before they message each other. One agent reads the brief once and does all three steps, about 14,000. For a task with three steps, the swarm is overkill.
+My assistant keeps suggesting umbrellas for London after I moved to Paris. What do I check? | That is a stale note. Memory works by asking the model which facts are worth keeping after a chat, saving them to a file or database, then searching for matching notes and pasting them into the window next time. I change a fact and ask a question that depends on it in a new chat to confirm. The hard part is deciding what to keep and when it is stale.
 ```
 
 ```story
