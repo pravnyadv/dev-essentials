@@ -7,6 +7,7 @@ export default function AiHome() {
     <Dashboard
       tiers={ai.tiers}
       chapters={ai.chapters}
+      categories={ai.categories}
       eyebrow={`{n} lessons · ${ai.library.length} resources · updated ${ai.meta.lastUpdated}`}
       title="Learn AI from the first neuron to production agents"
       links={[
