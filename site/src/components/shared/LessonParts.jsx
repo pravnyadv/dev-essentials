@@ -28,6 +28,29 @@ export function ResourceRow({ r, showTopics }) {
   )
 }
 
+// Interview questions: say your answer aloud first, then open it to compare.
+export function Interview({ items }) {
+  if (!items?.length) return null
+  return (
+    <section className="mt-10">
+      <SectionHeading lesson className="mb-3">Interview practice</SectionHeading>
+      <Panel>
+        <p className="mb-3 text-sm text-fd-muted-foreground">Answer each one aloud in under a minute, then open the sample answer.</p>
+        <ul className="divide-y">
+          {items.map(it => (
+            <li key={it.q} className="py-3 first:pt-0 last:pb-0">
+              <details className="group">
+                <summary className="cursor-pointer list-none font-semibold max-md:min-h-11 [&::-webkit-details-marker]:hidden">{it.q}</summary>
+                <p className="mt-2 text-fd-muted-foreground">{it.a}</p>
+              </details>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </section>
+  )
+}
+
 export function Resources({ resources }) {
   return (
     <section className="mt-10">
