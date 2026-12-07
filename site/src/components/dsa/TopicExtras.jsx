@@ -6,6 +6,7 @@ import DemoFrame from '../shared/DemoFrame.jsx'
 import Explainer from './Explainers.jsx'
 import SectionHeading from '../shared/SectionHeading.jsx'
 import { LevelBadge, Pill } from '../shared/ui.jsx'
+import { CheckYourself, Interview, Resources } from '../shared/LessonParts.jsx'
 
 export function TopicBadges({ level, patterns }) {
   return (
@@ -39,5 +40,16 @@ export function Practice({ patterns }) {
       <SectionHeading lesson className="mb-3">Practice</SectionHeading>
       <div className="space-y-8">{patterns.map(p => <div key={p.id}><h3 className="mb-2 text-lg font-semibold"><a href={`/dsa/patterns/${p.id}`}>{p.name}</a></h3><ProblemList problems={p.problems} /></div>)}</div>
     </section>
+  )
+}
+
+// The quiz, interview card and resources a topic's `learn` block (authored/dsa) provides.
+export function TopicLearning({ quiz, interview, resources }) {
+  return (
+    <>
+      <CheckYourself quiz={quiz ?? []} />
+      <Interview items={interview} />
+      {resources?.length > 0 && <Resources resources={resources} />}
+    </>
   )
 }

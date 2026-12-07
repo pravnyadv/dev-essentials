@@ -2,7 +2,7 @@ import { dsaSource as source } from '@/lib/source';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import LessonPage from '@/components/shared/LessonPage';
-import { Practice, TopicBadges, TopicDemo } from '@/components/dsa/TopicExtras';
+import { Practice, TopicBadges, TopicDemo, TopicLearning } from '@/components/dsa/TopicExtras';
 import { SORTS } from '@/components/dsa/sortFrames';
 import site from '@/generated/dsa.json';
 import { trackIndex } from '@/lib/trackIndex';
@@ -28,7 +28,12 @@ export default async function Page(props: PageProps<'/dsa/docs/[[...slug]]'>) {
       next={next && { url: next.url, title: next.title }}
       badges={topic && <TopicBadges level={topic.level} patterns={patterns} />}
       before={topic && <TopicDemo demo={'demo' in topic ? topic.demo : undefined} sortAlgo={sortAlgo(page.slugs)} pattern={topic.kind !== 'Fundamentals' ? patterns[0] : undefined} />}
-      after={topic && <Practice patterns={patterns} />}
+      after={topic && (
+        <>
+          <Practice patterns={patterns} />
+          <TopicLearning quiz={'quiz' in topic ? topic.quiz : undefined} interview={'interview' in topic ? topic.interview : undefined} resources={'resources' in topic ? topic.resources : undefined} />
+        </>
+      )}
     />
   );
 }

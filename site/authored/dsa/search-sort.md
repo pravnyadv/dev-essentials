@@ -178,3 +178,19 @@ Placing each input item in order. Each placement uses the position for its value
 | 3 | 3 | `_ 2 2 3 _ 4 8` |
 | 3 | 4 | `_ 2 2 3 3 4 8` |
 | 1 | 0 | `1 2 2 3 3 4 8` |
+
+# algorithms/search/binary-search | learn
+```quiz
+A sorted array has 1,000,000 items. About how many comparisons does binary search need at most? | About 20 ; About 1,000 ; About 500,000 ; About 1,000,000 | 0 | Each step halves the range. 2^20 is about 1,048,576, so 20 halvings are enough.
+What must be true of the input for binary search to work? | It has no duplicates ; It holds only integers ; It is sorted, or the yes/no test flips only once ; It fits in memory as an array | 2 | The search discards half the range by asking one question, which only works when the answer changes at a single point.
+In a loop `while (lo <= hi)`, which update to `lo` and `hi` avoids an infinite loop? | lo = mid and hi = mid ; lo = mid + 1 and hi = mid - 1 ; lo = mid + 1 and hi = mid ; lo = mid and hi = mid - 1 | 1 | With an inclusive range, mid was already checked, so both sides must move past it. Keeping mid can leave the range unchanged.
+```
+```resources
+video | Binary Search | https://www.youtube.com/watch?v=s4DPM8ct1pI | NeetCode | The core loop and the common off-by-one mistakes.
+tool | Binary search visualiser | https://www.cs.usfca.edu/~galles/visualization/Search.html | David Galles | Step through a search on a sorted array.
+```
+```interview
+How does binary search work and what does it cost? | I keep a range of positions that could hold the target. I look at the middle item and compare it to the target. That tells me which half cannot contain it, so I drop that half. The range halves each step, so it takes O(log n) time and O(1) extra space.
+Why not just use a hash map for lookups? | A hash map gives O(1) average lookup but needs extra memory and does not keep order. Binary search needs no extra memory on an already sorted array. It also answers questions a hash map cannot, like the first item at or above a value.
+My binary search loops forever on some inputs. What do I check? | I check the range update first. If the loop is lo <= hi and I set lo = mid or hi = mid, the range can stay the same size. I move both past mid. I also check the midpoint calculation, and test with one and two elements.
+```
