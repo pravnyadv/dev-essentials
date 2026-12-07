@@ -201,7 +201,7 @@ harness  Repeat detected: "You already tried this and got this result. Try somet
 Read the logs of twenty runs. If every run makes the same three calls in the same order, the model is not deciding anything. Write those three calls as plain code and skip the loop. It will be faster, cheaper and easy to test.
 
 ## Where this connects
-Agents need tests of their own, and the loop needs limits for cost and steps. See [Trajectory evals for agents](/ai/docs/evals-and-safety/agent-evals) and [Human approval](/ai/docs/production/human-in-the-loop).
+Agents need tests of their own, and the loop needs limits for cost and steps. See [Trajectory evals for agents](/ai/docs/evals/agent-evals) and [Human approval](/ai/docs/safety/human-in-the-loop).
 
 ## The code
 The loop from the steps above, in Python. It stops when the model answers, and also after 10 steps. Tool results go back in a message with the role "user", because from the model's side your program is the one answering its request. `tools` is the list of tool definitions and `run_tool` is your function that runs one, as in the tool-use lesson.
@@ -247,157 +247,6 @@ A run takes 12 turns and each turn adds about 300 tokens to the history. Roughly
 
 ```story
 A new employee is told "find out why the checkout page is slow". They look at one thing, then decide what to look at next based on what they found, repeating until they have the answer. An agent loop is exactly that: look, decide, act, look at the result, decide again.
-```
-
-# tool-design | Designing tools for agents | 2 | 12
-Your code does the same thing every time for the same input. The model does not. A tool is the agreement between them, so design it for the model, not for a human developer.
-
-## Principles
-Fewer, higher-level tools beat many thin ones. A single "search customers by name" tool is easier to use well than five separate API calls the model must string together. Write descriptions as if for a new colleague, with when to use it and examples. Return what the model needs, in readable form, not raw database rows ("Order 8123, shipped Tuesday, $42" rather than every column). Offer filters, or return only a few results at a time, so a call cannot return 40,000 tokens. Make errors instructive: say what failed and what to try.
-
-## Test them with the model
-Run realistic tasks, read the transcripts, and look for confusion. Common signs are wrong tool picks, wrong arguments and over-calling (using a tool when it is not needed). Revise descriptions and responses, then rerun the same tasks and compare.
-
-## A worked example: a tool description
-Weak: "search - searches stuff". Better: "search_orders - find orders for a customer. Use when the user asks about past purchases. Input: customer_email (required), status (optional: open, shipped, cancelled). Returns up to 5 orders as id, date, total, status." The better one tells the model when to use it, what to pass and what comes back.
-
-## How the model sees your tools
-The model never sees your code. It sees each tool's name, description and argument schema as text, and your program sends all of them on every call. Invented numbers: 30 tools at 150 tokens each is 4,500 tokens of definitions per call. A task with 10 calls resends 45,000 tokens of tool text before any real work. Providers can cache repeated tool text to lower the price, but it still takes up room in the context window, so the model has more to sort through either way.
-
-```mermaid Tool definitions are resent on every call, so a 10-call task carries thousands of tokens of tool text, at an invented 150 tokens per tool
-xychart-beta
-  x-axis "tools offered" [5, 10, 20, 30]
-  y-axis "tool text sent over 10 calls, tokens" 0 --> 50000
-  bar [7500, 15000, 30000, 45000]
-```
-
-Size is only one side. With 30 similar options, the model has more chances to pick the wrong one. This is part of why fewer, clearer tools work better.
-
-```mermaid The model sees only the tool text your program sends, and your code runs on its side of the line
-flowchart TD
-  D[Name, description, schema] -->|Sent as text every call| M[Model]
-  M -->|Tool call with arguments| P[Your program]
-  P --> C[Tool code]
-  C -->|Result| P
-  P -->|Result as text| M
-  class D focus
-```
-
-## What goes wrong: overlapping tools
-You have search_customers and find_user, and both can look up a person by email. The symptom is that the model picks one on Monday and the other on Tuesday, or picks whichever name sounds nicer. Confirm it by running each of ten realistic questions five times and tallying which tool is called. If one question splits close to evenly between the two tools, they overlap. Merge them, or write in each description when it should not be used.
-
-## When fewer tools goes too far
-Taken to the extreme, you could offer one tool, do_anything(action, params). Its schema says nothing about what is valid, so you cannot validate arguments. You also cannot allow reading while blocking deleting, because every action looks the same. Merge tools that do the same job. Keep separate the ones with different risks, such as read_order and cancel_order.
-
-## Common mistake
-Wrapping every endpoint of your API as its own tool, one per URL. The model then has to chain five calls and pass IDs between them. You can spot it when a transcript shows the same three calls in a row for every task. Replace the chain with one tool that does the whole job.
-
-```resources
-article | Writing effective tools for AI agents | https://www.anthropic.com/engineering/writing-tools-for-agents | Anthropic | Prototype, evaluate with agents, then iterate.
-docs | Tool use with Claude | https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview | Anthropic | Overview of how tool calls work, with a link to the page on defining tools.
-```
-
-```quiz
-What is wrong with a tool that returns 40,000 tokens of raw rows? | It floods the context and buries key facts ; It arrives too fast for the model to read ; It breaks the tool's declared JSON schema | 0 | Return concise, relevant results and offer filters or pagination.
-How do you know a tool is well designed? | Its description is long, so no detail is missed ; Agents use it correctly on real tasks ; It exposes many options and parameters | 1 | A good description helps, but only a run on real tasks shows whether the model picks the tool and passes the right arguments.
-Two tools, search_orders and find_orders, confuse the model. What is the best fix? | Rename them search_orders_v1 and search_orders_v2 ; Tell the prompt to always use search_orders ; Merge them or sharpen both descriptions | 2 | Overlapping tools make the model guess. Clear, distinct descriptions help.
-```
-
-```story
-A shop gives its assistant two tools: get_order and cancel_order. A third tool, run_sql, is tempting because it can do everything, but it makes the assistant likely to write risky queries. Fewer, safer tools that match real tasks work better than one super tool.
-```
-
-# tool-errors-and-validation | When tools fail, and tool inputs are still inputs | 2 | 12
-Tool calls fail, and tool arguments are written by a model. Treat the arguments as untrusted input, and treat failures as something the model needs to be told about clearly.
-
-## Validate arguments
-The model produces the arguments. They can be missing, the wrong type or dangerous. Validate against the schema before running anything. A "search" tool that builds a SQL string (a database command) from the argument is an injection hole. If the argument is pasted into the command text, a value like `x'; DROP TABLE orders; --` becomes part of the command and runs. A parameterized query sends the command and the value separately, so the value is only ever treated as data. Use parameterized queries, allowlists and limits. Treat the model like a user who may be tricked.
-
-## Return failures as results
-If a tool fails, do not crash the loop. Return an error message as the tool result, written for the model: what failed and what to try. "No results for 'gift cards 2019'. Try a broader query or remove the year." The model can then retry with changes. Cap retries so a persistent failure ends the run with a clear message.
-
-## Keep the results honest
-Return real data, not guesses, and say when a result is empty or truncated. Log each call, its arguments and the result for later review.
-
-When you send a tool result back, include the model's own tool request in the conversation too, as your provider's docs describe. If you leave it out, some providers return an error.
-
-## Check the data path
-Before wiring a tool into an agent, call it by hand with typical and bad inputs and read what it returns. A tool that works alone but returns a 40,000-token blob will wreck the agent's context.
-
-## A worked example: validating
-Tool delete_file(path). The model passes "../../etc/passwd". Validation resolves the path to its absolute form first, then checks that the result starts with the project folder, and refuses with "Path must be inside the project." The model learns the rule and retries with a valid path. Checking the raw text is not enough, because "project/../../etc/passwd" starts with "project". The check lives in code, not in the prompt.
-
-## Limits on retries
-Three attempts is a typical cap. After that, stop and report what was tried. An agent that retries forever burns money.
-
-## Three kinds of failure, three messages
-Not every problem should be handled the same way.
-
-A bad argument is the model's fault. Return "order_id must be digits only, got '#8123'". The model fixes it and retries.
-
-A broken tool is the world's fault, such as a timeout. Return "The order service timed out. Retrying once may work." The harness can retry once itself.
-
-An empty result is not a failure at all. Return "No order with id 8123 exists." Retrying will not help. The model should tell the user, not try again.
-
-An empty search is different from a missing id. If the model searched, a broader query may find something, so say so. If it looked up one exact id and nothing exists, retrying will not help.
-
-If all three return the same vague "Error", the model guesses, and often retries the one case that cannot work.
-
-```mermaid Each kind of failure gets its own message, so the model knows whether to fix, wait or stop
-flowchart TD
-  T[Tool call] --> R{What happened?}
-  R -->|Bad argument| A[Message: fix the argument]
-  R -->|Service broken| B[Message: retry may work]
-  R -->|Nothing found| C[Message: no such order]
-  A --> M[Model retries]
-  B --> H[Harness retries once]
-  C --> U[Model tells the user]
-```
-
-## What goes wrong: the silent empty result
-A tool catches every exception and returns an empty string. The model reads "nothing came back" as "no order exists" and tells the user their order is missing. The symptom is a confident wrong answer, while the logs show the tool returning empty at the same moment the database was down. Confirm it by switching off the service the tool depends on and reading what the tool returns. It should say it failed.
-
-## Check the value, not just the type
-A schema can say quantity is an integer, and 1,000,000 is an integer. Types are only the first filter. Add checks on meaning: a refund must not exceed the order total, a booking date must not be in the past, a path must stay in the project folder. Put these checks in code beside the tool, where the model cannot talk its way around them.
-
-```mermaid Arguments pass a schema check and then a meaning check in code before the tool runs
-flowchart TD
-  M[Model writes arguments] --> S{Fits the schema?}
-  S -->|No| E[Error result to the model]
-  S -->|Yes| V{Value makes sense?}
-  V -->|No| E
-  V -->|Yes| R[Run the tool]
-  class E warn
-  class R good
-```
-
-The table sends four sets of arguments through both checks. The limit of 100 per order and the amounts are invented.
-
-| Arguments the model sent | Schema check | Meaning check | Outcome |
-|---|---|---|---|
-| quantity = "three" | Fails, not an integer | Not reached | Error: quantity must be a whole number |
-| quantity = 1,000,000 | Passes | Fails, above the limit of 100 | Error: quantity must be 100 or less |
-| refund = 90 on an order of 42 | Passes | Fails, above the order total | Error: refund cannot exceed 42 |
-| path = "docs/guide.md" | Passes | Passes, inside the project folder | The tool runs |
-
-## Common mistake
-Trusting that arguments will be shaped as described. Models make typos and can be manipulated.
-
-```resources
-article | Writing effective tools for AI agents | https://www.anthropic.com/engineering/writing-tools-for-agents | Anthropic | Error messages and responses designed for models.
-docs | Handle tool calls | https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls | Anthropic | Returning results and errors to the model, including the is_error flag.
-article | OWASP Top 10 for LLM Applications | https://genai.owasp.org/llm-top-10/ | OWASP | Improper output handling (LLM05) and excessive agency (LLM06): what can go wrong when model output is trusted.
-```
-
-```quiz
-A tool call fails. What should the loop do? | Return an instructive error, cap retries ; Crash the loop and show an error page ; Ignore the failure silently and carry on | 0 | The model can recover when the error says what to try.
-A refund tool gets refund = 90 for an order totalling 42, and the schema says refund is a number. What stops it? | The schema check, since 90 is a number ; A check in code comparing refund to the order total ; A prompt line asking the model to be careful | 1 | The value fits the schema but makes no sense. Meaning checks in code catch what types cannot.
-A search tool builds a SQL string from the model's argument. What is the safe change? | Trust the argument because a model wrote it ; Ask the model to avoid special characters ; Use parameterized queries and an allowlist | 2 | Treat model output like user input: never build raw queries from it.
-A tool returns an empty list because the database was down. What went wrong? | The tool should have returned an error saying it failed ; The model should have searched a second time ; Nothing, an empty list is a valid result | 0 | Empty means nothing matched, so a failure must be reported as a failure.
-```
-
-```story
-A tool is asked to look up order "ABC" and crashes because order ids are numbers. If the loop crashes too, the user sees nothing. If the tool returns "No order with id ABC. Order ids are numbers like 8123. Ask the customer for the number.", the agent recovers and asks the right question. Good errors turn failures into next steps.
 ```
 
 # workflow-patterns | Workflow patterns | 2 | 15
@@ -490,154 +339,6 @@ A product page needs facts extracted, copy drafted, then checked against the fac
 
 ```story
 A newsroom has an assembly line: a reporter drafts, an editor checks facts, a copy editor polishes. Nobody decides the order each time. That newsroom is one of the five patterns, a chain. The others change the shape: a desk that sends each story to the right editor, three reporters checking the same fact, or an editor who hands out pieces as the story grows.
-```
-
-# agent-memory | Memory and state | 2 | 12
-The model remembers nothing between calls. Memory is whatever your system stores and puts back in the window.
-
-## Kinds of memory
-Working memory is the current context window, the one place the model can actually see. The other kinds are stored outside it and only matter once they are put back in. Session memory is a log or summary of what happened so far. Long-term memory is facts and preferences stored outside the window, usually as files, a database or a vector index, and retrieved when relevant. Procedural memory is instructions and skills that tell the agent how to do things.
-
-## Practical design
-Start with plain files: a progress notes file, a decisions log and a project file of standing instructions that is loaded at the start of every session (for example CLAUDE.md or AGENTS.md). They are plain text, so you can read them, edit them and compare versions in git. Add retrieval only when the notes outgrow the window. The hard problems are choosing what to write down, avoiding stale or wrong facts, and forgetting on purpose. Anything the agent writes to memory can be wrong, so treat it as a hypothesis to verify.
-
-## A worked example: a notes file
-After each session the agent appends to notes.md: "3 May: User prefers metric units. 3 May: Project uses PostgreSQL 15. 3 May: Decision, use a queue for emails." At the next session it reads the file first. Plain text, readable by you, editable by you. Later, if the file grows, add search over it.
-
-## How a note gets back into the window
-The model does not read your notes file by itself. At the start of each session your harness reads the file and pastes it into the prompt, so the text is in the window again.
-
-That has a price. Invented numbers: the file is 2,000 tokens and grows by 200 tokens a session. Every call carries it. After 40 sessions it is 10,000 tokens on every call, even when most lines are irrelevant. That is the point where search over the notes starts to pay for itself.
-
-```mermaid A notes file that grows by 200 tokens a session adds 10,000 tokens to every call after 40 sessions, with invented numbers
-xychart-beta
-  x-axis "sessions so far" [0, 10, 20, 30, 40]
-  y-axis "notes tokens on every call" 0 --> 10000
-  bar [2000, 4000, 6000, 8000, 10000]
-```
-
-```mermaid Memory is just a file the harness pastes back into the prompt at the start of each session
-flowchart TD
-  S1[Session ends] -->|Agent appends| N[(notes.md)]
-  N -->|Harness reads at start| H[Harness]
-  H -->|Pasted into prompt| W[Context window]
-  W --> M[Model call]
-  class N focus
-```
-
-## What goes wrong: stale memory
-A note says "The project uses PostgreSQL 15." The team has since moved to 16. The agent reads the note, trusts it, and writes code for the old version. The symptom is an agent acting confidently on a fact that was once true. Confirm it by looking at what the harness actually put in the prompt for that call, and find the line that holds the old fact. Check the date on that note. Fix it by dating every entry and having the agent check anything it can look up, such as a version, before acting on it.
-
-## When memory is the wrong tool
-Do not copy into notes what the agent can read from the source. A list of files in the repo goes out of date on the next commit, while the repo itself is the current source of truth for what exists. Use memory for what cannot be recovered: what the user prefers, which approach was chosen and why, and which attempts already failed.
-
-## Common mistake
-Setting up a vector database and an extraction pipeline on day one, then finding the agent only needed a 30-line notes file.
-
-```resources
-repo | mem0 | https://github.com/mem0ai/mem0 | Mem0 | A memory layer for agents with extraction and retrieval.
-repo | Letta | https://github.com/letta-ai/letta | Letta | Stateful agents with self-managed memory, from the MemGPT line of work.
-article | Effective context engineering for AI agents | https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents | Anthropic | Structured note-taking and just-in-time retrieval.
-```
-
-```quiz
-Where should an agent's notes start out? | In plain files it can read and you edit ; In a vector database the agent maintains ; In the model's weights through fine-tuning | 0 | Files are simple and inspectable. Add retrieval only when you need it.
-Why treat remembered facts as hypotheses? | They always cost too much to store ; They can be wrong or out of date ; Models tend to ignore saved notes | 1 | Memory written by a model can contain errors or go out of date, so check what you can look up.
-An agent's notes say the API limit is 100 requests a minute, but the provider changed it last week. What should the agent do before relying on the note? | Trust it, since it was saved on purpose ; Check the provider's current docs, since the limit can be looked up ; Delete the whole notes file and start over | 1 | A fact that can be looked up should be checked, because saved notes go out of date.
-```
-
-```story
-Picture a barista with no memory at all, who keeps a card per regular behind the counter. When you walk in, they pull your card and read "flat white, oat milk". Agent memory is the same two steps: decide what is worth writing on the card, and pull the card back when you arrive.
-```
-
-# persisting-conversations | Saving and resuming agent conversations | 2 | 10
-An agent's state is its message list. Save it and you can resume, audit and re-read exactly what happened.
-
-## What to store
-The full ordered list of messages, including tool calls and tool results, plus metadata: user id, model and prompt version, timestamps and token counts. Store one row per message or one document per conversation. Include a version of your message format so old conversations still load after you change it.
-
-## Practical rules
-Keep each conversation private to its owner. Redact secrets and personal data you do not need. Add a retention limit. Be able to delete one user's conversations on request, which is why every record carries a user id. Copies such as backups and summaries may hold the same data. Treat stored history as untrusted: it may contain injected text from earlier tool results.
-
-## A worked example: what a saved record looks like
-conversation_id, user_id, created_at, model "sonnet-5-5", prompt_version "v14", messages: [ {role: user, text: ...}, {role: assistant, tool_call: search(...)}, {role: tool, result: ...}, ... ]. When the user returns, load the list, add the new message and send. If it is too long, summarize the oldest part and keep the last few turns.
-
-Here is the same record laid out as JSON, with invented values. Each tool call and its result share an id, which is what lets a trim or a crash check keep them paired.
-
-```json
-{
-  "conversation_id": "c_1042",
-  "user_id": "u_77",
-  "created_at": "2026-03-02T09:14:00Z",
-  "model": "sonnet-5-5",
-  "prompt_version": "v14",
-  "format_version": 2,
-  "messages": [
-    {"role": "user", "text": "Where is my last order?"},
-    {"role": "assistant", "tool_call": {"id": "t1", "name": "search_orders", "args": {"customer_email": "ana@example.com"}}},
-    {"role": "tool", "tool_call_id": "t1", "result": "Order 8123, shipped Tuesday, $42"},
-    {"role": "assistant", "text": "Order 8123 shipped on Tuesday."}
-  ]
-}
-```
-
-## Resuming, step by step
-1. Load the saved messages by conversation id.
-2. Check the owner is the current user.
-3. Check the format version and convert old records if needed.
-4. Append the new user message and save it right away.
-5. Count tokens. If over budget, trim or summarize.
-6. Send, then save each reply and tool result as it arrives, not once at the end.
-
-Saving as you go matters. If the process dies midway, you lose one step, not the whole conversation.
-
-## What goes wrong: a crash between call and result
-The assistant's tool call was saved, then the server crashed before the tool result was written. On resume, the history has a call with no result. Anthropic's and OpenAI's APIs both reject a tool call that has no matching result, and a result that points at a call that is not in the history, so the symptom is an error that only affects conversations that were interrupted. Confirm it by scanning saved conversations for tool calls without a matching result. The tool may have run even though its result was lost. For a harmless read, such as a search, retry or drop the call. For a tool that changes something, such as a refund or an email, add a result like "unknown: this call may or may not have completed, check before retrying", or give the call an idempotency key (a unique id the tool uses to ignore a repeat) so a retry is safe.
-
-```mermaid A crash between saving the call and saving the result leaves a call with no result
-sequenceDiagram
-  participant S as Server
-  participant H as Saved history
-  participant T as Tool
-  S->>H: Save the assistant tool call
-  S->>T: Run the tool
-  Note over S,T: Server crashes here
-  Note over H: Call is saved, result is not
-  S->>H: Later, resume and load history
-  Note over S,H: Provider rejects a call with no result
-```
-
-## Trimming without losing the goal
-Suppose a conversation has 40 messages and is too long. Keep the first message, since it holds the original goal. Replace messages 2 to 33 with one summary message. Keep the last 7 messages as they are (count messages, not exchanges). That is 1 + 1 + 7 = 9 messages instead of 40. Check that a tool call and its result are kept or dropped together, never split. If message 34 is a tool result whose call is message 33, move the cut back one so both are kept, giving 1 + 1 + 8 = 10 messages.
-
-Do the trimming on a copy. Send the 9-message version to the model, but keep all 40 messages in storage and store the summary as an extra record. Then you can still audit what happened, and you can re-summarize differently later.
-
-```mermaid Trimming keeps the first message, one summary and the last messages, which is 9 messages instead of 40
-flowchart TD
-  A[40 messages] --> B[Message 1, the goal]
-  A --> C[Messages 2 to 33, one summary]
-  A --> D[Last 7 messages, unchanged]
-  B & C & D --> E[9 messages sent]
-  class E good
-```
-
-## Common mistake
-Trimming messages by cutting in the middle of a tool call, leaving a result with no matching call.
-
-```resources
-article | Effective context engineering for AI agents | https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents | Anthropic | Trimming and summarizing long histories.
-docs | LangGraph persistence | https://docs.langchain.com/oss/python/langgraph/persistence | LangChain | Checkpointing agent state as a built-in feature.
-repo | 12-Factor Agents | https://github.com/humanlayer/12-factor-agents | HumanLayer | Own your state and make agents resumable.
-```
-
-```quiz
-What is the state of a simple agent? | Its list of messages so far ; Its model weights, saved to disk ; Its API key and account login | 0 | The messages are the whole state, so storing them is enough to resume.
-After a crash you load a history whose last message is a tool call with no result. What do you do before sending? | Send it as it is, since the model will notice ; Drop the call or add a result saying it did not finish ; Delete the whole conversation and start over | 1 | The API rejects a call without a result, so repair it first. Dropping it or adding a placeholder keeps the rest of the history.
-A user asks you to delete their data. What does this imply for saved conversations? | Nothing, because chats are anonymous once the model has read them ; Delete only the user's account row, since chats are separate ; Find their chats by user id and erase them | 2 | Stored history is personal data, so keep it private, deletable and short-lived.
-```
-
-```story
-A user starts a research task on Monday, closes the tab, and returns Wednesday. If the app saved the conversation, the agent picks up from the saved messages, with older ones summarized if the history was long. If not, the user starts over. Saving the message list is the simplest way to give an agent continuity.
 ```
 
 # multi-agent | Multi-agent systems | 3 | 15
@@ -788,3 +489,179 @@ An agent marks its own work as done, but half the feature is missing. What helps
 Picture engineers working in shifts. Each new engineer arrives knowing nothing about the last shift. They read the handover notes, check the log and carry on. A long agent run works the same way: every new session starts cold, so progress has to live in a progress file, commits and tests.
 ```
 
+# reliability-principles | 12-factor agents | 2 | 10
+Reliable agent software looks like reliable software: you own the prompts, the context and the control flow.
+
+## The ideas
+The 12-factor agents guide takes its name from the 12-factor app, a well-known checklist for building web services that are easy to run and change. It argues that good production agents are mostly regular code with model calls at specific points. Here are the ideas this lesson covers, out of the guide's twelve. Own your control flow: your code decides what runs next, not the model. Own your prompts instead of hiding them in a framework. Own your context window and decide what enters it. Treat tool calls as structured output your code executes. Keep state in your own store and make the agent resumable. Make it easy to pause for human approval. Make errors visible in context so the model can recover. Prefer small, focused agents.
+
+## Why it matters
+Frameworks accelerate prototypes but can hide the prompt and the loop, which is where the bugs live. The guide's author reports that many of the production teams he talked to ended up writing the core loop themselves once it needed to be reliable. That is one builder's observation, not a survey. Whether you use a framework or not, you should be able to print exactly what the model saw on any call.
+
+## A worked example: owning the context
+Before each model call, your code assembles the messages: system prompt, retrieved documents, recent history. You can print them. If a customer reports a strange answer you reproduce the exact input and see why. This visibility is more valuable than any framework convenience.
+
+```mermaid Your own code assembles every model call's input, so you can print exactly what the model saw
+flowchart TD
+  S[System prompt] --> B[Your code builds the messages]
+  D[Retrieved documents] --> B
+  H[Recent history] --> B
+  R[Trimmed tool results] --> B
+  B --> L[Print or log the messages]
+  B --> M[Model call]
+  class B focus
+```
+
+## Small agents
+An agent that does one thing with three tools is easier to test, cheaper and more reliable than one that does everything. Chain small agents with plain code between them.
+
+## Assembling the context
+Your code builds each call's messages. Invented budget for an 8,000 token window:
+
+1. System prompt: 500 tokens.
+2. Retrieved documents: up to 3,000 tokens.
+3. Tool results: up to 1,500 tokens, trimmed to the part the model needs.
+4. Room for the model's answer: 1,000 tokens.
+5. Recent history: whatever remains, 2,000 tokens, newest first.
+
+When history does not fit, your code drops the oldest turns on purpose. A framework might cut something else silently. If you decide it, you can print it.
+
+## Show errors, then cap retries
+A tool fails with "file report.txt not found". Put that message in the context and the model can retry with the right name. If your code swallows it and returns "something went wrong", the model guesses.
+
+Also cap retries, say at three, then stop and ask a person. Without a cap, a model can repeat the same failing call until the budget is gone.
+
+The table shows the same crash at step 6 of 9 with and without saved state. Step 4 sends an email, which is invented here to show the double send.
+
+| Steps | First run | Restart with saved state | Restart without saved state |
+|---|---|---|---|
+| 1 to 3 | Done | Skipped | Run again |
+| 4, sends an email | Done | Skipped | Run again, email sent twice |
+| 5 | Done | Skipped | Run again |
+| 6 | Crash | Run | Run |
+| 7 to 9 | Not reached | Run | Run |
+
+```mermaid A failed tool call puts its error in the context, and a retry cap stops the loop and hands over to a person
+flowchart TD
+  C[Tool call] --> F{Failed?}
+  F -->|No| S[Save state]
+  F -->|Yes| E[Put the error in context]
+  E --> Q{Cap reached?}
+  Q -->|No| C
+  Q -->|Yes| P[Stop and ask a person]
+  class P warn
+```
+
+## Resumable state
+An agent crashes at step 6 of 9. If you saved its state after each step, restart at step 6, the one that did not finish. If not, it reruns steps 1 to 6, and a step that sent an email sends it twice. Save progress after every step, and make steps that change the world safe to repeat.
+
+## When this is overkill
+A single model call with no loop and no tools needs none of this. Print the prompt and move on.
+
+## Common mistake
+Not being able to answer "what exactly did the model see?"
+
+```resources
+repo | 12-Factor Agents | https://github.com/humanlayer/12-factor-agents | HumanLayer | The twelve principles with examples.
+article | Building effective agents | https://www.anthropic.com/engineering/building-effective-agents | Anthropic | Recommends starting with direct API use before frameworks.
+```
+
+```quiz
+An agent crashes at step 6 of 9, and step 4 sent an email. It saved state after every step. What happens on restart? | It reruns steps 1 to 6 and sends the email twice ; It restarts at step 6 and does not resend the email ; It restarts at step 7 and skips the crashed step | 1 | Saved state records that steps 1 to 5 finished, so only step 6 runs. Without saved state, the email would go twice.
+A tool returns "file report.txt not found" and the model keeps calling it with the same name. What stops the loop? | Cap retries at a few, then ask a person ; Hide the error so the model stops worrying ; Let it continue until the budget is gone | 0 | A cap ends the loop and hands over to a person. Showing the error helps the model fix the name, but only the cap bounds the retries.
+When is a framework risky? | When it happens to be open source ; When it hides the prompt and loop ; When it supports many different models | 1 | Hidden prompts and control flow make failures harder to diagnose.
+A bug appears and the framework builds the prompt internally. What is the first step? | Rewrite the app in another framework ; Add more examples to the prompt ; Print the messages sent on that call | 2 | You need to see what the model saw before you can reason about the bug.
+```
+
+```interview
+What does owning your control flow mean in practice | My code decides what runs next, not the model, so the agent is mostly regular code with model calls at specific points. The payoff is visibility: before each call my code assembles the system prompt, the retrieved documents and the recent history, and I can print exactly what the model saw. When a framework hides the prompt and the loop, that is where the bugs get hard to find.
+When is the 12-factor approach overkill | A single model call with no loop and no tools needs none of it, so I print the prompt and move on. The principles pay off when there is a loop, tools, retries or side effects to manage. Frameworks speed up a prototype, so I reach for the discipline when the thing has to be reliable, not before.
+Your agent crashes at step 6 of 9 and step 4 sent an email. What happens on restart | If I saved state after each step, it restarts at step 6, the one that did not finish, and the email is not resent. Without saved state it reruns steps 1 to 6 and the email goes twice. That is why I save progress after every step and make steps that change the world safe to repeat.
+```
+
+```story
+A developer builds a prototype with a heavy framework. It works until a bug appears and they cannot find what prompt the framework actually sent. They rewrite the core loop by hand in 80 lines and the bug is obvious in ten minutes. The guide's author argues reliable agent software is mostly plain code with a few model calls where you can see everything.
+```
+
+# frameworks | Agent frameworks: do you need one? | 2 | 12
+A framework packages the agent loop, tool plumbing and state. The agent loop is the cycle of calling the model, running any tool it asks for, adding the result and repeating until it gives a final answer. A framework helps with speed and costs you visibility.
+
+## The options
+LangGraph models an agent as a graph of steps with persistent state. Pydantic AI builds typed agents around validated outputs. The OpenAI Agents SDK and Claude Agent SDK provide the loop, tools, handoffs and guardrails from each lab. smolagents from Hugging Face is a small library where agents write and run code. CrewAI and AutoGen focus on multiple cooperating agents. LlamaIndex and Haystack lean toward retrieval and document pipelines. Google's Agent Development Kit (ADK) is an open-source framework from Google. OpenAI also offers AgentKit, a visual builder, next to its Agents SDK.
+
+## Do you need one?
+You can write the core loop in under 100 lines. A framework is worth it when you need durable state, human approval steps, tracing or many integrations. It is a cost when it hides prompts or makes behavior hard to inspect. A sound path is to write the loop yourself once to learn it, then choose a framework with that understanding.
+
+## A worked example: when a framework earns its place
+You need an agent that can pause for human approval, survive a server restart and resume from the same step. Building that yourself is real work: you need storage, a way to skip steps that already ran, and a plan for tool calls that stopped halfway. A framework with checkpoints gives it to you. For a script that calls a model twice, a framework is more weight than help.
+
+## How to evaluate one
+Can you see the exact prompts it sends? Can you swap models? How does it handle errors and retries? Who maintains it and how often does it break? Try it on a small real task before committing.
+
+## What a framework does for you
+Every agent has the same loop: call the model, check for a tool call, run it, add the result and repeat until done. A framework wraps that loop and adds three things: saved state, retries and tracing.
+
+```mermaid The framework wraps the agent loop and saves a checkpoint after each step
+flowchart TD
+  A[Call the model] --> B{Tool call?}
+  B -->|yes| C[App runs the tool]
+  C --> D[Add result to context]
+  D --> A
+  D -.-> K[(Checkpoint saved)]
+  B -->|no| E[Final answer]
+  class K focus
+```
+
+Saved state is the part beginners miss. Imagine a six-step task that pauses for approval at step 4. The framework writes a checkpoint after each step. If the server restarts, it resumes at step 4 instead of step 1. Doing this by hand means handling storage, repeated steps and half-finished tool calls. A step that was running when the server died is run again.
+
+The six-step task from above, paused for approval at step 4 while the server restarts.
+
+| Moment | With checkpoints | Loop with no saved state |
+| --- | --- | --- |
+| Steps 1 to 3 finish | A checkpoint is written after each | Results sit in memory |
+| Step 4 waits for approval | State is saved at step 4 | Still in memory |
+| The server restarts | Finished steps are kept | Memory is gone |
+| Work resumes | Starts at step 4 | Starts at step 1 and repeats steps 1 to 3 |
+
+## A second example: the framework gets in the way
+You want to change one sentence of the system prompt. Some frameworks add their own instructions around yours and builds the final prompt several layers down. Your edit does nothing visible. To confirm, log the raw request sent to the provider, or use the framework's tracing, and read what the model actually received. If you cannot do either, treat that as a warning sign.
+
+## Trade-offs
+Benefits: less code for state, approvals and tracing, and a shared structure for a team. Costs: a new set of ideas to learn, upgrades that can break your code, and abstractions that leak when something goes wrong. Moving off a framework later is work, because its concepts spread through your code.
+
+Real mechanism versus marketing: nothing in a framework makes the model smarter. It organizes the same API calls.
+
+## Try it yourself
+1. Write the loop yourself in about 30 lines, with one tool and a step cap.
+2. Rebuild the same agent in a framework you are curious about.
+3. Compare line counts.
+4. Check whether you can print the exact prompt each version sends.
+5. Break a tool on purpose and see which version gives the clearer error.
+
+Expect the framework version to be shorter and the hand-written one to be easier to inspect.
+
+## Common mistake
+Choosing by stars or a tutorial and never checking what the framework sends. The first time you need to change a prompt or debug a failed tool call, you find you cannot see it. Run the questions in "How to evaluate one" on a small task before you commit.
+
+```resources
+repo | LangGraph | https://github.com/langchain-ai/langgraph | LangChain | Graph-based orchestration with state and human-in-the-loop.
+repo | Pydantic AI | https://github.com/pydantic/pydantic-ai | Pydantic | Typed agent framework.
+repo | OpenAI Agents SDK | https://github.com/openai/openai-agents-python | OpenAI | Lightweight agents, handoffs and guardrails.
+repo | Claude Agent SDK for Python | https://github.com/anthropics/claude-agent-sdk-python | Anthropic | The agent loop behind Claude Code as a library.
+repo | smolagents | https://github.com/huggingface/smolagents | Hugging Face | Minimal agent library.
+docs | Claude Agent SDK overview | https://platform.claude.com/docs/en/agent-sdk/overview | Anthropic | The agent loop, tools and permissions as a library.
+docs | Agent Development Kit | https://google.github.io/adk-docs | Google | Google's open-source framework for building and deploying agents.
+docs | Haystack | https://docs.haystack.deepset.ai/docs/intro | deepset | Pipelines for retrieval and agent workflows.
+docs | LlamaIndex | https://docs.llamaindex.ai/en/stable | LlamaIndex | Data connectors, indexes and agent workflows over your documents.
+article | Introducing AgentKit | https://openai.com/index/introducing-agentkit | OpenAI | OpenAI's visual builder and agent platform.
+```
+
+```quiz
+When is a framework most worth using? | For a quick script of about 20 lines ; When you need approvals and tracing ; When you want to avoid reading the docs | 1 | Those are costly to build and are what frameworks provide.
+What is the main risk of a framework? | It makes the model give worse answers ; It cannot call tools you define yourself ; Hidden prompts make debugging harder | 2 | You must be able to see what the model saw.
+A teammate says the prompt edit they made has no effect. What do you check first? | The raw request sent to the provider ; The model's temperature setting ; The number of tools registered | 0 | Frameworks can wrap your prompt in their own instructions, so read what the model actually received.
+```
+
+```story
+A beginner follows a tutorial that uses a framework and builds a working agent in ten minutes. A month later they need to change one prompt and cannot find where it lives, buried in four layers of classes. A different beginner wrote the loop by hand first. They now choose a framework deliberately and know what it hides.
+```

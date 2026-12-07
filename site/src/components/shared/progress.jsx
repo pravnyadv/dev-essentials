@@ -1,10 +1,13 @@
 'use client'
 import { useSyncExternalStore } from 'react'
 import { buttonClass } from './ui.jsx'
+import moves from '../../lib/aiMoves.json'
 
 // Same localStorage key and shape as the Vite app, so progress carries over.
 const KEY = 'dsa-progress-v1'
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {} } catch { return {} } }
+// Lessons that changed chapter keep their saved status: `ai/<old chapter>/<slug>` becomes `ai/<new chapter>/<slug>`.
+const moved = id => { const [t, c, s] = id.split('/'); return t === 'ai' && moves[`${c}/${s}`] ? `ai/${moves[`${c}/${s}`]}/${s}` : id }
+const read = () => { try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(KEY)) ?? {}).map(([id, v]) => [moved(id), v])) } catch { return {} } }
 let state = null
 const subs = new Set()
 const current = () => (state ??= read())
