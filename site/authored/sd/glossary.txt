@@ -344,3 +344,33 @@ commodity machines [commodity] | Ordinary, off-the-shelf machines rather than sp
 edge server [edge, edge servers] | The CDN server closest to the user, which answers requests from its cache.
 purge | Telling a CDN to throw away its cached copy of a file before its TTL ends.
 cache busting | Putting a content hash in a filename so every change gets a new URL and old cached copies are simply never requested again.
+debounce [debouncing] | Waiting until a user pauses typing before sending a request, so a burst of keystrokes sends one request instead of many.
+device token [device tokens] | An address a push provider gives to one app install, used to send a push message to that device.
+fail closed [fail-closed] | When a safety check cannot run, reject the request, so the rule still holds but a fault in the check becomes an outage.
+fail open [fail-open] | When a safety check cannot run, allow the request, so the system stays up but the rule is off for a while.
+Lua script [Lua scripts, Lua] | A small program that Redis runs on the server as one uninterrupted step, so a read and a write cannot be split by other clients.
+quiet hours | A window in a user's local time, such as 22:00 to 07:00, when non-urgent notifications wait instead of being sent.
+token lease [lease, leases] | A batch of tokens a server takes from a shared limiter and spends locally, so heavy traffic needs far fewer calls to the shared store.
+top-k [top k] | The k highest-ranked items from a larger set, such as the 10 best suggestions for a prefix.
+trie [prefix tree, tries] | A tree with one node per character, so a word is found by walking its letters and all words with the same start share a path.
+anti-entropy | Background work that compares replicas and copies missing or newer data so they converge.
+double-entry ledger [ledger, ledger entry] | A record where every money movement is a set of entries whose debits equal its credits, so the total is always zero.
+gossip protocol [gossip] | Nodes trade what they know with a random peer on a schedule, so news spreads through the whole cluster.
+hinted handoff | A stand-in node keeps a write meant for a down node, with a note naming it, and passes it back when the node returns.
+Merkle tree [Merkle trees] | A tree of hashes where each parent hashes its children, so two copies can find differing data by comparing a few hashes.
+PCI DSS [PCI] | The security standard for anyone who stores, processes or sends card data.
+PSP [payment service provider, payment service providers] | A company that talks to the card networks and banks so a merchant does not have to.
+reconciliation job [reconciliation] | A scheduled check that compares your records with an outside source, such as a provider's settlement file, and flags differences.
+settlement file | A list from a payment provider of the payments it charged and paid out, used to check your own records.
+state machine | A fixed set of states and the allowed moves between them, so an item cannot jump to an illegal state.
+tokenisation [tokenization, payment token] | Replacing a card number with a random token that is useless outside the provider that issued it.
+virtual waiting room [waiting room] | A queue page that lets visitors into a busy shop at a fixed rate, so the system behind it sees steady load.
+access control list [ACL, ACLs] | A list stating which users or groups may read an item, stored with it so a search can skip what the asker may not see.
+LLM gateway [gateway for model calls] | One service that sits in front of several model providers and handles keys, limits, routing, caching, logging and cost for every team.
+RAG [retrieval-augmented generation] | Finding relevant passages in your own documents first, then giving them to a language model so it answers from them.
+reranker [reranking] | A second, slower model that reorders the top search results by how well each one answers the question.
+semantic cache [semantic caching] | A cache that returns an earlier answer when a new question means nearly the same thing, judged by embedding similarity.
+time to first token [TTFT] | The wait from sending a request to the first word of the model's reply arriving.
+token [tokens, LLM token] | A piece of text a language model reads or writes, roughly three quarters of a word, and the unit providers bill and limit by.
+vector index [vector indexes, vector store] | A structure that finds the stored embeddings nearest to a query vector without comparing against all of them.
+virtual key [virtual keys] | A key issued by a gateway to one team, with its own models, budget and limits, standing in for the real provider key.
