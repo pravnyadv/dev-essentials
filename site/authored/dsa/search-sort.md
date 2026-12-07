@@ -182,8 +182,8 @@ Placing each input item in order. Each placement uses the position for its value
 # algorithms/search/binary-search | learn
 ```quiz
 A sorted array has 1,000,000 items. About how many comparisons does binary search need at most? | About 20 ; About 1,000 ; About 500,000 ; About 1,000,000 | 0 | Each step halves the range. 2^20 is about 1,048,576, so 20 halvings are enough.
-What must be true of the input for binary search to work? | It is sorted, or the yes/no test flips only once ; It has no duplicates ; It fits in memory as an array ; It holds only integers | 0 | The search discards half the range by asking one question, which only works when the answer changes at a single point.
-In a loop `while (lo <= hi)`, which update to `lo` and `hi` avoids an infinite loop? | lo = mid + 1 and hi = mid - 1 ; lo = mid and hi = mid ; lo = mid + 1 and hi = mid ; lo = mid and hi = mid - 1 | 0 | With an inclusive range, mid was already checked, so both sides must move past it. Keeping mid can leave the range unchanged.
+What must be true of the input for binary search to work? | It has no duplicates ; It holds only integers ; It is sorted, or the yes/no test flips only once ; It fits in memory as an array | 2 | The search discards half the range by asking one question, which only works when the answer changes at a single point.
+In a loop `while (lo <= hi)`, which update to `lo` and `hi` avoids an infinite loop? | lo = mid and hi = mid ; lo = mid + 1 and hi = mid - 1 ; lo = mid + 1 and hi = mid ; lo = mid and hi = mid - 1 | 1 | With an inclusive range, mid was already checked, so both sides must move past it. Keeping mid can leave the range unchanged.
 ```
 ```resources
 video | Binary Search | https://www.youtube.com/watch?v=s4DPM8ct1pI | NeetCode | The core loop and the common off-by-one mistakes.
