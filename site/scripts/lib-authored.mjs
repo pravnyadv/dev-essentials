@@ -1,5 +1,5 @@
 // Builds an authored lesson track: authored/<track>/*.md into Fumadocs pages under content/<track> plus src/generated/<track>.json.
-// Topic format: `# slug | Title | level | minutes`, then a summary paragraph, `##` sections and ```resources, ```quiz, ```story and optional ```adapted fences.
+// Topic format: `# slug | Title | level | minutes`, then a summary paragraph, `##` sections and ```resources, ```quiz, ```story, optional ```interview and optional ```adapted fences.
 // In the body, ```mermaid <caption> draws a diagram and ```card <name> holds one `Label | text` line per label of a CARDS shape.
 // Each track's curation file supplies TIERS, STAGES, GOALS, CHAPTERS and EXPLAINERS, and optionally STYLES (the rules for a
 // chapter's `style`); its build script adds what only it has.
@@ -115,6 +115,12 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, ST
       return { q, options, answer: +answer, why }
     })
     const story = fence('story').join(' ')
+    // Interview practice, one `question | spoken answer` line each.
+    const interview = fence('interview').map(l => {
+      const [q, a] = l.split(' | ')
+      if (!q?.trim() || !a?.trim() || l.split(' | ').length !== 2) fail(`bad interview line: ${l}`)
+      return { q: q.trim(), a: a.trim() }
+    })
     // Attribution for a lesson that adapts openly licensed text, one `name | url | license` line per source.
     const adapted = fence('adapted').map(l => {
       const [name, url, license] = l.split(' | ')
@@ -153,7 +159,7 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, ST
     const rest = body.slice(summary.length).trim()
     return {
       ...place(chapter, slug), slug, title, level: +level, minutes: +minutes, summary, kind: 'Lesson', resources, quiz, terms: termsIn(`${summary}\n${rest.replace(/^```mermaid[\s\S]*?^```$/gm, '')}`),
-      explainer: EXPLAINERS[slug], story, ...(adapted.length && { adapted }), ...(cards.length && { cards }), body: rest,
+      explainer: EXPLAINERS[slug], story, ...(interview.length && { interview }), ...(adapted.length && { adapted }), ...(cards.length && { cards }), body: rest,
     }
   }
 

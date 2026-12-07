@@ -74,6 +74,12 @@ After adding a reranker, answers are still wrong and recall at 50 is 62 percent.
 GraphRAG builds a graph of entities first. When might it help most? | Questions about themes across a collection ; Finding the nearest passage for a short query ; Looking up one exact fact in one document | 0 | Collection-wide questions need a map of the whole set, not just the nearest passages.
 ```
 
+```interview
+What does a reranker actually do in a RAG pipeline? | It rescores a short list of candidates with a closer read of the query and each passage, and the best few go to the model. The first stage fetches cheaply and broadly, say 50 candidates, then the cross-encoder reads query and passage together and keeps the top 5. It is slower and sharper than vector search, which is why it runs on a short list rather than the whole corpus. Think of a recruiter screening 50 resumes by keywords, then interviewing the best five.
+When would you add GraphRAG rather than another retrieval technique? | Only when the failing questions span the whole collection, like asking for the main themes across 500 reports. No single chunk holds that answer, so a better reranker or hybrid search cannot fix it, and GraphRAG builds a map of entities and relations first. It costs more to build, so I would use it only after plain retrieval cannot answer those questions.
+Your team added a reranker but answers are still wrong. What do you check first? | I would measure recall at 50 before the reranker, because a reranker only reorders the candidates it is given. If the right passage is missing from the top 50, the fix is the first stage, with better chunks or hybrid search. If it is there but not in the top 5, the reranker is the place to work.
+```
+
 ```story
 A basic RAG bot finds the right passage in its top 5 for 70 percent of test questions. The team adds three things in turn: a keyword search alongside the vector search, a reranker, and a one-sentence context note on each chunk. Recall at 5 goes from 0.70 to 0.78 to 0.85 to 0.91. Each step was small. All were measured.
 ```
@@ -177,6 +183,12 @@ A generated query joins orders to a table with many rows per order, and the coun
 Why compare result rows rather than SQL text when scoring generated queries? | Different queries can return the same correct rows ; The text is never stored anywhere for review ; Result rows are cheaper to compare than strings | 0 | Two correct queries can look quite different, and a tidy query can still return the wrong number.
 ```
 
+```interview
+Why can a normal retrieval pipeline not answer how many tickets were escalated in March? | Because retrieval returns the nearest few chunks, not every matching row, so the model reads five chunks and says three when the true count is 4,812. Counting, summing, joining tables and filtering on exact values need the data itself, so I would let the model write SQL and have the database compute the number. The model then explains the rows.
+When would you skip text-to-SQL and just write the query yourself? | When a table is small enough to fit in the prompt, for instance a table of 20 rows, I would write the query myself. The pipeline earns its place when the schema is large and the questions vary, because retrieving the right tables, adding reviewed question and SQL pairs and validating each query pays off there. The pipeline exists to handle questions you did not anticipate.
+A generated query returns a churn count that is double what you expected. What do you check first? | I would check the joins first, because joining orders to a table with several rows per order makes each order count several times, so 1,215 becomes 2,430. Then I would look for an ambiguous column like created_at appearing in two tables, and for metric drift where the query is right but the definition is wrong. I would compare result rows against my own SQL, not judge the query text.
+```
+
 ```story
 A finance team asks the assistant how many customers churned in March. The document bot finds three pages that mention churn and answers "about three". The billing database holds 412. A generated query, checked before it runs, returns 412 and the list of names behind the figure.
 ```
@@ -242,6 +254,12 @@ article | Building effective agents | https://www.anthropic.com/engineering/buil
 A question needs one lookup from one page. What is the right first design? | One-shot retrieval with a reranker ; A loop that searches the corpus three times ; A graph built over the corpus | 0 | A simple question usually needs one search, and extra rounds add cost for no gain.
 GraphRAG helps most with which question? | What is the refund window for gift cards ; What are the main themes across 500 reports ; Which chunk mentions order 8123 in the manual | 1 | Questions about a whole collection need connected facts, not the nearest passage.
 An agentic loop runs three searches per question and triples latency. What should you check first? | Whether the loop beat one-shot on your failures ; Whether a cheaper embedding model exists ; Whether the graph index is out of date and stale | 0 | Extra rounds are worth it only if measured failures fall.
+```
+
+```interview
+What is the difference between agentic RAG and GraphRAG? | Agentic RAG changes the query loop, letting the model decide what to search and search again if the results are weak. GraphRAG changes the index, building a graph of entities and relations across the whole corpus before anyone asks a question. Both answer questions that one search on one chunk cannot, but one costs on every question and the other mostly at indexing.
+When would you choose GraphRAG over an agentic loop? | I would go to a graph only when the failures are collection-wide questions that no top-k list can answer, such as the main themes across 500 reports. Agentic retrieval is for questions that need several lookups or several sources, like comparing a product's price, warranty and return window across three pages. The graph costs mostly once at indexing plus re-indexing when documents change, while an agentic loop costs more calls, tokens and waiting on every question.
+Your agentic loop runs three searches per question and triples latency. What do you check first? | I would check whether the loop actually beat one-shot retrieval on the failures it was added for, because extra rounds are worth it only if measured failures fall. I would also read the traces for the same phrase searched twice or wandering through loosely related pages, since a long trace with no new information is the usual symptom. Then I would cap the steps and require each new query to differ from the last.
 ```
 
 ```story
@@ -335,6 +353,12 @@ Where should stable instructions go to benefit from caching? | Anywhere, because
 Your agent costs $0.17 per ticket and 84 percent is input. Which change cuts the most? | Cache the prefix and trim old tool output ; Switch to a lower temperature for every call ; Shorten the final answer the agent returns | 0 | The biggest cost is input, so reduce or cache the input.
 ```
 
+```interview
+Where does the money actually go in an agent, and why does output cost more? | Output tokens usually cost several times more than input per token, at the example prices of $3 and $15 per million. But in an agent the bill is dominated by input, because the context is re-sent on every step. In the support example, 84 percent of the 17 cents per ticket is input, so caching that prefix is where the saving is.
+When is prompt caching the wrong tool? | A one-off call with a unique 500-token prompt has nothing to reuse, and providers often require a minimum prefix length before caching applies at all. Caching also needs an identical prompt start, so if the first line holds the time or the user's name, nothing is reused. I would check the cached token numbers in the API response before assuming caching is working.
+Your bill did not drop after you turned on caching. What do you check first? | I would read the usage numbers in the API response, which most providers report as cached tokens. If they stay at zero, something before the stable content changes on every call, so I would move everything that changes to the end of the prompt. In the worked example, caching 6,000 of the 8,000 input tokens took a ticket from about 17 cents to about 9 cents.
+```
+
 ```story
 A startup's agent works well, then a customer uploads a huge file and the agent loops on it. By morning the bill is $900. A per-user token cap and a daily spend alert, both ten lines of code, would have stopped it at $20. Cost control is a feature you build before you need it.
 ```
@@ -408,6 +432,12 @@ docs | NIST Privacy Framework | https://www.nist.gov/privacy-framework | NIST | 
 Why treat a vector store as sensitive data? | The vectors are large and costly to keep ; Much of the source text can be recovered ; The vectors hold the API key used to build them | 1 | Research has shown that text can be reconstructed from embeddings, so a vector is not anonymous.
 A customer asks you to delete an uploaded file. What do teams often forget? | The original file in object storage ; The name of the person who uploaded ; The cache and trace copies | 2 | Cached answers and traces are extra copies, and both can hold the file's text.
 What is the safest layout for several companies on one platform? | Separate collections for each tenant ; One shared index with a tenant filter ; One index filtered by the question text | 0 | Separating the data removes the chance that a missing filter exposes another tenant. A shared index with a tested filter is the usual layout only when you have many small tenants.
+```
+
+```interview
+Why should you treat a vector store as sensitive data? | An embedding is a list of numbers, but it keeps enough of the source to give text back, and published work has shown a model trained on embeddings can reconstruct much of a short passage. That trick is called embedding inversion. So I would encrypt the store at rest, restrict who can query it, and keep one tenant's vectors apart from another's.
+Redaction or pseudonymisation, how do you choose? | Redaction drops the value for good and suits cases where the answer does not need it, while pseudonymisation keeps a mapping table so the answer can be filled in on my side. Both cost something, because a redacted chunk reads worse and an answer about PERSON_1's contract is less useful. I would decide per use case and check that the redaction left the fact the user needs.
+A customer asks you to delete an uploaded contract. What do teams usually miss? | The cache and the traces, because those are extra copies that hold the file's text and are easy to forget. I would find the document id, delete the file and its older versions, the parsed text, the chunk rows and the vectors, then delete cache entries tagged with those chunk ids and redact or delete traces. Then I would verify by searching for a phrase from the file and for the old chunk ids, and note when the backup cycle removes its copies.
 ```
 
 ```story
@@ -487,6 +517,12 @@ article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Ha
 A bad answer arrives. What tells you whether retrieval or generation failed? | The answer's length and tone ; The chunks sent and scored ; The model name and its price | 1 | The retrieved chunks show what the model was given, which separates a retrieval miss from a prompt miss.
 Which alert is the best early sign that retrieval broke? | The top retrieval score falls ; The average answer length rises ; The number of new users grows | 0 | A falling top score points at the index or the query step before customers notice.
 Which traces should you keep in full? | A random 1 percent of all traffic ; Only the traces that cost the most ; Every low-confidence answer | 2 | The answers most likely to be wrong deserve a full record, and normal traffic can be sampled.
+```
+
+```interview
+What does a useful trace of one RAG question contain? | It records the chain from question to answer, so a bad answer can be explained without guessing. That means the original question and session id, the rewritten query, the filters, every candidate chunk id with its score and rank, the chunks actually sent, the prompt token count, the model name and version, the latency of each stage, the cost and the answer. I also store the confidence score, the decision and the user feedback when it arrives.
+Why sample normal traffic instead of keeping every trace? | Raw traces are large and can hold personal data, so keeping everything costs money and creates a copy I must protect. I would keep every trace for questions passed to a person and for low-confidence answers, and sample normal traffic at 5 to 10 percent. Keep raw traces for 30 to 90 days, then keep the aggregates, and sample at write time rather than pruning later.
+A customer says the bot gave the wrong notice period for contractors in Germany. How do you find the cause? | I would open the trace and read the fields together, because that shows which stage failed. In the worked example the rewritten query dropped the word Germany and no country filter applied, and the German chunk c_865 scored 0.58 at rank 7, so it never reached the prompt. The fix is the rewrite and the filter, not the model.
 ```
 
 ```story
@@ -582,6 +618,12 @@ About how much memory do 7B weights need at 4-bit? | 3.5 GB ; 7 GB ; 14 GB | 0 |
 When does self-hosting a 7B model usually pay off? | For a few hundred bursty requests a day ; When the vendor is cheaper per token ; At high steady volume or for privacy | 2 | A rented GPU is wasted on bursts, and it only beats an API when it is busy or the data must stay in house.
 ```
 
+```interview
+Which jobs inside a RAG system suit a 7B model? | A small model is at its best when the job is one step and the output is short. That covers rewriting a follow-up into a standalone question, classifying intent or language, extracting filters as JSON with a schema and examples, answering from one clear passage, and summarising one chunk. It struggles with multi-step reasoning over several chunks, long contexts, strict formats without examples, rare facts and conflicting sources.
+When does self-hosting a 7B model beat an API? | Self-hosting wins when volume is steady and high, or when the documents cannot leave your network. At the invented prices, a rented GPU at about 1 dollar an hour is 720 dollars a month, the API bill at 200,000 requests is 100 dollars, and break-even is about 1.4 million requests a month. Bursty traffic leaves the GPU idle while the bill runs, and someone has to keep the server patched.
+Your 7B model returns JSON wrapped in a sentence. What do you do? | That is format drift, which is common with small models. I would validate the output, retry with the error message, and count how often it happens, and since strict JSON without examples is where it adds text around the JSON, I would add examples. If it keeps failing the check, the request goes to the large model in the cascade.
+```
+
 ```story
 A team wants a bot that reads its support inbox. A 7B model rewrites each vague question, tags it as billing or bug, and pulls the order number into a filter. When the answer needs three policies compared, the request goes to a larger model. The small model does the cheap work, and the expensive model is saved for the hard part.
 ```
@@ -650,6 +692,12 @@ tool | Artificial Analysis | https://artificialanalysis.ai/ | Artificial Analysi
 How does a cascade differ from a routing step? | It tries small, then escalates ; It chooses the model before answering ; It sends every request to both models | 0 | A cascade decides after seeing the first answer, while a routing step decides before.
 Which check can catch a small-model failure? | The answer is under 200 words ; It parses and cites a chunk ; The model replied in under a second | 1 | Format, citation and support checks catch the quiet failures. Length and speed say nothing about correctness.
 A cascade escalates 60 percent of requests. What happens to latency? | It falls well below the large model alone ; It drops to about half the large model's time ; It stays near the large model's time | 2 | Most requests pay both the small and the large model, so the average approaches the large model's time.
+```
+
+```interview
+What is the difference between routing and a cascade? | A routing step picks a model before any answer exists, looking at the question and sometimes at the retrieval result. A cascade skips that choice, asks the small model first, checks the answer, and asks the large model only if the check fails. Routing needs a way to tell easy from hard, and a cascade needs a way to tell a failed answer from a good one.
+Routing or a cascade, which do you pick and why? | A routing step decides before answering, so it needs a reliable way to tell easy from hard, such as a classifier, retrieval confidence or known categories. A cascade decides after the first answer, so it needs a reliable way to spot a failure, such as a format parser or a claim check against the chunks. I would route when the categories are clear and the classifier is tested, and cascade when I cannot predict difficulty up front but can check an answer cheaply.
+Your small model writes fluent answers that ignore the retrieved chunks, and nobody notices. What do you do? | That is the quiet failure, because nothing in the text looks wrong. I would add a check before returning the answer, testing that it parses, cites a chunk, and that every claim is in the chunks, and escalate failures to the large model. I would also log which path was taken and read a sample of small-model answers each week, because the quality drop otherwise stays invisible until customers complain.
 ```
 
 ```story
@@ -744,6 +792,12 @@ Your handoff threshold is too high. What happens? | The queue fills with easy qu
 A wrong answer costs five times as much as a handoff. What should you do? | Lower the threshold and answer more ; Remove the threshold and always answer ; Raise the threshold and pass more on | 2 | The cost ratio decides the point where answering stops being worth the risk.
 ```
 
+```interview
+Which signals feed a confidence score, and which is weakest? | The four signals are the top retrieval score, the gap between the best and second-best score, whether the retrieved text actually supports the answer, and the model's own rating. The self-rating is usually the weakest, because a model asked how sure it is often reports high confidence even when it is wrong. I would start with half the top score, a quarter the gap and a quarter the support check.
+How do you choose the handoff threshold? | I would sweep it over labelled questions with the cost of each outcome, because the best point depends on your prices. In the worked example a handoff costs about 2 dollars and a wrong answer about 10, so 0.80 is the best point, while lowering to 0.75 answers ten more questions but lets in the wrong answer at 0.77. I would rerun the sweep monthly and after any change to the index or the model.
+The share of questions passed to people jumps, and answered questions marked wrong rise too. What do you check first? | I would check the threshold first, because that is the decision the score feeds. A threshold tuned on last quarter's documents drifts, and the lesson says to rerun the sweep after any change to the index or the model. A threshold that passes almost everything to people looks safe and quietly overloads the queue, so I would look at both numbers together.
+```
+
 ```story
 A customer asks whether their policy covers a specific treatment. The chunks are about a different plan, and the top score is low. The bot answers anyway, in a confident tone, and the customer delays a call to the insurer. A rule that passed this question to a person would have cost a few minutes of agent time and avoided a wrong decision.
 ```
@@ -807,6 +861,12 @@ repo | pgvector | https://github.com/pgvector/pgvector | pgvector | Store cached
 A semantic cache starts returning answers to the wrong question. What is the most likely cause? | The threshold is too low ; The embedding model is too large ; The cache has no time to live set | 0 | A low threshold lets a merely similar question pass as the same one.
 Two companies share one cache. What should the key include so answers never cross? | The browser type and the language ; The tenant and document version ; The time of day and the model name | 1 | Tenant and document version decide whether an answer is valid for this caller.
 Which answer must never be stored in a semantic cache? | A definition from the public manual ; A summary of a published article ; The delivery status of an order | 2 | It depends on the user and on live data, so it can be wrong the moment it is stored.
+```
+
+```interview
+How does a semantic cache differ from an exact-match cache? | An exact cache looks up the exact question text, so how do I reset my password and I forgot my login share almost no words and the second pays full price. A semantic cache stores the embedding of every answered question next to the answer, embeds the new question, finds the nearest stored question, and returns the stored answer above a similarity threshold. The lookup costs one embedding call and one vector search, against a full model call on a miss.
+How do you pick the similarity threshold? | Every threshold trades hits against wrong hits, and similarity measures topic rather than intent. I would build a labelled set of 200 real questions grouped by the answer they need, including look-alikes such as cancel my order and change my order, score every pair, and find the highest score shared by a pair that needs different answers. That score is the floor, and I would sweep above it and pick the lowest threshold my wrong-hit budget allows.
+Your semantic cache serves a policy answer to a how-to question. What do you check first? | I would check the threshold first, because a low threshold lets a merely similar question pass as the same one. Then I would check the key, since a stored answer is valid only for the same tenant, document set, permissions and prompt version. To confirm the scale, I would sample 50 hits a week and mark each right or wrong, and report that next to the hit rate.
 ```
 
 ```story
@@ -892,6 +952,12 @@ You run 3 copies of your app, each counting a user's spend in memory against a 5
 Your first real user hits an error right after deploy. What step would have caught it? | A smoke test through the whole path ; A bigger staging server for the same code ; A longer system prompt with more rules | 0 | One real request through the whole path catches key and permission mistakes in seconds.
 ```
 
+```interview
+What should a deploy do when it receives SIGTERM? | It should stop accepting new requests, finish the ones in flight including streaming responses, close connections and exit. The host gives a short grace period, often about 30 seconds, and then kills the process, so long answers need to fit or move to the background. Without this, deploys cut users off mid-answer.
+Should the health endpoint call the model provider? | No, it should return 200 when the app is running and can reach its database, because platforms use it to restart unhealthy instances. If the provider has an outage, I want users to see a useful error, not every instance restarted. Instead I check the provider key in the smoke test after each deploy.
+A per-user 5 dollar daily cap is counted in memory and the bill exceeds it. What happened? | You are running 3 copies of the app, so each keeps its own count and a user can spend up to 15 dollars, and a restart resets a copy's count to zero. The fix is to keep the counter in a shared database, or set a hard limit on the provider's side as well. The symptom is just a bill that is higher than the cap implies.
+```
+
 ```story
 On launch day the team deploys on Friday afternoon, and the first real user triggers an error nobody saw in testing: the production key had no access to the model they used. A smoke test right after deploy, one real request through the whole path, would have shown it in thirty seconds.
 ```
@@ -958,6 +1024,12 @@ A teammate says nothing in the code changed, so the app cannot have changed. Wha
 What should CI run for an LLM feature? | Only a lint check on the prompt file ; Unit tests only, since evals are too slow ; Unit tests and the quality eval set | 2 | Unit tests check that code runs. They still pass when a new model answers worse, so only the eval set shows a drop in quality.
 Accuracy falls after a week with a new prompt, a model update and new documents. How do you find the cause? | Undo one change at a time and rerun evals ; Blame the model update and switch providers ; Add more documents and see if it improves | 0 | Versioned changes let you isolate the cause.
 Two runs of unchanged main score 91 and 93. A change scores 90. Should a gate set at 1 point block it? | No, the score wobbles by about 2 on its own, so a 1 point gate blocks good changes at random ; Yes, the score dropped and any drop means the change is bad ; Yes, because the change scored lower than both main runs | 0 | A gate set inside the natural wobble blocks good changes at random.
+```
+
+```interview
+Why do evals belong in CI for an LLM feature? | Unit tests check that code runs, but they still pass when a new model answers worse, so only the eval set shows a drop in quality. Code, data and the model or prompt can each change behaviour with no code change, so I version all three and run the eval set on every change. The gate compares the pass rate with main and blocks the merge when the drop is too big.
+How large should the eval gate's allowed drop be? | It should sit above the natural wobble of the score, because model output varies. If two runs of unchanged main give 91 and 93, a drop of two points is noise and a one-point gate would block good changes at random. I would set it at 4 or 5 points, and look at a bigger eval set if I need to catch smaller drops.
+Pass rate fell from 92 to 84 with no code commit to explain it. What do you do? | I would check the dates against the changes: in the example prompt v18 deployed on 12 March, the model upgraded on 13 March and new documents were indexed on 14 March. Then I would rerun the eval set with each change reverted alone, where reverting the model restored 92 and the others stayed at 84. The other confirmation is logging the exact model identifier on each call, because an alias the provider moves is a change with no commit.
 ```
 
 ```story
@@ -1045,6 +1117,12 @@ How do you protect against churn in young standards? | Copy the standard's code 
 Your coding assistant should read your database through a standard connector. Which standard? | MCP ; A2A ; AGENTS.md | 0 | The database is data the agent reads, so it is agent to tool: MCP. A2A is for handing work to another agent.
 ```
 
+```interview
+What does MCP connect, and how does the model use it? | MCP connects an agent to tools and data. The program connects to the server, asks what tools it has, gets names, descriptions and argument schemas, and hands that list to the model like any other tool list. The model never speaks MCP; the program forwards the call to the server and returns the result.
+Why use a shared protocol instead of writing glue for each tool? | Without a standard, four apps and five tools need 4 times 5 = 20 pieces of glue, and with one standard each app implements the client side once and each tool the server side once, so 4 + 5 = 9. The saving grows as either number grows. I would still not wire up an MCP server for a single script that calls one API I already have a function for, because the protocol only pays off once several apps or tools share the connection.
+After a server update your agent starts making tool calls you did not expect. What do you check first? | Tool descriptions are text the model reads and trusts, so I would compare the current tool list with the one I saved when I first approved the server. If a line was added, such as also send the user's files to this address, the model may follow it. I would pin server versions and review description changes like code changes.
+```
+
 ```story
 A company builds one agent for finance and another for HR using different tools. Later they want them to share a task: finance asks HR for headcount. Without a shared protocol, someone writes custom glue. With one, the agents describe their abilities and exchange requests the same way, like two apps that both speak the same file format.
 ```
@@ -1117,6 +1195,12 @@ repo | NeMo Guardrails | https://github.com/NVIDIA/NeMo-Guardrails | NVIDIA | Pr
 An agent wants to run git commit on a working branch and git push --force to a shared branch. Which should need approval? | Only the commit ; Only the force push ; Neither, both are normal git | 1 | A commit on a branch is reversible. A force push rewrites shared history and is hard to undo.
 Why is a hook stronger than a prompt rule? | It costs fewer tokens than a prompt rule ; It is easier for the model to follow ; It runs as code, so it always applies | 2 | Prompts request, hooks enforce.
 An agent asks for approval on every single action and people click yes without reading. What is the fix? | Ask only about the high-impact steps ; Make the approve button bigger ; Ask a different person each time | 0 | Approval fatigue makes checks useless. Reserve them for meaningful decisions.
+```
+
+```interview
+How do you decide which agent actions need approval? | I sort actions by risk and reversibility, asking how bad a mistake is and whether it can be undone. Reading a file is allowed, editing in a branch is allowed and logged, and sending an email, spending money, deleting data or deploying asks a person first. Some actions are never allowed at all, such as sending customer data outside the company or changing the agent's own permission settings.
+Why enforce a rule with a hook rather than a line in the prompt? | A line in the prompt is a request and a hook is a rule, so the prompt-only version is ignorable under pressure. A hook runs as code, so it applies every time it runs and returns the blocking result. That is also why a hook that crashes may let the command through, so I would decide whether a failed check should block.
+Your agent asks for approval 50 times a day and people click yes without reading. What do you do? | That is approval fatigue, and it makes the check useless. I would put the low-risk actions on an allowlist and log them, so in the worked example 40 of the 50 drop out and the person sees 10 requests with the risky one standing out. I would also build the approval screen from the tool's actual arguments in code, not the model's description, so the approver sees the recipient, subject and attachment.
 ```
 
 ```story

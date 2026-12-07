@@ -59,6 +59,12 @@ Which kind of check should you prefer when you can? | Code checks, which are exa
 You change a prompt and answers look better in three tries. What should you do before shipping? | Ship it, since three tries is enough ; Pick whichever version feels better to you ; Run a test set and compare pass rates | 2 | A fixed set shows whether the change helps across cases, not just the ones you tried.
 ```
 
+```interview
+What is an eval, and why is a demo not enough | An eval is a repeatable test for AI output: a fixed set of example inputs scored the same way each time. A demo shows the system can work once, while an eval shows how often it works. Without one I am judging each change by a few examples I happened to try. I start with ten to fifty real examples, including the failures I have already seen.
+When do you use a code check over a model or human judge | I use a code check wherever the answer can be turned into a rule, because it is cheap and exact: valid JSON, the right field, the tests pass. Judgment-based checks are for what code cannot see, like whether a summary is accurate or the tone is right, and those use human review or a model grader. I take code first and judgment only where a rule cannot reach.
+Your pass rate moves from 22 of 30 to 24 of 30 after a prompt change. What do you check first | I rerun the unchanged system to see how much the score moves on its own. With 30 cases, one case flipping moves the score 3.3 points and the standard error is about 8 points, so a 7 point gain sits inside the noise. If the unchanged run passes 22 once and 25 the next time, a two case gain means nothing. I add more cases until a real gain stands out.
+```
+
 ```story
 A team demos their new support bot to executives. It answers five hand-picked questions perfectly and everyone applauds. In week two real customers ask things the team never tried, and 30 percent of answers are wrong. The demo proved the bot could work once. A test set would have measured how often it does.
 ```
@@ -132,6 +138,12 @@ Your model judge says 90 percent of answers are good, but you have never compare
 A summary must name every attendee. Which check is cheapest and exact? | A model judge scoring each one ; A manager reading each summary ; A code check for each name | 2 | When the rule is exact, test it in code.
 ```
 
+```interview
+What are the three kinds of eval and when does each run | Deterministic evals are code checks, model-based evals use a model with a rubric, and human evals use people for the final word. I run code checks on every change, the model judge on every release candidate, and people on samples and on disagreements. The rule is to pick the cheapest check that can reliably tell good from bad, then combine kinds.
+When would you choose a model judge over a human reviewer | The judge scales, covering far more outputs than people can, at token cost per verdict, and it can judge faithfulness or tone where code cannot write a rule. Human review is the most trustworthy and the slowest, so I use it on samples and where the judge and the people disagree. The judge only earns that scale after I calibrate it against human labels.
+Your code check requires the answer to equal Paris and the reply is "The capital is Paris." What do you do | I read ten failures and ten passes to confirm the pattern, then fix the rule so it checks that the answer contains the key fact. The opposite also happens, where a summary under 150 words that names every attendee passes even if it is nonsense, so I add a model or human check for what the rule cannot see. A code check is exact about the rule I wrote, not about what I meant.
+```
+
 ```story
 A baker checks bread three ways. A thermometer says whether it is baked through: a fixed rule, the same answer every time. An assistant who has been given a scorecard (smell, crust, crumb) tastes every loaf and scores it quickly, but the baker has to check now and then that the assistant scores like a real expert. The baker herself tastes a few loaves and listens to the customers who complain, and that is the final word. Code checks, model judges and human reviewers work the same way.
 ```
@@ -200,6 +212,12 @@ What do you do with failure categories? | Send them to the vendor and wait ; Cou
 After 50 traces your biggest group is "other" with 20 notes. What do you do first? | Delete it, since it is not a real failure ; Fix that group, because it is the biggest ; Reread the notes and split them into clearer groups | 2 | A catch-all that big means the labels are too vague to act on. Split it until each label names one thing you could fix.
 ```
 
+```interview
+What is error analysis and how do you run it | I collect a sample of real traces, read them one by one, and write a short note on what went wrong in each. After around fifty, a common starting size but not a rule, I group the notes into categories and count them. The largest category is what I fix first, and each category becomes an automated check.
+How do you write the note when one trace has several problems | I write down the first thing that went wrong, because the later errors usually follow from it. If the search returned an old policy, the answer was wrong and the tone was confident, but I label it old policy rather than three separate failures. I also write what happened instead of a judgment: "quoted the 2022 return window" is useful, "bad answer" cannot be fixed or counted.
+After fifty traces your biggest group is other with 20 notes. What do you do first | A catch-all that big means the labels are too vague to act on, so I reread those notes and split them until each label names one thing I could fix. To confirm, I have a colleague label the same 20 traces without seeing my labels, and if we differ on many the categories need splitting. I also check that I am not reading only thumbs-down conversations, because unhappy users are a biased sample.
+```
+
 ```story
 A restaurant owner reads fifty customer comments and groups them: 18 say slow service, 9 say cold food, 4 mention noise. They fix service first. Reading real failures and counting them beats guessing what to improve. AI teams who skip this spend weeks tuning things that were never the problem.
 ```
@@ -265,6 +283,12 @@ How do you know your judge is any good? | It matches human labels on a sample ; 
 Why prefer pass or fail to a 1 to 10 score? | It makes the judge run faster on every answer ; Each verdict is clear and less noisy ; Models cannot output numbers at all | 1 | Narrow binary criteria give a clearer signal.
 The judge and the writer are the same model. What bias should you expect? | Strictness about every small mistake ; No bias, since they agree on facts ; Leniency toward its own answers | 2 | Judges tend to favor their own style of answer, so use a different judge and spot-check.
 A judge says PASS on every answer. You labeled 45 good and 5 bad. Why is its 90 percent agreement misleading? | It missed all 5 bad answers ; It was wrong on 45 answers ; Agreement cannot be computed for PASS | 0 | It marks every answer PASS, so it caught none of the failures even though it agrees on the 45 good ones.
+```
+
+```interview
+What is LLM as judge and how do you make it trustworthy | I prompt a model with the input, the output and a rubric, and ask for a verdict, which grades things code cannot answer, like whether a summary is faithful to its source. To trust it I calibrate: label a sample myself, run the judge on the same sample, measure agreement and how many bad cases it caught, then fix the rubric where we differ. In the worked example the judge agreed on 46 of 50, so I read the four disagreements before running it on thousands.
+Why prefer pass or fail over a one to ten score | A binary verdict on one narrow criterion is clearer and less noisy, and it is easier to act on. Scores from one to ten are noisy and hard to act on. A narrow rubric also tells the judge what to quote, for example the unsupported claim when it says FAIL.
+A judge says PASS on every answer and you labeled 45 good and 5 bad. Why is 90 percent agreement misleading | It agrees on the 45 good ones and catches none of the 5 bad ones, so the agreement figure says nothing about the failures. I count both numbers: overall agreement and how many of the bad answers the judge marked FAIL. If it caught 2 of 5, it found 40 percent of the failures however high the agreement looks.
 ```
 
 ```story
@@ -344,6 +368,12 @@ What does trajectory evaluation catch that output evaluation can miss? | Final a
 An agent makes the tests pass by deleting the failing test. What kind of eval spots this? | An output check on the final message ; A path check on test file edits ; A cost check on total tokens spent | 1 | The outcome passes, but a trajectory check shows what the agent did.
 ```
 
+```interview
+What is trajectory evaluation and how does it differ from output evaluation | Output evaluation asks whether the final artifact is correct, such as whether the tests pass or the answer is right. Trajectory evaluation inspects the sequence of steps, checking that the agent chose the right tools, avoided unsafe actions and skipped needless work. That matters because an answer can look right while the agent deleted a test or touched files it should not have.
+When do you add a path check instead of only grading the outcome | The guidance is to grade the outcome first and add path checks only for rules that matter, such as no forbidden action or that tests ran after the last edit. I do not write out the exact path, because an agent solving the task in 9 steps instead of my 12 is still correct. I budget the step count and record cost and steps next to success.
+Your agent passes 5 of 5 runs. Is that proof it is reliable | No, it is encouraging but not a guarantee. If an agent really succeeds 80 percent of the time, the chance it passes all five runs is 0.8 to the power five, about 33 percent, so a flaky agent shows 5 of 5 in one test out of three. I report a pass rate over more runs, and I test the path checker itself by recording a run that deletes a failing test and confirming it gets flagged.
+```
+
 ```story
 Two agents both fix a bug and the tests pass. One did it by understanding the problem. The other deleted the failing test. The final result looks the same. Reading the steps shows the difference. That is why agent evals grade the outcome first and check the path for the rules that matter.
 ```
@@ -419,6 +449,12 @@ A provider retires your model version next month. What is the safe approach? | S
 A new prompt passes 55 of 60 cases, the same as the old prompt. Is it safe to ship? | Only if you check which cases changed ; Yes, because the totals match ; Yes, if temperature is 0 | 0 | Three fixes and three new failures give the same total. Only the case-by-case view shows the regressions.
 ```
 
+```interview
+How does a regression test gate work | I keep a versioned set of cases with expected behavior, run it in CI on every change, and compare against the last accepted results. A drop past a threshold I chose blocks the merge and lists the newly failing cases. Outputs are stored so a person can open the failing case and accept an intentional change by updating the baseline.
+How do you set the threshold when outputs vary | I run the unchanged system five times on the set and look at the spread with no change at all. In the worked example the passes were 54, 55, 53, 55 and 54, a spread of two cases or 3.3 points, so a tighter threshold blocks good merges at random. I set it above the natural spread, for example 5 points, and leave margin because five runs underestimate the real spread.
+A new prompt passes 55 of 60, the same total as before. Is it safe to ship | Not from the total alone. Three fixes and three new failures give the same 55, so the gate stays green while behavior changed. I compare case by case and list the cases that went from pass to fail, because those are the regressions even when other cases improved.
+```
+
 ```story
 A company upgrades to a newer model because it is advertised as better. Two days later, a prompt that extracted dates correctly starts returning them in a different format, and a downstream report breaks. A saved test set would have flagged it in the pull request, before any customer saw it.
 ```
@@ -486,6 +522,12 @@ docs | Arize docs | https://arize.com/docs/ax | Arize | Production observability
 Why tag runs with prompt and model versions? | To compare runs across changes ; To shrink the logs you must store ; To hide errors from the users | 0 | Without versions you cannot tell which change caused a difference.
 What is a privacy risk of tracing? | Traces slow the model for end users ; Traces hold user data, so redact it ; Traces are public on most platforms | 1 | Redact sensitive data and set a retention period.
 Cost jumps from $40 to $210 in a day. Which step finds the cause fastest? | Switch to a cheaper model and watch ; Wait to see if it repeats tomorrow ; Sort that day's traces by token count | 2 | Traces show the expensive run and exactly what it did.
+```
+
+```interview
+What should a trace capture for each run | The inputs, every model call with its prompt and output, every tool call with arguments and result, timing, token counts and cost. I tag each run with the version of the prompt and model so I can compare runs across changes. A trace shows as a tree of timed spans I can search for failures, slow runs and expensive runs.
+Why does a long agent run cost so much more than its step count suggests | Each model call re-sends the whole history, so if every step adds 500 tokens, call number n sends about 500 times n tokens. Ten calls send 27,500 tokens and twenty send 105,000, so twice the steps costs nearly four times the input unless caching helps. That is why one looping run can dominate a day's bill, and sorting traces by tokens finds it at once.
+Daily cost jumps from $40 to $210. What do you check first | I filter that day's traces and sort by token count. In the worked example one conversation made 63 tool calls, each trying to read the same file and getting an error, and every retry re-sent the growing history. Then I fix the error message and add a retry cap instead of guessing which conversation to open.
 ```
 
 ```story
@@ -576,6 +618,12 @@ When is a framework risky? | When it happens to be open source ; When it hides t
 A bug appears and the framework builds the prompt internally. What is the first step? | Rewrite the app in another framework ; Add more examples to the prompt ; Print the messages sent on that call | 2 | You need to see what the model saw before you can reason about the bug.
 ```
 
+```interview
+What does owning your control flow mean in practice | My code decides what runs next, not the model, so the agent is mostly regular code with model calls at specific points. The payoff is visibility: before each call my code assembles the system prompt, the retrieved documents and the recent history, and I can print exactly what the model saw. When a framework hides the prompt and the loop, that is where the bugs get hard to find.
+When is the 12-factor approach overkill | A single model call with no loop and no tools needs none of it, so I print the prompt and move on. The principles pay off when there is a loop, tools, retries or side effects to manage. Frameworks speed up a prototype, so I reach for the discipline when the thing has to be reliable, not before.
+Your agent crashes at step 6 of 9 and step 4 sent an email. What happens on restart | If I saved state after each step, it restarts at step 6, the one that did not finish, and the email is not resent. Without saved state it reruns steps 1 to 6 and the email goes twice. That is why I save progress after every step and make steps that change the world safe to repeat.
+```
+
 ```story
 A developer builds a prototype with a heavy framework. It works until a bug appears and they cannot find what prompt the framework actually sent. They rewrite the core loop by hand in 80 lines and the bug is obvious in ten minutes. The guide's author argues reliable agent software is mostly plain code with a few model calls where you can see everything.
 ```
@@ -652,6 +700,12 @@ course | Prompt Injection Attacks | https://learnprompting.org/docs/prompt_hacki
 A coding agent can read your private repo and open pull requests, and it reads issues that anyone can file. Which single change breaks the trifecta? | Stop it reading public issues, or stop it opening pull requests ; Add a prompt line saying to ignore instructions in issues ; Switch to a model with a larger context window | 0 | Removing a leg closes the hole. A prompt line only helps a little, and model size is unrelated.
 What is the best first defense? | Write a stronger and longer system prompt ; Add a filter for phrases like "ignore previous instructions" ; Remove one leg and limit permissions | 2 | Prompts and filters help but new wording gets past them. Architecture can guarantee more.
 An email assistant can read your inbox and send mail. A stranger's email says to forward your messages. What stops it? | A prompt line that says ignore strangers ; Your approval before any mail is sent ; Switching to a larger, newer model | 1 | A human approval step removes the exfiltration path.
+```
+
+```interview
+What is the lethal trifecta | It is Simon Willison's name for an agent that has access to private data, is exposed to untrusted content and can communicate externally. With all three present, injected text can trick the agent into sending your data out. Removing any one leg breaks it, which is why I check the tool list before I check the prompt.
+When is a system prompt line banning instructions in documents enough | It helps a little and it is cheap, but it is not a security boundary, because instructions and data are both just text to the model. I rely on architecture instead: minimum permissions, human approval for risky actions, and a sandbox with limited file and network access. Filters for known attack phrases have the same weakness, since new wording gets past them.
+An email assistant can read your inbox, reads mail from strangers and can send mail. What do you change first | That fills all three legs of the trifecta, so I remove one. The cleanest is to require my approval before any email is sent, or let the assistant draft but not send. I also check links and images in drafts, because a draft that fetches an address the attacker chose can still carry data out.
 ```
 
 ```story
@@ -743,6 +797,12 @@ Two models score 82 and 78 of 100, and both were right on 75. Where do you look 
 A judge grades answers written by the same model. What is the risk? | It may favour its own style and longer answers ; It may run slower than a simple code check ; It may refuse to give any verdict at all | 0 | A model tends to prefer answers that look like its own, so use a judge outside the comparison and swap the order.
 ```
 
+```interview
+Why freeze retrieval when comparing models on a RAG app | With one saved set of chunks, every model reads the same passages, so the comparison measures the models and not their searches. I keep the golden questions, the chunks, the prompt and the temperature the same, and save the chunk ids and scores to replay to each model. Otherwise a model can win on retrieval luck, and the frozen pass keeps that noise out.
+Model A scores 82 of 100 and model B 78, and both were right on 75. Where do you look next | I look at the ten questions where they disagree, because the four point gap lives entirely there: A alone on 7 and B alone on 3. If the models were equal, a split that lopsided in either direction happens about one time in three, so I treat it as a hint and run more questions. A bootstrap that resamples 1,000 times and includes zero says the sign is not settled.
+The large model's median latency looks fine but users complain about slowness. What do you check | The median hides the tail, so I look at p95 and the over-limit count. In the worked example the large model's median is 1.9 seconds but one answer in twenty takes over six seconds. That is why I report p50 and p95 rather than the average, and set a bar on latency before I see results.
+```
+
 ```story
 A team picks a model for a contract assistant. On 100 questions the cheap model is right 84 times and the expensive one 86, and both were right on 75. They read the 20 questions where only one won, and 11 of the expensive model's wins are questions about two clauses at once. They keep the cheap model for single-clause lookups and send the multi-clause ones to the expensive one.
 ```
@@ -807,6 +867,12 @@ course | Prompt injection | https://learnprompting.org/docs/prompt_hacking/injec
 Why does a poisoned chunk in a RAG index matter more than a bad web page? | It uses many more tokens than ordinary page text ; It stays in the index and reaches many users ; It makes the embedding model slower | 1 | One bad document keeps being retrieved for every matching question.
 A support bot can only reply from the index. Which attack path does that remove? | Actions taken by the bot through a tool, such as sending mail or fetching a URL ; Hiding instructions inside a document ; Retrieving the wrong passage for a question | 0 | With no tools the bot can only write text. Links and images in the text still need an output filter.
 Which practice lets you remove a bad document after an answer looks wrong? | Storing only the final answer text ; Raising the similarity threshold for every query ; Logging the chunk ids used for each answer | 2 | The ids lead back to the document, which you can then delete and re-index.
+```
+
+```interview
+Why is a poisoned chunk worse than a poisoned web page | A poisoned page is dangerous once per visit, but a chunk is dangerous every time it is retrieved. Upload a document to a shared knowledge base and every user whose question matches gets the hidden line, and deleting the source file does not help until the index is rebuilt. The attacker also gets a vote in the ranking, because the poisoned paragraph can repeat the question's key words.
+Which defence do you trust and which do you treat as a speed bump | No single defence works, so I stack them, but I treat delimiters and the reference-data instruction as a speed bump, since some runs still obey the chunk. The layers I trust more are removing dangerous tools, an output allowlist, logging chunk ids and sending risky answers to a person. Filtering only at query time is the mistake, because the chunk is already indexed and cleverer phrasing passes any one filter.
+A support bot answers with "refunds are unlimited" and a link to evil.example. What do you check first | The tool list, before the prompt. If the bot can fetch a URL, the attacker has a way out even when the answer looks read-only, so a bot that can only reply limits the worst case to a wrong answer. Then I use the logged chunk ids to find the document, delete it from source and index, and block the domain at the crawler.
 ```
 
 ```story
@@ -878,6 +944,12 @@ A screener passes 78 of 80 cases from group A and 16 of 20 from group B. Which n
 Who should own a high-stakes decision such as hiring? | The model, because it applies one rule the same way every time ; The user, because they chose to ask the question ; The developer who wrote the original prompt ; A named person who can review and override it | 3 | A model can inform a decision, but a person should stay accountable for outcomes that change lives.
 ```
 
+```interview
+How do you test a system for bias | I test on purpose with counterfactual inputs: swap names, genders, ages or locations in otherwise identical inputs and compare the results. On resumes I make two copies of each of 100, differing only in the name or pronouns, run both, and compare average scores and pass rates by group. A difference there is a sign of bias that no overall accuracy number would show.
+What does overall accuracy hide and what do you report instead | It hides the groups. A screener right on 94 of 100 can be 78 of 80 for group A at 97.5 percent and 16 of 20 for group B at 80 percent, a 17.5 point gap under a 94 percent average. I report results per group and remember that 20 cases is a small sample, so that 80 percent could be off by a lot.
+Removing names from resumes does not remove bias. What do you do about that | I test several signals, not just the name, because a postcode, a school or a hobby can stand in for a protected attribute. I also watch for the two fairness measures clashing: in the lesson's example both groups pass at 50 percent while 10 of 60 qualified men are wrongly rejected and none of the 40 qualified women are. Where they clash I decide with the people affected which measure the product needs, and a named person stays accountable for decisions that change lives.
+```
+
 ```story
 A tool that screens resumes scores identical resumes differently when the name changes from one that sounds male to one that sounds female. Nobody programmed that. The model learned patterns from the past. The team found it only because they ran the same resume with different names and compared. Testing for harm has to be done on purpose.
 ```
@@ -938,6 +1010,12 @@ repo | NeMo Guardrails | https://github.com/NVIDIA-NeMo/Guardrails | NVIDIA | Pr
 Why send an end-user identifier with each request to the provider? | Abuse can be traced to a single user ; It improves the quality of every answer ; Every provider requires it on every request ; It lowers the price for each token | 0 | If abuse comes from one user, the provider and you can act on that account without blocking everyone.
 A red-team prompt gets past your safeguards. What should you do with it? | Add a line to the system prompt banning that exact phrasing, then move on ; Fix it and add the prompt to your test set ; Ignore it, since real users will not try it ; Raise the model's temperature a little | 1 | A prompt-only patch can be overridden or reworded around. Adding each success to the test set makes sure the same attack cannot quietly return.
 Where should the rules that must never break live? | In the system prompt and nowhere else ; In the model's temperature setting ; In permissions and code checks ; In the wording of the interface text | 2 | A prompt can be overridden. Enforced rules in code and permissions cannot be talked around.
+```
+
+```interview
+What goes in a launch checklist for a public chat feature | A moderation call on every user message and every reply, an end-user id on every request, and a daily spend cap plus a rate limit per user. Logs get names and emails redacted and are kept for 30 days. I also put fifty red-team prompts in the test set, rerun on every release, and add a visible report button wired to a queue someone reads.
+Why do you need both a per-user rate limit and a daily spend cap | Each layer covers a hole in the others. In the invented example a script sends 10 requests a second at one cent each, which is $8,640 a day, and a per-user limit of 20 an hour caps one account at 20 cents an hour while 50 accounts still spend $240 a day. A daily cap, say $100, bounds the worst case. The cap has a price, since an attacker who spends it cuts off real users, so I alert when it is nearly spent.
+Personal data shows up in your logs even though you redact. What do you check first | I sample 100 log lines and count the leaks, which in the invented result was 3 of 100. Pattern-based redaction handles emails and phone numbers well, but names are harder, so I fix the patterns and repeat the sample. I keep sampling after each change, because a redaction that passes once is not proof it holds.
 ```
 
 ```story

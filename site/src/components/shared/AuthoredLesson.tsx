@@ -5,7 +5,7 @@ import type { aiSource } from '@/lib/source';
 import { trackIndex } from '@/lib/trackIndex';
 import LessonPage from './LessonPage';
 import { LevelBadge, Pill } from './ui';
-import { AdaptedNote, CheckYourself, Resources, SourceNote, Story, Terms } from './LessonParts';
+import { AdaptedNote, CheckYourself, Interview, Resources, SourceNote, Story, Terms } from './LessonParts';
 
 type Topic = {
   id: string;
@@ -17,6 +17,7 @@ type Topic = {
   chapter: string;
   explainer?: string;
   story?: string;
+  interview?: { q: string; a: string }[];
   source?: { name: string; url: string; license: string };
   adapted?: { name: string; url: string; license: string }[];
   terms: { term: string; def: string }[];
@@ -76,6 +77,7 @@ export function authoredLessonRoute({ source, data, Explainer }: AuthoredTrack) 
               <SourceNote source={topic.source} />
               <AdaptedNote adapted={topic.adapted} />
               <CheckYourself quiz={topic.quiz} />
+              <Interview items={topic.interview} />
               <Resources resources={topic.resources} />
             </>
           )
