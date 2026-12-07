@@ -123,6 +123,12 @@ Your database CPU is high because of one slow query. What should you do first? |
 An autoscaling group has minimum 4 and maximum 12, and each server handles 1,000 requests per second. Load hits 15,000. What happens? | The group stops at 12 and is short by 3 servers ; The group grows to 15 servers ; The group stays at 4 servers | 0 | The maximum caps the group, so 12 servers cover 12,000 and the rest of the load is not served in time.
 ```
 
+```interview
+How would you explain the loop you follow when a system outgrows one server? | I would load test, profile for the bottleneck, fix that bottleneck while weighing the alternatives, and repeat. The rule is never to add a component before a measurement says it is needed. Step zero is one machine running the web server and MySQL, and when CPU, memory, disk or network runs out I buy a bigger box. That is simple, but it gets expensive and a failure takes everything down.
+For 40,000 reads a second, when would you choose a cache over read replicas, and what does it cost? | If a replica serves 2,000 reads a second, carrying all 40,000 reads without a cache needs 20 replicas, and every one of them copies every write. A cache that answers 95 percent of reads leaves 2,000 reads a second, which is one replica plus a second for failover. So the cache is the cheaper route. The cost is memory and a new moving part, and if the real problem is a missing index I fix the index first, because the slow query is still there underneath.
+A news link triples your traffic in two minutes and latency climbs for several minutes before it clears. What do you check? | I would line up the autoscaling activity history with the latency graph. If scale-up events start after the latency spike, the policy is too slow, because a policy on average CPU reacts after a few minutes of data and then needs time to boot servers. I would then raise the minimum before known events, scale on a faster metric, and add load shedding. I would also check whether health checks marked overloaded servers unhealthy and pushed their share onto the rest.
+```
+
 ```story
 A small app gets a mention on a popular site and traffic triples in ten minutes. The single server hits 100 percent CPU and the checkout page times out. The team that had a load balancer, a cache and autoscaling watches the graphs and barely notices. The team without them spends the night rebooting.
 ```
@@ -284,6 +290,12 @@ Four cache machines become five and placement changes from hash mod 4 to hash mo
 A hot cached query expires and the index is flooded for a second. What helps most? | Shrink the cache so entries expire sooner ; Let one client refill while others wait ; Keep the TTL and add more index servers | 1 | A lease lets one request refill the entry while the others wait, so the index sees one request instead of thousands (the idea is also called request coalescing).
 ```
 
+```interview
+How would you explain an LRU cache built from a hash table and a doubly linked list? | Every hit moves an entry to the front, and when the cache is full the entry at the back is dropped. Finding an entry by key and moving it to the front must both cost constant time. The hash table gives the lookup, and a doubly linked list gives the move because each node knows both neighbors, and each hash entry points at its list node. With a capacity of 3 holding a, b and c, reading a moves it to the front, so the list is a, c, b. Setting d then drops b from the back.
+When would you shard a cache with consistent hashing instead of giving each machine its own copy, and what does it cost? | A cache per machine is simple but the hit rate stays low, because a repeat query lands on a machine that has not seen it, and a full copy on every machine wastes memory N times. Sharding with consistent hashing is more work, but for a large cache it is usually the best option. The cost of getting it wrong is in the numbers: four machines going to five with hash mod 5 kept only about 20 percent of entries, so misses went from 400 to 3,280 a second. With consistent hashing, adding the fifth machine moves only about 1 in 5 keys.
+Your miss rate and index latency spike on a regular beat. What do you check? | I would check the hit and miss counters, since Redis exposes keyspace_hits and keyspace_misses in INFO, and a sawtooth points at a popular entry expiring so thousands of requests miss in the same second. The fix is a lease, where the server hands out one lease token per key about every 10 seconds and other clients wait briefly and retry, so one client refills the entry. The Facebook memcache paper reports 17,000 queries a second without leases against 1,300 with them. I would also normalize the query before it becomes a key.
+```
+
 ```story
 At 9 a.m. a celebrity name starts trending and every user searches it. The first request misses, the index starts working, and ten thousand more requests miss before it answers. A cache that lets one request refill the entry turns ten thousand index calls into one.
 ```
@@ -434,6 +446,12 @@ Log lines are p1 c1 5, p1 c1 2, p2 c1 4. Which product leads category c1? | Both
 The hourly job now takes 70 minutes. What is the best fix? | Write to a new table, then switch ; Run the job twice as often to catch up ; Remove the cache so readers see fresh rows | 0 | Versioned output with a single switch stops readers from seeing mixed or half-written rankings.
 ```
 
+```interview
+How would you explain why the ranking is computed in a batch job instead of at read time? | The Sales API writes each sale as a log line to an object store, and every hour the Sales Rank Service runs a MapReduce job over those files and writes a fresh sales_rank table. Readers then go through a memory cache and fall back to the table. That splits the slow batch path from the fast read path. Forty thousand reads a second against 100,000 ranking rows is a perfect cache workload, while the 400 writes a second are only the transaction log.
+When would you keep the hourly batch and when would you move the ranking to a stream, and what does each cost? | Hourly batch is cheap and good enough for a this week list, and with about 9 GB of one week's log a single machine or a warehouse query would do. If I need the rank within seconds of each sale, stream processing is the right tool and the batch design is wrong. A middle road keeps live counters for hot products and lets the batch job be the source of truth that corrects them. The cost of the batch route is freshness, and the cost of the stream route is more moving parts to keep the live counters correct.
+One category looks empty for about a minute every hour, right when the ranking refreshes. What do you check? | I would compare the job duration with the schedule and look at how the job writes its output, because a rewrite of the current table lets readers see an empty category in the middle of it. I would also store a computed_at value next to the ranking, so I can see when the current rows were built and confirm that the empty minute lines up with the run. The fix is to write the full ranking into a new table version while readers keep using the complete old one, then switch readers over in one step, and to refuse to start a run while another is active. A memory cache with a TTL near the refresh period covers the switch too, and with only 100,000 ranking rows that is cheap.
+```
+
 ```story
 A shop shows "Top sellers" on its home page, and the first version sorted a billion-row table on every page view. The database fell over on Black Friday. Moving the counting to an hourly background job turned each page view into one cheap lookup.
 ```
@@ -582,6 +600,12 @@ With 50 friends each, about how many people does a bidirectional search touch fo
 Searches that pass through one very popular account are slow. What is a sensible first fix? | Add more Person Servers so each holds fewer people ; Cap the hops and cache its friends ; Search only from the celebrity's side | 1 | A budget limits the damage, and caching removes repeated fetches of the largest lists. More servers spread the data, but the search still has to read all 20 million ids.
 ```
 
+```interview
+How would you explain breadth-first search and why it finds a shortest path? | The search explores in rings: you, then your friends, then friends of friends. A queue holds the people to visit, and a prev map records who we came from, which doubles as the visited set. The first time I reach the target I have a shortest path, because people are visited in order of distance. On the invented network in the lesson, the path to F comes back as A, B, D, F with 3 hops.
+When would you search a social graph from both ends, and what does it cost? | I would search from both ends because a one sided search to depth 4 may touch 6.4 million people, each a possible network call. With 50 friends each, two rings from each side touches 1 plus 50 plus 2,500, which is 2,551 per side, so about 5,100 for a 4 hop path, about 1,250 times less work. The cost is that I have to hold two frontiers and stop when the sets meet, and the saving grows with depth.
+Friend search gets slower every time we add Person Servers, even though each server holds fewer people. Why? | Every lookup in the search is a network round trip, and if I fetch one person at a time, each person in a ring becomes its own call to whichever Person Server holds that id. More servers means a ring's ids are spread over more machines, so the calls multiply even though each server holds less data. The fix is to group a ring's ids by server and make one call per server, exploring the whole ring at once, and I would log server calls per request, since that is the number that tracks latency rather than the data per server. Caching person data or partial results and a hop or time budget keep the worst searches bounded.
+```
+
 ```story
 Two strangers at a conference wonder how they are connected. The app answers in half a second: "You and Priya share a friend, who knows Arjun, who works with Meera." Behind that answer, a search spread across dozens of machines and stopped as soon as the two sides met in the middle.
 ```
@@ -723,6 +747,12 @@ docs | Cryptographic Storage Cheat Sheet | https://cheatsheetseries.owasp.org/ch
 Why does the Primer put transaction extraction behind a queue? | Bank calls are slow, so run them later ; The database cannot store raw bank files ; Users need to see results within one request | 0 | A queue lets the web request return quickly while workers fetch from the bank at their own pace.
 About 104 refresh jobs start per second and each takes 3 seconds. How many workers are busy at once? | About 35 ; About 312 ; About 3,000 | 1 | In-flight work is rate times duration, 104 times 3.
 A job is delivered twice and 3 of its 40 transactions were already saved. With a unique key on account and bank transaction id, what should the Budget Service add to the month's total? | All 40 amounts again ; Only the 37 newly inserted amounts ; Nothing, the key already fixed the total | 1 | The key stops duplicate rows, but the total is only right if it counts rows that were really inserted.
+```
+
+```interview
+How would you explain the write pipeline for a personal finance app? | A refresh job is queued when an account is first linked, when the user taps refresh, and daily for recently active users. An extraction worker pulls the job, fetches transactions from the bank, saves raw files to an object store, and the Category Service labels each transaction. Workers then insert rows with a unique key on account and bank transaction id, and the Budget Service adds only the newly inserted amounts to the month's totals. A notification through another queue tells the user the refresh finished.
+When would you use a queue instead of a synchronous call, and what does it cost? | I would use a queue whenever the work can wait, such as a daily refresh, because a bank call can be slow and the web request should return quickly. With 104 jobs a second and each call taking 3 seconds, Little's law says about 312 workers are busy at once. The cost is delay, so a payment or a fraud check that must answer in the same request needs a synchronous call with a timeout. At a few thousand users a cron job and one database are enough, and the queue is extra machinery.
+A user's monthly spending total is higher than the sum of their transactions. What do you check? | I would sum one user's transactions for the month and compare it with monthly_spending, because a difference means a total was added twice, most likely from a worker that crashed after writing rows and before acknowledging the job. The fix is a unique key on account and bank transaction id so a rerun inserts nothing, and totals computed from the transactions rather than incremented blindly. The Budget Service should also add only the amounts from rows that were really inserted, so a rerun fires no second alert.
 ```
 
 ```story

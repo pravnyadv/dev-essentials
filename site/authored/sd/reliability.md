@@ -96,6 +96,12 @@ Which change raises availability the most for a service with one database? | Buy
 Your chain is LB 99.99, app 99.9, DB 99.9. You add a second app server only. What is the new weakest link? | The app tier, still at 99.9 percent ; The load balancer at 99.99 percent ; The lone database at 99.9 percent | 2 | The app tier becomes 99.9999 percent, so the lone database at 99.9 percent is now the lowest.
 ```
 
+```interview
+Explain what a single point of failure is and how you find one. | A single point of failure is any part whose loss takes the whole service down. I find them by asking of each box in the diagram what happens if this dies. The cure is a spare copy and a rule for switching to it, called fail-over. A design with two app servers can still have one load balancer and one primary database, and those are the parts to look at next.
+When would you choose active-active over active-passive, and what does each cost? | With active-passive only the active server takes traffic, and the passive one takes over the active one's IP address when heartbeats stop, so downtime depends on whether the spare is hot or cold. With active-active both servers take traffic and share the load, so a switch-over is not the risky moment and both sides always carry real load. Active-active costs more, and if the servers are public DNS must list both public IPs, or the calling code must know both when they are internal. Both patterns add hardware and complexity, and writes the dead server accepted but had not copied to its partner are lost.
+A standby database took over on Friday night and crashed within minutes. What do you check? | I would check the standby's history, starting with when it last served real traffic. In the example its disk was small and its config was a year old, so it died under real load and the failover happened only on paper. The fix is to run fail-over drills on purpose, or to go active-active so both sides always carry load. I would also check that the two servers do not share a power strip or a bad config, since the parallel formula assumes independent failures.
+```
+
 ```story
 At 2 a.m. the only server in a small shop's data centre loses a disk. The owner has backups, but restoring takes six hours and the sale is on. A second, cheaper server running as a hot standby would have cut that to a minute. Availability is decided long before the outage, by what you built ahead of time.
 ```
@@ -227,6 +233,12 @@ Three layers each try a call up to 3 times. How many calls can the bottom servic
 A payment call timed out. Which makes a retry safe? | An idempotency key on the request ; A longer timeout on the next try ; Retrying right away without any delay | 0 | The key lets the server spot a repeat and not charge twice.
 ```
 
+```interview
+Explain how you choose a timeout value for a remote call. | I start from the downstream service's latency numbers. I pick a rate of false timeouts I can live with, such as 0.1 percent, and use the matching percentile, here p99.9, which is the time that 99.9 percent of requests beat. I pad the value when p99.9 sits close to the median, or when the client is far away across the internet. Too low and healthy calls are cut off and retried, which adds traffic, while too high wastes resources while waiting.
+When is a retry the wrong thing to do? | I do not retry an error that means the request itself is wrong, such as a 400 or a 404, because the same request will fail the same way. A 429 means slow down, so I retry only after the wait the server asks for. I do not retry a call with side effects without an idempotency key, and I do not retry when the server says it is overloaded and the work is optional. For failures that last minutes, a circuit breaker or a queue fits better.
+After a dependency blip, request spikes keep landing on it at regular intervals. What do you check? | I would look at call counts per second to the dependency and check how the clients space their retries. In the lesson the clients waited 1, 2 and 4 seconds between tries, so the spikes landed 1, 3, 7 and 15 seconds after the first failure, always one less than a power of two. That points to clients retrying in lockstep, so the dependency recovers and is knocked over again in the same instant. The fix is jitter, one retry layer and a budget.
+```
+
 ```story
 A checkout service has a bad minute, and every client retries on the same schedule. The database comes back up, then gets hit by ten times its normal traffic at once and dies again. The outage that should have lasted one minute lasts forty. A random delay and a retry limit are tiny changes that stop this loop.
 ```
@@ -347,6 +359,12 @@ Which algorithm lets a client send double the limit around a window boundary? | 
 A limiter runs `if get(key) < 100: set(key, get(key) + 1); allow`. Two servers run it at once when the count is 99. What can happen? | Redis rejects the second write ; Both allow, and the count ends at 100 instead of 101 ; Both reject the request | 1 | Both read 99 before either writes, so both pass the check and both write 100. Two requests got through for one slot. An atomic increment closes that gap.
 ```
 
+```interview
+Explain how a token bucket works. | A bucket holds up to a set number of tokens and refills at a steady rate, and each request takes one token. An empty bucket means rejection, here with HTTP 429 and a Retry-After header. It allows bursts up to the bucket size while the long-run average stays at the refill rate, which is why a capacity of 5 and a refill of 2 per second gives bursts of 5 and an average of 2. Stripe runs one bucket per user, backed by Redis.
+When is a per-client rate limiter the wrong tool, and what do you use instead? | A limiter treats each client by its own rate, so it cannot see overall health, and when the whole system is overloaded I need load shedding that looks at server state. A per-client limit also does little for traffic that cannot be spread out, such as a flash sale where every customer arrives at once. It does not stop a large distributed attack where each source stays under the limit, so I add a limit on total load for the endpoint. A token bucket with a larger capacity absorbs a short burst, but a sustained surge needs more capacity or a queue.
+The rate limiter itself started taking the API down. What do you check? | I would look at the limiter's dependency first, for example API latency that matches Redis latency. If the limiter reads counters on every request, Redis slowing down makes every call wait on it, so the limiter becomes the outage. I would confirm it from a spike in 429s or from the latency graphs. The fixes are to catch errors so the limiter fails open, give the Redis call a timeout of a few milliseconds, keep a kill switch and dark launch the limiter first.
+```
+
 ```story
 A customer's script has a bug and loops, sending 5,000 requests per second to a public API. Without a limit, it eats the capacity that every other customer shares, and the autoscaler quietly triples the cloud bill. With a limit of 100 per second the script gets a polite 429 and the bug is found in an hour.
 ```
@@ -444,6 +462,12 @@ Why does a hung dependency exhaust a thread pool so fast? | Threads are lost whe
 What is the point of a bulkhead? | Retrying a failed call on a second pool ; Rejecting requests from one noisy client ; Capping the threads one dependency can use | 2 | Separate limits per dependency confine the damage to one pool.
 ```
 
+```interview
+Explain how a cascading failure spreads. | Google's SRE book calls it a failure that grows over time through positive feedback. One replica fails from overload, so the others take more load and fail too, like dominoes, and slow calls are a common trigger. A caller waiting on a slow dependency holds a thread for the whole wait, so the pool runs out. Then the caller cannot serve even the requests that do not need that dependency.
+When would you skip a breaker in favour of a timeout and a bulkhead? | I would skip it for in-process code and for a primary database with no fallback, because failing fast only turns a slow error into a quick one. A timeout and a bulkhead often give most of the benefit with less to tune. AWS also warns that breakers act differently in each state, which is hard to test and can slow recovery, and prefers a local limit on retries. Where the whole server is overloaded, load shedding and back pressure fit better.
+Error rates rise and fall in a regular rhythm, and each trial request returns an error. What do you check? | I would graph breaker state changes next to dependency latency. A breaker with a 1 second open period against a dependency that needs 30 seconds to recover will send each half-open trial into a dependency that is still broken, and each trial is a real user request. The symptom is error rates that rise and fall in a regular rhythm. I would tune the thresholds, wait longer before each trial, or add a backoff so the wait grows after each failed trial.
+```
+
 ```story
 An online store's recommendation box starts timing out at 2 seconds. Within a minute every page hangs, even the checkout, because all the worker threads are waiting on the box. A breaker that shows a default list instead would have kept the store selling while recommendations were fixed.
 ```
@@ -539,6 +563,12 @@ article | Logging, Tracing and Metrics | https://bytebytego.com/guides/logging-t
 A 99.9 percent monthly SLO over 30 days allows about how much downtime? | 4.3 minutes ; 43 minutes ; 7.2 hours | 1 | 0.1 percent of 43,200 minutes is 43.2 minutes.
 Average latency is 100 ms, but 1 request in 100 takes 5 seconds. Which alert would catch it? | Average latency over 200 ms ; CPU over 80 percent on each server ; p99 latency over 1 second | 2 | One percent of requests may take seconds while the average looks fine.
 Failures run at 10 percent against an SLO that allows 0.1 percent. How fast is the budget burning? | At 100 times the allowed rate ; At about 10 times the allowed rate ; At about the same as the allowed rate | 0 | 10 divided by 0.1 is 100, so a 30 day window of 720 hours is used up in about 7 hours.
+```
+
+```interview
+Explain what a metric, a trace and a log each answer. | A metric is a number measured over time, cheap to store and good for graphs and alerts, but it shows that something is wrong, not which request. A trace follows one request through many services, and each step is a span with a start time, an end time and a link to its parent. A log is the record of one event and holds the detail, and it is usually the largest signal by volume. The usual path is from a metric alert, to a trace, to the logs of the slow span.
+When is heavy observability the wrong spend, and what would you do instead? | A small internal tool does not need distributed tracing and a 99.95 percent SLO, since a few logs and an uptime check are enough and every extra signal costs money and attention. I would also avoid putting a user ID on a metric, because a metric is stored once for every value of its tags, so a million users means a million stored time series. I would tag by things with a handful of values, such as endpoint or region, and put user IDs in logs. I add tracing when there are several services and I cannot tell where requests slow down.
+Support can name one slow order, but you cannot find it in the logs. What do you check? | I would check that a trace ID is created at the edge and passed along in a header to every service, on each span and log line. Searching logs by trace ID gives the whole story of one request, so I can find the slow span instead of searching each service by hand. In the example, one span spent seven seconds on one database shard. All spans in a trace share one trace_id, and a span with no parent is the root.
 ```
 
 ```story
@@ -650,6 +680,12 @@ The SLO allows 0.1 percent errors and the service now fails 5 percent of request
 Why does a burn-rate alert check a short window as well as a long one? | To confirm the errors are still happening, so the alert clears soon after a fix ; To make the alert fire sooner than the long window alone would ; To count only the errors that come from one region | 0 | The long window shows enough budget is gone, and the short window shows the burn has not stopped. The short window does not delay the page. It only ends it sooner.
 ```
 
+```interview
+Explain instrumentation and the habits that make it useful. | Instrumentation is the code I add so the system reports on itself, so I can diagnose a problem without logging in to a production server. I give every request a unique activity ID at the edge and pass it to every service, so records from different machines can be joined. I write timestamps in UTC but do not rely on them alone to order events across machines, since clocks drift. I use a fixed schema for log lines, split logs by purpose and security need, and sample metrics at a sensible rate.
+When would you page on burn rate rather than on a cause like high CPU? | I page on what users feel, and burn rate turns the SLO into exactly that. Causes such as CPU and disk belong on dashboards for diagnosis, since 60 alerts and about 40 pages a week train people to mute the channel. Burn rate is the observed error rate divided by the rate the SLO allows, so a page needs both a long window that shows budget is gone and a short one that shows the burn is still happening. A slow leak sits below the page line and becomes a ticket instead.
+The on-call engineer muted the channel and a real failover sat unread for 40 minutes. What do you check? | I would count pages per week and the share that needed a human. In the example, 60 alerts produced about 40 pages a week, mostly CPU and disk warnings that fixed themselves, so after a month people muted the channel. The symptom is a rising share of pages with no action taken, and incidents that customers find first. I would delete the alerts nobody acted on, move cause-based alerts to dashboards, and page on burn.
+```
+
 ```story
 A shop's CPU alert fires every night during the batch run, so the on-call phone is on silent by week three. One Saturday the payment provider starts timing out and checkout fails for 30 percent of buyers. The only alert that would have helped was one on checkout errors, and nobody wrote it.
 ```
@@ -732,6 +768,12 @@ repo | Security guide for developers | https://github.com/FallibleInc/security-g
 What does a parameterized query protect against? | Slow queries on large tables ; Cross-site scripting in the browser ; SQL injection | 2 | It sends the SQL text and the values separately, so a value such as ' OR '1'='1 is read as data, not as commands.
 A user changes /orders/812 to /orders/813 and sees someone else's order. What failed? | Authorization, no ownership check ; Authentication, since the login was bad ; Encryption at rest on the database | 0 | They were logged in, but the server did not check what they may access.
 An app issues 24 hour JWTs. Which change most reduces how long a future stolen token works? | Hash passwords with a stronger algorithm ; Issue 15 minute access tokens with a revocable refresh token ; Store the JWT in a longer-lived cookie | 1 | A short lifetime caps how long any stolen token works, and the server can refuse the refresh token.
+```
+
+```interview
+Explain the few habits that cover most system-level risk. | Encrypt in transit, so data between the client and the server and between services cannot be read on the wire, and encrypt at rest, so a stolen disk or backup is useless. Sanitize all input to prevent cross-site scripting and SQL injection, and use parameterized queries so an input like ' OR '1'='1 stays a string. Follow least privilege, so each user, service and key gets the minimum permission its job needs. The Primer says itself that this section could use updates, but these points still hold up.
+When would you terminate TLS at the load balancer, and what do you have to do then? | The load balancer can terminate TLS, decrypting requests and encrypting responses, so backend servers skip that work and I manage certificates in one place. The catch is that traffic inside my network is then plain. For sensitive data I would re-encrypt from the load balancer to the servers, or use mutual TLS between services, where both sides prove who they are. That extra step is the price of the simpler certificate setup.
+The cloud bill shows servers nobody started. What do you check? | I would suspect a cloud access key committed to a repository, even a private one. Automated scanners find exposed keys quickly, and deleting the file does not remove it from history. I would confirm it by searching history with a secret scanner and checking the cloud audit log for calls from unknown addresses. The fix is to revoke and rotate the key at once, then move secrets to a manager and rotate keys on a schedule.
 ```
 
 ```story

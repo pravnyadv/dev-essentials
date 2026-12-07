@@ -106,6 +106,12 @@ A booking site keeps accepting seat bookings on both sides of a cut link and sor
 A replicated store has a healthy network, yet strong reads are slower than weak ones. Which idea explains it? | The CAP rule that you can only pick two of three ; The latency versus consistency trade in PACELC ; The partition tolerance clause that CAP defines | 1 | PACELC covers the cost of coordinating replicas when no partition exists.
 ```
 
+```interview
+Explain why calling a database CP or AP is misleading. | CAP's model is a single read-write register, and its only fault is a partition, so it says nothing about latency, crashed nodes or multi-key transactions. One piece of software can have operations with different guarantees, and many real systems fit neither label. A database with one leader fits neither: a client cut off from the leader cannot write, so it is not CAP-available, and a read from a follower that is a little behind can be stale, so it is not CAP-consistent. Even quorums do not guarantee linearizable reads, and ZooKeeper, often called CP, has default reads that are not linearizable.
+When would you choose CP for one operation and AP for another in the same product? | The choice is made per operation and only matters during a partition, so I would not label the whole product. For a seat booking I would take CP, where the site that cannot reach the primary refuses the booking and one seat never holds two people. For a profile read or a view counter, AP can answer from a local copy and merge later, which keeps the service working. That mix is normal, and it is why a label like CP database is a starting question rather than an answer.
+After a repaired partition, one order has two different shipping addresses. What do you check? | I would compare the copies' write logs for the partition window and look for the same key written on both sides. That confirms a split-brain write, where both sides accepted writes to stay available. The symptom can be a customer who got a parcel at the old address with no error in any log. Without a merge rule, one of the two writes is silently lost.
+```
+
 ```story
 Two sales agents, one in Frankfurt and one in Singapore, both sell the last seat on a flight while the line between offices is down. Each system said "confirmed" because that felt friendlier than an error. At the gate, the airline has one seat and two angry customers, and a rule about who gets bumped. CAP is the name for the choice that office software made without anyone noticing.
 ```
@@ -254,6 +260,12 @@ article | Please stop calling databases CP or AP | https://martin.kleppmann.com/
 Alice's write is acknowledged at time 12 and Bob reads at time 13. Which model forces Bob to see it? | Sequential consistency, which fixes one shared order ; Eventual consistency, which converges after a delay ; Linearizability | 2 | Only linearizability requires the order to respect real time.
 With N=5 and W=3, what is the smallest R that guarantees overlap? | R = 1, since a single copy is enough for reads ; R = 3, since 3 + 3 = 6 is above 5 ; R = 2, since two copies make a pair | 1 | R + W must exceed N, so 3 + 3 = 6 works and 3 + 2 = 5 does not.
 Reader 1 sees the new value, then Reader 2 starts later and sees the old one. What explains this? | A write still running had reached few replicas ; The quorum was too large for the read sets to overlap ; Monotonic reads had been switched on for both readers | 0 | A partly applied write can be seen by one read set and missed by another.
+```
+
+```interview
+Explain causal consistency and read your writes. | Causal means operations linked by cause and effect appear in that order everywhere, while unrelated operations may appear in different orders to different readers. If Alice posts a question and Bob answers it, no reader may see the answer without the question, but two unrelated posts may appear either way round. Read your writes means that after Alice writes x = 1 her own later reads show 1 or newer, and Bob is promised nothing. That second promise is small, but it fixes the common case of a user who cannot see their own save.
+When do larger quorum sizes hurt you, and how do you pick them? | R plus W greater than N guarantees that every read set overlaps every write set, so a read can find the newest acknowledged write. The cost is availability: with N = 3 and W = 2 a write still works with one copy down, but with W = 3 any single failed copy blocks every write. So larger W and R give fresher reads and tolerate fewer failures. I pick them per operation, since page views and feeds tolerate stale reads while money transfers and unique usernames need the strong end.
+A user saves a display name and the next page load shows the old one. What do you check? | I would log the replica that served each read and its replication lag. The write went to the leader and the next page load was served by a lagging follower, so the old name appeared and the user repeats the action. The model that fixes it is read your writes: for a short time after a write, send that user's reads to the leader. I would apply it per operation rather than making every read strong.
 ```
 
 ```story
@@ -419,6 +431,12 @@ Why does S4 lose the election in the worked example? | Its log lacked entry 8 ; 
 What does a fencing token let a storage service do? | Extend a lock lease without asking the service again ; Reject writes from a client that holds an old lock ; Pick the next leader without running a vote | 1 | Higher tokens win, so a paused client's old token is refused.
 ```
 
+```interview
+Explain why agreement is hard and what real algorithms promise. | A network can delay or lose messages, and a silent machine might be dead or only slow, so you cannot tell which. FLP covers a fully asynchronous system, where even with no lost messages no deterministic algorithm can guarantee agreement when one machine may crash. Real algorithms such as Raft never break safety, so two machines never decide different values. They guarantee progress only when the network behaves well enough for a while.
+When would you use etcd for an election instead of writing your own, and what does it cost? | I would never write my own election code, since bugs hide in snapshots, membership changes and disk handling. I would ask etcd, Consul or ZooKeeper for a lock or a lease, treat the holder as leader, and add a fencing token so a paused old leader cannot do harm. The cost is a majority round trip for every write, so throughput is limited by one leader. For bulk data I would shard and run a small consensus group per shard, or use replication with a failover tool.
+A cluster of 3 servers in one rack lost a switch, and writes to one node hang. What do you check? | I would check each node's term and leader, and count the reachable servers against the majority. If 2 of the 3 are cut off, the pair keeps a majority and works, while the lone server cannot commit and writes to it hang, and the logs fill with election attempts with rising terms. If 2 servers die, the cluster stops writing entirely, which is the majority rule at work.
+```
+
 ```story
 A team guards a nightly payout job with a lock. One run pauses for 40 seconds during a garbage collection, the lock lapses and a second run starts. The first wakes up, still believing it owns the lock, and both pay the same invoices. A fencing token on the payout table would have rejected the stale run.
 ```
@@ -527,6 +545,12 @@ paper | Logical Physical Clocks and Consistent Snapshots in Globally Distributed
 P2 has counter 6 and receives a message stamped 9. What is its counter after the receive? | 7, its own counter plus one ; 10, larger value plus one ; 9, the number copied from the message | 1 | The rule is max(own, message) + 1, so max(6, 9) + 1 = 10.
 Server A's clock is 2 s slow. Alice writes on A at true 12:00:00, so A stamps 11:59:58. Bob writes on correct server B at true 11:59:59 with stamp 11:59:59. LWW keeps which? | Alice's, since she wrote later in real time ; Both, since the two stamps are one second apart ; Bob's, since his stamp is the larger one | 2 | LWW compares stamps only, and Alice's slow clock gave her later write the smaller stamp.
 Lamport counter for event x is smaller than for event y. What can you conclude? | y cannot have happened before x ; x happened before y, with certainty ; x and y are concurrent for sure | 0 | A happened-before chain forces a smaller number, so a smaller number rules out y happening before x.
+```
+
+```interview
+Explain the difference between a wall clock and a monotonic clock. | A wall clock tells the date and time and is set from NTP, and two machines never agree exactly because clocks drift and differ by some skew. NTP may also move a wall clock backward to correct it, and ntpd does that when the error is over 128 ms. A monotonic clock only moves forward from an arbitrary start, so I use it to measure durations and timeouts. It is useless across machines, since each has its own starting point.
+When does last write wins throw away an edit, and what do you use instead? | Last write wins keeps the write with the larger timestamp, so with skewed clocks the word last is wrong. In the example, server A ran 5 seconds fast, so Alice's older Draft got 12:00:05 while Bob's later Final got 12:00:03, and LWW kept Draft with no error and no log line. A better clock alone does not fix it. Logical clocks order Bob's edit after Alice's because he read her version first, and a store where one node orders writes is the other option.
+A job got stuck for 60 seconds longer than planned. What do you check? | I would compare the system log of clock adjustments with the incident time. If the code computes a deadline from the wall clock and NTP steps the clock back, a lock expires a minute late and a retry loop sleeps a minute longer than planned, and a step back of an hour would stall it for an hour. In the Cloudflare case a leap second made the clock step back, so some timings came out negative. I would use monotonic clocks for timeouts.
 ```
 
 ```story
