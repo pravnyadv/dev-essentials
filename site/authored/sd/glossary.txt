@@ -378,9 +378,9 @@ memtable [memtables] | The in-memory sorted structure an LSM-tree writes to firs
 SSTable [SSTables, sorted string table, SST file] | An immutable file of key-value pairs sorted by key. LSM-trees write memtables out as SSTables and later merge them.
 compaction [compact, compacting] | Background work in an LSM-tree that merges sorted files into larger ones, dropping overwritten and deleted values.
 WAL [write-ahead log] | A file the database appends each change to before applying it, so it can replay the change after a crash.
-write amplification | Bytes written to storage divided by bytes the application wrote. Compaction and page rewrites raise it.
+write amplification | Bytes written to storage divided by bytes written to the database. Compaction and page rewrites raise it.
 read amplification | The number of disk reads needed to answer one query. An LSM-tree may check several files per read.
-space amplification | Size of the files on disk divided by the size of the live data. Old versions waiting for compaction raise it.
+space amplification | Size of the database files on disk divided by the data size. Old versions waiting for compaction raise it.
 posting list [posting lists] | For one term in an inverted index, the sorted list of ids of the documents that contain it.
 tokenizing [tokenize, tokenized] | Splitting text into words (terms) and lowercasing them, the first step of building an inverted index.
 BM25 | A ranking formula for search results. Like TF-IDF, but repeated occurrences of a term count less each time and long documents are scored down.
