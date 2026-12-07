@@ -18,7 +18,7 @@ Stack	evaluate-reverse-polish-notation	Evaluate Reverse Polish Notation	M	n	Push
 Stack	generate-parentheses	Generate Parentheses	M	n	Backtrack, adding "(" while fewer than n are used and ")" only while closes are fewer than opens.
 Stack	daily-temperatures	Daily Temperatures	M	n	Keep a stack of indices with falling temperatures; a warmer day pops them and their answer is the index gap. O(n).
 Stack	car-fleet	Car Fleet	M	n	Sort cars by position nearest the target first; a car arriving later than the fleet ahead starts a new fleet.
-Stack	largest-rectangle-in-histogram	Largest Rectangle in Histogram	H	n	Keep a stack of increasing bar heights; a shorter bar pops taller ones, each giving a rectangle with its own width. O(n).
+Stack	largest-rectangle-in-histogram	Largest Rectangle in Histogram	H	n	Keep a stack of bars with rising heights. A shorter bar pops taller ones; each popped bar gives a rectangle spanning the gap between the new stack top and this bar. O(n).
 Binary Search	binary-search	Binary Search	E	n	Keep low and high bounds, check the middle, and discard the half that cannot hold the target. O(log n).
 Binary Search	search-a-2d-matrix	Search a 2D Matrix	M	n	Treat the matrix as one sorted array of rows*cols items and binary search it, mapping index to (i/cols, i%cols).
 Binary Search	koko-eating-bananas	Koko Eating Bananas	M	n	Binary search the eating speed from 1 to the largest pile, checking whether that speed finishes within h hours.

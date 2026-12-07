@@ -143,3 +143,105 @@ The code on this page sorts each bucket with radix sort, not insertion sort. If 
 # algorithms/sorting/bucket-sort | after Code
 
 Because each bucket is sorted by radix sort, this code only accepts whole numbers that are 0 or larger.
+
+# algorithms/sorting/heap-sort | learn
+```quiz
+Why is heap sort O(n log n) even in the worst case? | It uses recursion ; It sorts a copy of the array ; Its log n steps do not depend on pivot luck ; It compares every pair of values | 2 | Building and draining a heap costs log n per step, and no input can make that worse, unlike quicksort with bad pivots.
+How much extra memory does the code on this page use? | O(1) extra memory ; O(n) extra memory ; O(log n) extra memory ; O(n log n) extra memory | 1 | It copies every value into a separate heap and into an output array, while the in-place version needs O(1).
+Why is heap sort not stable? | Equal values can be swapped across long distances ; It sorts negative numbers incorrectly ; It needs a comparison callback ; It only works on numbers | 0 | Sifting moves values past their neighbors, so two equal keys can end up in the opposite order from their input order.
+```
+```interview
+How does heap sort work and what does it cost? | I put every value into a heap, which costs log n per insert. Then I remove the smallest value one at a time, and each removal moves the last heap value to the top and sinks it back down. Both building and draining are O(n log n) in the worst case. The heap lives in an array, so the tree needs no pointers.
+Why choose heap sort over quicksort or merge sort? | Heap sort is O(n log n) even in the worst case and the in-place version needs O(1) extra memory. Merge sort is also worst case O(n log n) but needs O(n) extra memory. Quicksort is usually faster in practice but degrades to O(n^2) on bad pivots. So I pick heap sort when worst-case guarantees and low memory matter more than constant factors.
+My heap sort returns values out of order after I changed the sift step. What do I check? | I check that a sift swaps with the correct child. For a min heap the parent must end no larger than both children, so I compare against the smaller child and stop when the parent is already smaller. I check the array index arithmetic for the child positions. Then I test with six values and print the heap after each removal, since a single wrong swap shows up at once.
+```
+```resources
+video | L-3.18: Heap sort with Example - Heapify Method | https://www.youtube.com/watch?v=nJ6FdAIr_6g | Gate Smashers | Worked example of building a heap and sorting
+article | Heap Sort Algorithm | https://www.programiz.com/dsa/heap-sort | Programiz | Heapify steps with code and complexity
+tool | Heap Sort Visualization | https://www.cs.usfca.edu/~galles/visualization/HeapSort.html | David Galles | Step-by-step animation of heap sort
+```
+
+# algorithms/sorting/radix-sort | learn
+```quiz
+Why must each pass be stable? | It avoids duplicate buckets ; It keeps the largest digit for last ; It lets the sort run in place ; A later pass must not reorder equal keys | 3 | Earlier passes have already ordered the lower digits, and that order survives only if equal keys keep their relative positions.
+Why is the worst case about n log n when all keys are distinct? | Distinct keys need at least log n digits ; The base has to be a prime number ; The buckets have to be sorted first ; It compares every pair of keys | 0 | With n distinct keys the digit count w is at least log n, so w times n cannot beat n log n in the general case.
+What input does the code in this lesson fail on? | Strings longer than 26 letters ; Arrays with only one element ; Negative numbers and decimals ; Duplicate values | 2 | The digit and character buckets are built for non-negative whole numbers and letters a to z only.
+```
+```interview
+How does radix sort work and what does it cost? | I sort the numbers one digit at a time, starting with the least significant, and each pass drops items into ten buckets and reads them back from 0 to 9. After k passes, where k is the number of digits, the array is sorted. Each pass touches every item once, so the time is O(n * k) and the buckets need O(n + k) space here. The sort is stable, and that is what makes the later passes correct.
+Why use radix sort over a comparison sort? | Radix sort never compares two keys with each other, so when the key length w is a small constant it runs in O(w * n), which beats the n log n of comparison sorts. For short integer keys or fixed length strings that is a real win. When keys are long or of mixed length the number of passes grows and the advantage shrinks. If all n keys are distinct, w is at least log n, so in the general case radix sort is about n log n too.
+The output is wrong when the numbers have different lengths. What do I check? | I check how short numbers are bucketed. A number with no digit at the current place must go to bucket 0 as a leading zero, not to some other bucket. In this code that is the element < divided branch. I also check that passes start at the units digit and move left, and that flattening the buckets keeps the order inside each bucket.
+```
+```resources
+video | L-3.9: Radix Sort - Easiest explanation with example | https://www.youtube.com/watch?v=9QSgBO9yjKU | Gate Smashers | Digit-by-digit sort using counting sort as the subroutine
+article | Radix Sort Algorithm | https://www.programiz.com/dsa/radix-sort | Programiz | Steps, code and complexity
+tool | Radix Sort Visualization | https://www.cs.usfca.edu/~galles/visualization/RadixSort.html | David Galles | Step-by-step animation of radix sort
+```
+
+# algorithms/sorting/bucket-sort | learn
+```quiz
+With 4 buckets, a minimum of 3 and a maximum of 49, the code sets the bucket width to 12. Which bucket holds 37? | Bucket 3 ; Bucket 2 ; Bucket 1 ; Bucket 0 | 1 | The offset is 37 minus 3, which is 34. Divide by 12, round down, and the bucket is 2.
+What must be true of the values for bucket sort to average O(n + k) time? | They are all distinct ; They are already nearly sorted ; They are spread evenly across the buckets ; They fit in a single machine word | 2 | A uniform spread keeps every bucket small, so the per-bucket sorts together cost about n steps.
+Every value lands in one bucket and each bucket is sorted with insertion sort. What is the worst case? | O(n^2) ; O(n log n) ; O(n + k) ; O(k log n) | 0 | One bucket means the whole sort is insertion sort on all n values, which is quadratic on reversed input.
+```
+```interview
+How does bucket sort work and what does it cost? | I find the smallest and largest value, then choose a bucket width so the values spread over a fixed number of buckets. Each value goes into the bucket for its range. I sort each bucket on its own and then read the buckets in order. With an even spread the cost is O(n + k) for k buckets, and the space is O(n + k). The worst case is when one bucket takes everything: O(n^2) with insertion sort as the inner sort, or about n times the digit count with the radix sort the lesson code uses.
+When would you use bucket sort instead of quicksort? | Bucket sort wins when values are spread evenly and I only need sorted order, because it can run in linear time. Quicksort gives O(n log n) on average with no assumption about the distribution. If the data is clustered, bucket sort degrades toward the cost of its inner sort, which is O(n^2) with insertion sort. I also pay extra memory for the buckets, so for a general in-memory sort I would stay with quicksort or the library sort.
+Bucket sort produced output that is not sorted in production. What do you check? | I check the mapping from value to bucket first, because the buckets only come out in order if each one covers a higher range than the one before. I check the largest value, which can land one bucket past the end and needs the edge case the code has. I check that the inner sort can handle the data, since radix sort only takes whole numbers that are zero or larger. A trace that prints each bucket before the gather shows where the order breaks.
+```
+```resources
+video | L-3.11: Bucket Sort, easiest explanation with examples | https://www.youtube.com/watch?v=E9OccfF9mpI | Gate Smashers | Bucket sort with worked examples, pseudocode and time complexity
+article | Bucket Sort Algorithm | https://www.programiz.com/dsa/bucket-sort | Programiz | Step-by-step bucket sort with code and complexity
+tool | Bucket Sort Visualization | https://www.cs.usfca.edu/~galles/visualization/BucketSort.html | David Galles (USFCA) | Interactive bucket sort animation
+```
+
+# algorithms/sorting/shell-sort | learn
+```quiz
+The code below uses halving gaps. For an array of 8 values, which gaps does it use? | 8, 4, 2, 1 ; 7, 3, 1 ; 8, 4, 2 ; 4, 2, 1 | 3 | It starts at half the length, which is 4, then halves the gap until it reaches 1.
+Why can shellsort move out-of-place values into position faster than insertion sort? | It uses extra memory to place values directly ; It sorts each half of the array recursively ; It compares each value only with its neighbour ; It compares values far apart first, so big jumps happen early | 3 | Early passes let one comparison move a value across many positions instead of one step at a time.
+The code uses the halving gaps n/2, n/4 down to 1. Which bound is the worst case? | O(n log n) ; O(n^2) ; O(n (log n)^2) ; O(n) | 1 | Halving gaps leave a quadratic worst case, and well-chosen gaps are what bring it near n log squared n.
+```
+```interview
+How does shellsort work and what does it cost? | I sort the array in passes over pairs that are a fixed gap apart, and I shrink the gap after each pass. Early passes move values a long way, so the final pass with gap 1 has little left to fix. The cost depends on the gap sequence: halving gaps give O(n^2) in the worst case, while well-chosen gaps give about n log squared n. Space is O(1) because it sorts in place.
+Why use shellsort instead of insertion sort or quicksort? | Insertion sort on its own is quadratic when a value must travel far, and shellsort fixes that with the early long jumps. It stays in place and needs no extra memory, and the code is short. Quicksort is faster in practice on random data and has a better worst case with a good pivot or introsort. Shellsort is not stable, so I would not use it where equal keys must keep their order.
+Shellsort is slower than insertion sort on nearly sorted data. What do I check? | I check whether the inner comparison stops once the value is in place. The lesson code keeps walking back along the gap chain even when the value no longer needs to move, so a sorted list still costs about n^2/2 comparisons. I check the gap sequence too, since halving gaps have an O(n^2) worst case. With a stopping condition and better gaps, nearly sorted data gets cheap.
+```
+```resources
+video | 7.11 Shell Sort, full explanation with code | https://www.youtube.com/watch?v=9crZRd8GPWM | Jenny's Lectures CS IT | Shell sort with gap sequences, worked example and code
+article | Shell Sort Algorithm | https://www.programiz.com/dsa/shell-sort | Programiz | Shell sort walkthrough with code and complexity
+article | Shellsort | https://en.wikipedia.org/wiki/Shellsort | Wikipedia | Gap sequences and their effect on running time
+```
+
+# algorithms/search/jump-search | learn
+```quiz
+For 100 sorted values, what is the worst case comparison count for jump search with the best block size? | 10 ; 19 ; 100 ; 7 | 1 | With ten jumps of ten and a final scan of at most nine, the count is 10 + 10 - 1 = 19.
+Why is the square root of n the best block size? | It balances the jumps against the final scan length ; It makes every block fit in one cache line ; It matches the height of a balanced tree ; It halves the remaining range on each step | 0 | The total n/m + m - 1 is smallest when the two parts are equal, at m = sqrt(n).
+On which data does jump search make more sense than binary search? | An unsorted array ; A sorted array where stepping backwards is expensive ; A hash table with many collisions ; A sorted array already held in memory | 1 | It only moves forward, so it suits a tape or a stream, and it needs at most one block of backward movement.
+```
+```interview
+How does jump search work and what does it cost? | The array must be sorted. I jump ahead in fixed blocks, checking the last value of each block until I find the block that could hold the target. Then I scan that block from the start. With a block size of sqrt n the worst case is n/m + m - 1 comparisons, which is O(sqrt n). Space is O(1).
+Why pick jump search over binary search? | Binary search needs about log base 2 of n probes, so for 100 values it needs about seven against nineteen for jump search. Binary search also jumps backwards, so it needs random access in both directions. Jump search only moves forward and then back by at most one block, which matters on a tape or a stream. On an ordinary array in memory I would use binary search.
+Jump search returns -1 for a value that is in the array near the end. What do you check? | I check how the last block is clamped, because the jump can run past the end of the array. The scan must stop at the array length, not at a fixed block end. I check the loop that decides to jump, since comparing against the wrong index skips the block that holds the target. An empty array is the other easy miss, and it should return -1 at once.
+```
+```resources
+video | What is Jump Search and how does it work (with CODE) | https://www.youtube.com/watch?v=wNOoyZ45SmQ | Techdose | Jump search explained with code
+article | Jump Search | https://www.geeksforgeeks.org/jump-search/ | GeeksforGeeks | Block size of sqrt n, code and complexity
+article | Jump search | https://en.wikipedia.org/wiki/Jump_search | Wikipedia | Algorithm description and comparison with binary search
+```
+
+# algorithms/search/interpolation-search | learn
+```quiz
+What property of the data gives interpolation search its O(log log n) average time? | All values are distinct ; The array holds no negative numbers ; The values are spread evenly across their range ; The array is small enough for one cache line | 2 | The position formula assumes the value tells you where the key sits, which only holds for an even spread.
+Why does interpolation search fall to O(n) on a skewed array? | The array has to be sorted again ; The estimated index keeps landing near one end ; The formula divides by zero ; The hash function starts to collide | 1 | With one huge value the guess is always near the low end, so the range shrinks by one position at a time.
+Twenty evenly spaced values run from 3 to 98. Where does the formula probe for 78? | Index 15 ; Index 9 ; Index 14 ; Index 19 | 0 | The offset is 75 of 95 across 19 steps, which lands on index 15, and that index holds 78.
+```
+```interview
+How does interpolation search work and what does it cost? | It keeps a low and a high index like binary search, but it guesses the position from the values rather than taking the middle. The guess assumes the values are evenly spaced between the ends. On evenly spread data it finds the key in O(log log n) expected probes. In the worst case, such as a few huge values, it degrades to O(n) and can be slower than binary search.
+Why prefer binary search over interpolation search? | Binary search guarantees O(log n) on any sorted array and makes no assumption about how the values are spaced. Interpolation search can beat it on evenly spread data but falls to O(n) when the data is skewed. It also does a division per probe and can be hurt by rounding. For a general sorted array I take the guarantee.
+Interpolation search returns a wrong index on a real table. What do you check? | I check that the array is actually sorted, because the guess assumes order. I check the guard for a zero range between the ends, which also avoids a division by zero. I check that the computed index is rounded down and stays inside the current low and high bounds. Rounding and large products in the multiplication are the usual source of an index that walks past the target.
+```
+```resources
+video | Interpolation Search algorithm (with Example & CODE) | https://www.youtube.com/watch?v=hF9iJEPegNc | Techdose | Interpolation search with an example and code
+article | Interpolation Search | https://www.geeksforgeeks.org/interpolation-search/ | GeeksforGeeks | Position formula, code and complexity
+article | Interpolation search | https://en.wikipedia.org/wiki/Interpolation_search | Wikipedia | Algorithm, average and worst case running time
+```
