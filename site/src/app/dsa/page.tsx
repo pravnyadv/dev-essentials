@@ -8,7 +8,7 @@ export default function DsaHome() {
       chapters={site.chapters}
       eyebrow={`JavaScript · {n} topics · ${site.patterns.length} patterns`}
       title="Learn data structures & algorithms, one visual lesson at a time"
-      links={[{ href: '/dsa/patterns', label: 'Browse problem patterns' }]}
+      links={[{ href: '/dsa/patterns', label: 'Browse problem patterns' }, { href: '/dsa/plan', label: 'Study plan' }]}
     />
   );
 }

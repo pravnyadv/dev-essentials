@@ -9,6 +9,7 @@ import { join, posix } from 'node:path'
 import { DEAD_IMAGES, DEMOS } from './curation.mjs'
 import { figureMdx } from './lib-diagrams.mjs'
 import { learningFences } from './lib-fences.mjs'
+import { loadPlan } from './studyplan.mjs'
 import { pageTree, writeGenerated, writeIfChanged } from './lib-files.mjs'
 import { loadUpstream } from './lib-upstream.mjs'
 import { LEVELS } from '../src/lib/vocab.mjs'
@@ -113,7 +114,7 @@ function body(t) {
 const pages = pageTree({
   tiers: index.tiers,
   chapters: index.chapters,
-  nav: { before: ['[Dashboard](/dsa)', '[Problem patterns](/dsa/patterns)'], after: [] },
+  nav: { before: ['[Dashboard](/dsa)', '[Problem patterns](/dsa/patterns)', '[Study plan](/dsa/plan)'], after: [] },
   page: t => ({ slug: slugOf(t.id), ext: '.mdx', title: index.topics[t.id].title, description: `${t.kind} · ${LEVELS[t.level]}`, body: body(t) }),
 })
 for (const [id, list] of Object.entries(overlays)) errors.push(`${list[0].file}: unknown topic ${id}`)
@@ -128,5 +129,5 @@ for (const { id } of placed) if (index.topics[id].images) cpSync(index.topics[id
 const chapters = index.chapters.map(c => ({ ...c, topics: c.topics.map(t => ({ ...t, sections: undefined, url: topicUrl(c, t), chapter: c.title, ...(DEMOS[t.id] && { demo: DEMOS[t.id] }), ...learning[t.id] })) }))
 const topics = Object.fromEntries(chapters.flatMap(c => c.topics.map(t => [t.id, t])))
 const order = chapters.flatMap(c => c.topics.map(t => t.url))
-writeIfChanged(join(here, '../src/generated/dsa.json'), JSON.stringify({ tiers: index.tiers, chapters, patterns: index.patterns, groups: index.groups, topics, order }))
+writeIfChanged(join(here, '../src/generated/dsa.json'), JSON.stringify({ tiers: index.tiers, chapters, patterns: index.patterns, groups: index.groups, topics, order, plan: loadPlan(index.patterns) }))
 console.log(`dsa: ${placed.length} topics, ${index.chapters.length} chapters, ${index.patterns.length} patterns, ${served.size} images`)

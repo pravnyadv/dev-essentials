@@ -3,6 +3,7 @@
 // Problems link to https://leetcode.com/problems/<slug>/. d = E(asy) | M(edium) | H(ard).
 import { EXPLAIN } from './explain.mjs'
 import { STEPS } from './walkthroughs.mjs'
+import { EXTRA } from './studyplan.mjs'
 
 const P = (d, slug, name) => ({ d, slug, name })
 
@@ -429,6 +430,8 @@ export const GROUPS = [
   { title: 'Math & Bits', ids: ['bits', 'number-theory'] },
 ]
 
-export const PATTERNS = PATTERN_LIST.map(p => ({ ...p, what: EXPLAIN[p.id]?.[0], usedFor: EXPLAIN[p.id]?.[1], steps: STEPS[p.id] }))
+// Plan problems join their pattern's list, still ordered easy to hard.
+const withExtra = p => ({ ...p, problems: [...p.problems, ...(EXTRA[p.id] ?? []).map(([d, slug, name]) => P(d, slug, name))].sort((a, b) => 'EMH'.indexOf(a.d) - 'EMH'.indexOf(b.d)) })
+export const PATTERNS = PATTERN_LIST.map(withExtra).map(p => ({ ...p, what: EXPLAIN[p.id]?.[0], usedFor: EXPLAIN[p.id]?.[1], steps: STEPS[p.id] }))
 const missing = PATTERNS.filter(p => !p.steps || !p.what).map(p => p.id)
 if (missing.length) throw new Error('no walkthrough or explanation for: ' + missing.join(', '))

@@ -1,0 +1,150 @@
+Arrays & Hashing	contains-duplicate	Contains Duplicate	E	y	Add each number to a hash set and return true the moment one is already there. O(n).
+Arrays & Hashing	valid-anagram	Valid Anagram	E	y	Count letters of both strings in a 26-slot array or hash map and compare the counts. O(n).
+Arrays & Hashing	two-sum	Two Sum	E	y	Store each number's index in a hash map and look up target minus current. O(n).
+Arrays & Hashing	group-anagrams	Group Anagrams	M	y	Use the sorted letters (or a 26-count tuple) of each word as a hash map key.
+Arrays & Hashing	top-k-frequent-elements	Top K Frequent Elements	M	y	Count with a hash map, then bucket numbers by frequency (index = count) and read from the highest bucket. O(n).
+Arrays & Hashing	encode-and-decode-strings	Encode and Decode Strings	M	y	Prefix each string with its length and a delimiter, so decoding reads exactly that many characters.
+Arrays & Hashing	product-of-array-except-self	Product of Array Except Self	M	y	Multiply a running prefix product going right, then a running suffix product going left, with no division.
+Arrays & Hashing	valid-sudoku	Valid Sudoku	M	n	Keep a hash set per row, column and 3x3 box (box index = row/3, col/3) and reject any repeat.
+Arrays & Hashing	longest-consecutive-sequence	Longest Consecutive Sequence	M	y	Put all numbers in a set and only count upward from numbers whose predecessor is missing. O(n).
+Two Pointers	valid-palindrome	Valid Palindrome	E	y	Move two pointers inward from both ends, skipping non-alphanumeric characters and comparing lowercase letters.
+Two Pointers	two-sum-ii-input-array-is-sorted	Two Sum II - Input Array Is Sorted	M	n	Start pointers at both ends: if the sum is too big move the right one left, else move the left one right.
+Two Pointers	3sum	3Sum	M	y	Sort, fix one number, then run two pointers on the rest, skipping duplicate values. O(n^2).
+Two Pointers	container-with-most-water	Container With Most Water	M	y	Two pointers at both ends; always move the shorter wall inward, since only that can raise the area.
+Two Pointers	trapping-rain-water	Trapping Rain Water	H	n	Water above a bar is min(tallest left, tallest right) minus its height; two pointers track both maxima in O(1) space.
+Stack	valid-parentheses	Valid Parentheses	E	y	Push opening brackets on a stack; each closing bracket must match the top, and the stack ends empty.
+Stack	min-stack	Min Stack	M	n	Push each value together with the minimum so far, so the current minimum is always on top.
+Stack	evaluate-reverse-polish-notation	Evaluate Reverse Polish Notation	M	n	Push numbers on a stack; on an operator pop two, apply it (second popped is the left operand), push the result.
+Stack	generate-parentheses	Generate Parentheses	M	n	Backtrack, adding "(" while fewer than n are used and ")" only while closes are fewer than opens.
+Stack	daily-temperatures	Daily Temperatures	M	n	Keep a stack of indices with falling temperatures; a warmer day pops them and their answer is the index gap. O(n).
+Stack	car-fleet	Car Fleet	M	n	Sort cars by position nearest the target first; a car arriving later than the fleet ahead starts a new fleet.
+Stack	largest-rectangle-in-histogram	Largest Rectangle in Histogram	H	n	Keep a stack of increasing bar heights; a shorter bar pops taller ones, each giving a rectangle with its own width. O(n).
+Binary Search	binary-search	Binary Search	E	n	Keep low and high bounds, check the middle, and discard the half that cannot hold the target. O(log n).
+Binary Search	search-a-2d-matrix	Search a 2D Matrix	M	n	Treat the matrix as one sorted array of rows*cols items and binary search it, mapping index to (i/cols, i%cols).
+Binary Search	koko-eating-bananas	Koko Eating Bananas	M	n	Binary search the eating speed from 1 to the largest pile, checking whether that speed finishes within h hours.
+Binary Search	find-minimum-in-rotated-sorted-array	Find Minimum in Rotated Sorted Array	M	y	Compare mid to the right end: if mid is larger the minimum is right of it, otherwise at mid or left.
+Binary Search	search-in-rotated-sorted-array	Search in Rotated Sorted Array	M	y	At each step one half is sorted; check whether the target lies in that half and keep that half, else the other.
+Binary Search	time-based-key-value-store	Time Based Key-Value Store	M	n	Store (timestamp, value) lists per key in increasing time order and binary search for the latest timestamp not above the query.
+Binary Search	median-of-two-sorted-arrays	Median of Two Sorted Arrays	H	n	Binary search a partition point in the shorter array so every left value is at most every right value. O(log min(m,n)).
+Sliding Window	best-time-to-buy-and-sell-stock	Best Time to Buy and Sell Stock	E	y	Scan once keeping the lowest price so far and the best profit of selling today. O(n).
+Sliding Window	longest-substring-without-repeating-characters	Longest Substring Without Repeating Characters	M	y	Slide a window with a set (or last-seen index map); on a repeat move the left edge past the earlier copy.
+Sliding Window	longest-repeating-character-replacement	Longest Repeating Character Replacement	M	y	Window is valid while its length minus the highest letter count is at most k; otherwise move the left edge right.
+Sliding Window	permutation-in-string	Permutation in String	M	n	Slide a window of the pattern's length over the text and compare letter counts with the pattern's counts.
+Sliding Window	minimum-window-substring	Minimum Window Substring	H	y	Expand right until the window covers all needed letters, then shrink from the left while it still does, tracking the smallest.
+Sliding Window	sliding-window-maximum	Sliding Window Maximum	H	n	Keep a deque of indices with decreasing values; the front is the window maximum and stale or smaller indices are dropped. O(n).
+Linked List	reverse-linked-list	Reverse Linked List	E	y	Walk the list keeping prev and current, pointing each node's next at prev before moving on.
+Linked List	merge-two-sorted-lists	Merge Two Sorted Lists	E	y	Use a dummy head and repeatedly attach the smaller front node of the two lists, then append the leftover list.
+Linked List	reorder-list	Reorder List	M	y	Find the middle with slow and fast pointers, reverse the second half, then interleave the two halves.
+Linked List	remove-nth-node-from-end-of-list	Remove Nth Node From End of List	M	y	Move a fast pointer n steps ahead, then advance both; the slow one stops just before the node to remove.
+Linked List	copy-list-with-random-pointer	Copy List with Random Pointer	M	n	Map each original node to its copy in a hash map, then wire next and random pointers through the map.
+Linked List	add-two-numbers	Add Two Numbers	M	n	Add digit by digit along both lists with a carry, building the result with a dummy head. O(max(m,n)).
+Linked List	linked-list-cycle	Linked List Cycle	E	y	Move a slow pointer one step and a fast pointer two; they meet if and only if there is a cycle.
+Linked List	find-the-duplicate-number	Find the Duplicate Number	M	n	Treat values as next pointers so the array is a linked list with a cycle; Floyd's cycle start is the duplicate.
+Linked List	lru-cache	LRU Cache	M	n	Combine a hash map with a doubly linked list: move a used node to the front and evict from the tail. O(1).
+Linked List	merge-k-sorted-lists	Merge k Sorted Lists	H	y	Keep a min-heap of each list's current head and pop the smallest repeatedly. O(N log k).
+Linked List	reverse-nodes-in-k-group	Reverse Nodes in k-Group	H	n	Check k nodes remain, reverse exactly k nodes, then link the reversed group to the result of the rest.
+Trees	invert-binary-tree	Invert Binary Tree	E	y	Recursively swap each node's left and right children.
+Trees	maximum-depth-of-binary-tree	Maximum Depth of Binary Tree	E	y	Depth is 1 plus the larger depth of the two subtrees, with an empty tree as 0.
+Trees	diameter-of-binary-tree	Diameter of Binary Tree	E	n	At each node the longest path is left height plus right height; track the maximum while computing heights.
+Trees	balanced-binary-tree	Balanced Binary Tree	E	n	Compute heights bottom-up and return a failure value as soon as two subtree heights differ by more than 1. O(n).
+Trees	same-tree	Same Tree	E	y	Recurse on both trees: both empty is true, one empty or differing values is false, else compare both children.
+Trees	subtree-of-another-tree	Subtree of Another Tree	E	y	At every node of the big tree run a same-tree check against the subtree root.
+Trees	lowest-common-ancestor-of-a-binary-search-tree	Lowest Common Ancestor of a Binary Search Tree	M	y	From the root go left if both values are smaller, right if both are larger; the first split point is the answer.
+Trees	binary-tree-level-order-traversal	Binary Tree Level Order Traversal	M	y	Breadth-first search with a queue, processing exactly the current queue size as one level each round.
+Trees	binary-tree-right-side-view	Binary Tree Right Side View	M	n	Do a level-order traversal and keep the last node seen on each level.
+Trees	count-good-nodes-in-binary-tree	Count Good Nodes in Binary Tree	M	n	DFS passing down the maximum value on the path; a node is good if its value is at least that maximum.
+Trees	validate-binary-search-tree	Validate Binary Search Tree	M	y	DFS passing a valid (low, high) range to each node, tightening it as you go left or right.
+Trees	kth-smallest-element-in-a-bst	Kth Smallest Element in a BST	M	y	An in-order traversal visits values in sorted order, so stop at the kth node visited.
+Trees	construct-binary-tree-from-preorder-and-inorder-traversal	Construct Binary Tree from Preorder and Inorder Traversal	M	y	The first preorder item is the root; its position in inorder splits the left and right subtrees. Use a map for lookups.
+Trees	binary-tree-maximum-path-sum	Binary Tree Maximum Path Sum	H	y	DFS returning the best downward path from each node, ignoring negatives, while updating a global best of left plus node plus right.
+Trees	serialize-and-deserialize-binary-tree	Serialize and Deserialize Binary Tree	H	y	Write a preorder traversal with a marker for null children, then rebuild by consuming the same sequence recursively.
+Heap / Priority Queue	kth-largest-element-in-a-stream	Kth Largest Element in a Stream	E	n	Keep a min-heap of size k; its top is the kth largest, and each new value is pushed then the smallest popped.
+Heap / Priority Queue	last-stone-weight	Last Stone Weight	E	n	Use a max-heap: pop the two heaviest, push their difference if nonzero, repeat until at most one remains.
+Heap / Priority Queue	k-closest-points-to-origin	K Closest Points to Origin	M	n	Keep a max-heap of size k by squared distance, dropping the farthest point when it grows past k. O(n log k).
+Heap / Priority Queue	kth-largest-element-in-an-array	Kth Largest Element in an Array	M	n	Keep a min-heap of size k, or use quickselect for O(n) average time.
+Heap / Priority Queue	task-scheduler	Task Scheduler	M	n	The most frequent task sets the layout: (maxCount-1)*(n+1) plus the number of tasks sharing that count, or the task total if larger.
+Heap / Priority Queue	design-twitter	Design Twitter	M	n	Store each user's tweets with timestamps and follow sets, then merge the latest tweets of the user and followees with a heap.
+Heap / Priority Queue	find-median-from-data-stream	Find Median from Data Stream	H	y	Keep a max-heap of the lower half and a min-heap of the upper half, balanced; the median is at the tops.
+Backtracking	subsets	Subsets	M	n	Backtrack with an include or skip choice per element, recording the current list at every step. 2^n results.
+Backtracking	combination-sum	Combination Sum	M	y	Backtrack from a start index, allowing the same number again, and stop when the remaining target hits 0 or goes negative.
+Backtracking	permutations	Permutations	M	n	Backtrack by choosing any unused element for each position (used flags or swapping), recording when the length equals n.
+Backtracking	subsets-ii	Subsets II	M	n	Sort first, then at each level skip a number equal to the previous one so duplicate subsets never form.
+Backtracking	combination-sum-ii	Combination Sum II	M	n	Sort, use each number once by moving the start index forward, and skip equal neighbors at the same level to avoid duplicates.
+Backtracking	word-search	Word Search	M	y	DFS from each cell matching the next letter, marking cells visited during the path and unmarking when backtracking.
+Backtracking	palindrome-partitioning	Palindrome Partitioning	M	n	Backtrack over cut positions, only recursing on a prefix that is a palindrome; the check can be precomputed.
+Backtracking	letter-combinations-of-a-phone-number	Letter Combinations of a Phone Number	M	n	Backtrack digit by digit, trying each letter mapped to that digit and appending to the current string.
+Backtracking	n-queens	N-Queens	H	n	Place one queen per row, tracking used columns and both diagonals (row+col, row-col) in sets to prune.
+Tries	implement-trie-prefix-tree	Implement Trie (Prefix Tree)	M	y	Each node holds a child map per letter and an end-of-word flag; insert, search and prefix check walk the letters.
+Tries	design-add-and-search-words-data-structure	Design Add and Search Words Data Structure	M	y	Use a trie; for a "." wildcard, recursively try every child at that position.
+Tries	word-search-ii	Word Search II	H	y	Build a trie of the words and DFS the grid once, following trie edges to prune and collect matches.
+Graphs	number-of-islands	Number of Islands	M	y	Scan the grid; on each unvisited land cell run DFS or BFS to mark its island and count one. O(rows*cols).
+Graphs	max-area-of-island	Max Area of Island	M	n	DFS each land cell, returning 1 plus the sizes of its four neighbors, marking visited; keep the maximum.
+Graphs	clone-graph	Clone Graph	M	y	DFS or BFS with a hash map from original node to its clone, creating clones on first sight and linking neighbors.
+Graphs	walls-and-gates	Walls and Gates	M	n	Start a multi-source BFS from all gates at once, filling each empty room with its distance as it is first reached.
+Graphs	rotting-oranges	Rotting Oranges	M	n	Multi-source BFS from all rotten oranges; each queue round is one minute, then check no fresh orange remains.
+Graphs	pacific-atlantic-water-flow	Pacific Atlantic Water Flow	M	y	Flood fill uphill from each ocean's border cells and return the cells reached from both oceans.
+Graphs	surrounded-regions	Surrounded Regions	M	n	Mark the O cells connected to the border by DFS, then flip every remaining O to X and restore the marked ones.
+Graphs	course-schedule	Course Schedule	M	y	Detect a cycle in the prerequisite graph with DFS states or Kahn's algorithm; you can finish only if there is none.
+Graphs	course-schedule-ii	Course Schedule II	M	n	Topological sort with Kahn's algorithm (in-degree queue); return the order if all courses are taken, else an empty list.
+Graphs	graph-valid-tree	Graph Valid Tree	M	y	A valid tree has exactly n-1 edges and is fully connected; check with union-find or one DFS for cycles.
+Graphs	number-of-connected-components-in-an-undirected-graph	Number of Connected Components in an Undirected Graph	M	y	Union-find: start with n components and subtract one for each edge that joins two different sets. Or DFS each unseen node.
+Graphs	redundant-connection	Redundant Connection	M	n	Add edges with union-find; the first edge whose endpoints are already in the same set is the redundant one.
+Graphs	word-ladder	Word Ladder	H	n	BFS over words, changing one letter at a time (wildcard buckets like h*t); the first arrival at the end word is shortest.
+Advanced Graphs	reconstruct-itinerary	Reconstruct Itinerary	H	n	Hierholzer's algorithm: DFS using the smallest unused destination first and add airports to the route in post-order, then reverse.
+Advanced Graphs	min-cost-to-connect-all-points	Min Cost to Connect All Points	M	n	Build a minimum spanning tree with Prim's algorithm (heap) or Kruskal's with union-find over Manhattan distances.
+Advanced Graphs	network-delay-time	Network Delay Time	M	n	Run Dijkstra from the source; the answer is the largest shortest distance, or -1 if some node is unreached.
+Advanced Graphs	swim-in-rising-water	Swim in Rising Water	H	n	Dijkstra variant where a path costs its maximum cell value; pop the cell with the lowest path maximum from a heap.
+Advanced Graphs	alien-dictionary	Alien Dictionary	H	y	Compare adjacent words to get letter order edges, then topologically sort; a cycle or an invalid prefix order means no answer.
+Advanced Graphs	cheapest-flights-within-k-stops	Cheapest Flights Within K Stops	M	n	Bellman-Ford limited to k+1 rounds, relaxing from a copy of the previous round's distances.
+1-D DP	climbing-stairs	Climbing Stairs	E	y	Ways to reach step n equal ways to n-1 plus ways to n-2, which is Fibonacci; keep two variables.
+1-D DP	min-cost-climbing-stairs	Min Cost Climbing Stairs	E	n	Best cost to reach step i is the cheaper of the previous two steps plus their costs; answer is at the top.
+1-D DP	house-robber	House Robber	M	y	At each house best = max(skip it, take it plus best from two houses back); keep two running values.
+1-D DP	house-robber-ii	House Robber II	M	y	Houses form a circle, so run House Robber twice, without the first house and without the last, and take the larger.
+1-D DP	longest-palindromic-substring	Longest Palindromic Substring	M	y	Expand around each of the 2n-1 centers while the ends match and keep the longest. O(n^2).
+1-D DP	palindromic-substrings	Palindromic Substrings	M	y	Expand around each of the 2n-1 centers and count every successful expansion as one palindrome. O(n^2).
+1-D DP	decode-ways	Decode Ways	M	y	dp[i] sums dp[i-1] if the digit is nonzero and dp[i-2] if the last two digits form 10 to 26.
+1-D DP	coin-change	Coin Change	M	y	dp[a] = 1 + the minimum of dp[a - coin] over all coins; start with dp[0] = 0 and unreachable as infinity.
+1-D DP	maximum-product-subarray	Maximum Product Subarray	M	y	Track both the maximum and minimum product ending at each index, since a negative number swaps them.
+1-D DP	word-break	Word Break	M	y	dp[i] is true if some earlier dp[j] is true and the substring from j to i is a dictionary word.
+1-D DP	longest-increasing-subsequence	Longest Increasing Subsequence	M	y	Keep a tails array and binary search where each number fits, replacing or appending; its length is the answer. O(n log n).
+1-D DP	partition-equal-subset-sum	Partition Equal Subset Sum	M	n	Needs a subset summing to total/2 (total must be even); run a 0/1 knapsack on reachable sums with a boolean set.
+2-D DP	unique-paths	Unique Paths	M	y	Paths to a cell are paths from above plus paths from the left; a one-row dp array is enough.
+2-D DP	longest-common-subsequence	Longest Common Subsequence	M	y	dp[i][j] is dp[i-1][j-1]+1 when the characters match, else the larger of dp[i-1][j] and dp[i][j-1].
+2-D DP	best-time-to-buy-and-sell-stock-with-cooldown	Best Time to Buy and Sell Stock with Cooldown	M	n	Track states held, sold and rest each day, where buying is only allowed from rest (not the day after selling).
+2-D DP	coin-change-ii	Coin Change II	M	n	Count combinations with the coins in the outer loop and amounts in the inner loop: dp[a] += dp[a - coin].
+2-D DP	target-sum	Target Sum	M	n	Count subsets: choosing a plus-set P gives P = (total + target)/2, then a counting knapsack; or memoize (index, sum).
+2-D DP	interleaving-string	Interleaving String	M	n	dp[i][j] says whether s1's first i and s2's first j characters can form s3's first i+j.
+2-D DP	longest-increasing-path-in-a-matrix	Longest Increasing Path in a Matrix	H	n	DFS from each cell with memoization, taking 1 plus the best strictly larger neighbor. O(rows*cols).
+2-D DP	distinct-subsequences	Distinct Subsequences	H	n	dp[i][j] counts ways s[:i] forms t[:j]: add dp[i-1][j] and, if characters match, dp[i-1][j-1].
+2-D DP	edit-distance	Edit Distance	M	n	dp[i][j] is dp[i-1][j-1] when characters match, else 1 plus the minimum of insert, delete or replace neighbors.
+2-D DP	burst-balloons	Burst Balloons	H	n	Interval DP choosing the last balloon burst in each range: dp[l][r] = max of nums[l-1]*nums[k]*nums[r+1] + dp[l][k-1] + dp[k+1][r].
+2-D DP	regular-expression-matching	Regular Expression Matching	H	n	dp[i][j] over string and pattern prefixes; "*" either drops the preceding pair or consumes one matching string character.
+Greedy	maximum-subarray	Maximum Subarray	M	y	Kadane's algorithm: carry the running sum, reset it to zero when it goes negative, and track the best. O(n).
+Greedy	jump-game	Jump Game	M	y	Track the farthest reachable index while scanning; if the current index is beyond it, you are stuck. O(n).
+Greedy	jump-game-ii	Jump Game II	M	n	Greedy BFS by levels: track the current range end and farthest reach, and count a jump each time you pass the end.
+Greedy	gas-station	Gas Station	M	n	If total gas is below total cost it is impossible; otherwise start just after where the running tank last went negative.
+Greedy	hand-of-straights	Hand of Straights	M	n	Count cards in a map and always start a group from the smallest remaining card, needing the next groupSize-1 values.
+Greedy	merge-triplets-to-form-target-triplet	Merge Triplets to Form Target Triplet	M	n	Keep only triplets with no value above the target, then check whether each target position is matched by some kept triplet.
+Greedy	partition-labels	Partition Labels	M	n	Record each letter's last index, extend the current part to the farthest last index seen, and cut when the scan reaches it.
+Greedy	valid-parenthesis-string	Valid Parenthesis String	M	n	Track a range [low, high] of possible open counts, treating "*" as -1, 0 or +1; valid if low can reach 0.
+Intervals	insert-interval	Insert Interval	M	y	Add intervals ending before the new one, merge all overlapping ones into it, then add the intervals starting after it.
+Intervals	merge-intervals	Merge Intervals	M	y	Sort by start, then extend the last merged interval's end if the next start overlaps it, else begin a new one.
+Intervals	non-overlapping-intervals	Non-overlapping Intervals	M	y	Sort by end and greedily keep the interval that ends earliest; count each one that overlaps the last kept as removed.
+Intervals	meeting-rooms	Meeting Rooms	E	y	Sort by start time; a person can attend all meetings if no meeting starts before the previous one ends.
+Intervals	meeting-rooms-ii	Meeting Rooms II	M	y	Sort start times and end times separately and sweep, counting how many meetings overlap at once; the peak is the answer.
+Intervals	minimum-interval-to-include-each-query	Minimum Interval to Include Each Query	H	n	Sort intervals and queries; for each query push covering intervals into a min-heap by size and pop those that ended.
+Math & Geometry	rotate-image	Rotate Image	M	y	Transpose the matrix, then reverse each row, rotating it 90 degrees clockwise in place.
+Math & Geometry	spiral-matrix	Spiral Matrix	M	y	Walk the four edges inward, shrinking top, bottom, left and right bounds after each pass.
+Math & Geometry	set-matrix-zeroes	Set Matrix Zeroes	M	y	Use the first row and column as markers for which rows and columns to zero, handling those two lines separately. O(1) space.
+Math & Geometry	happy-number	Happy Number	E	n	Repeatedly replace the number by the sum of squared digits and detect a cycle with a set or slow and fast pointers.
+Math & Geometry	plus-one	Plus One	E	n	Scan from the last digit: turn 9s into 0 and add one to the first non-9, else prepend a 1.
+Math & Geometry	powx-n	Pow(x, n)	M	n	Fast exponentiation: square the base and halve the exponent each step, inverting for a negative exponent. O(log n).
+Math & Geometry	multiply-strings	Multiply Strings	M	n	Multiply digit by digit into an array where product of digits i and j lands in positions i+j and i+j+1, handling carries.
+Math & Geometry	detect-squares	Detect Squares	M	n	Keep point counts; for a query, try each stored point on a diagonal and multiply the counts of the other two corners.
+Bit Manipulation	single-number	Single Number	E	n	XOR all numbers together; pairs cancel and the single number remains. O(n) time, O(1) space.
+Bit Manipulation	number-of-1-bits	Number of 1 Bits	E	y	Repeatedly clear the lowest set bit with n &= n-1 and count the steps.
+Bit Manipulation	counting-bits	Counting Bits	E	y	dp[i] = dp[i >> 1] + (i & 1): reuse the answer for i with its last bit dropped.
+Bit Manipulation	reverse-bits	Reverse Bits	E	y	Loop 32 times: shift the result left, add the lowest bit of n, then shift n right.
+Bit Manipulation	missing-number	Missing Number	E	y	XOR all indices 0 to n with all values, or take n(n+1)/2 minus the sum; the leftover is the missing number.
+Bit Manipulation	sum-of-two-integers	Sum of Two Integers	M	y	XOR gives the sum without carry and (a & b) << 1 the carry; repeat until carry is 0, masking to 32 bits.
+Bit Manipulation	reverse-integer	Reverse Integer	M	n	Pop the last digit with modulo and push it onto the result, checking for 32-bit overflow before each push.
