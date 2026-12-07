@@ -23,8 +23,8 @@ export const GOALS = [
   { id: 'deep', title: 'Go deep', blurb: 'Training, internals and production.' },
 ]
 
-// A category groups chapters inside a tier. It is numbered per tier in the order its chapters appear (1.1, 1.2, 2.1, ...), so one
-// category can run through both tiers (RAG in Must Know and RAG in Advanced). Chapters of a category must be listed together.
+// A category groups chapters inside a tier. Its letter is its position here (A, B, C, ...), the same in every tier, so one category
+// can run through both (E. RAG in Must Know and in Advanced). Chapters of a category must be listed together.
 export const CATEGORIES = [
   { id: 'foundations', title: 'Foundations', blurb: 'Where AI came from and how language models work.' },
   { id: 'using', title: 'Using AI', blurb: 'Prompting, everyday use and working with coding agents.' },

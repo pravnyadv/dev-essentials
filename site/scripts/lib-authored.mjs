@@ -163,14 +163,15 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, CA
     }
   }
 
-  // Each chapter's category number: its tier, then the category's position among that tier's categories ("1.5").
+  // A category's letter is its position in CATEGORIES, so it is the same in every tier. A chapter's `categoryNo` ("1E") adds its tier.
   const seen = {}
   const categoryNo = c => {
+    const at = CATEGORIES.findIndex(k => k.id === c.category)
+    if (at < 0) errors.push(`chapter ${c.id}: unknown category ${c.category}`)
     const ids = (seen[c.tier] ??= [])
-    if (!CATEGORIES.some(k => k.id === c.category)) errors.push(`chapter ${c.id}: unknown category ${c.category}`)
     if (!ids.includes(c.category)) ids.push(c.category)
     else if (ids.at(-1) !== c.category) errors.push(`chapter ${c.id}: category ${c.category} chapters must be listed together`)
-    return `${c.tier}.${ids.indexOf(c.category) + 1}`
+    return `${c.tier}${String.fromCharCode(65 + at)}`
   }
   const chapters = CHAPTERS.map(c0 => {
     const c = CATEGORIES.length ? { ...c0, categoryNo: categoryNo(c0) } : c0
@@ -196,7 +197,7 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, CA
     for (const t of Object.values(topics)) for (const r of t.resources) (library[r.url] ??= { ...r, topics: [] }).topics.push({ title: t.title, url: t.url })
     if (errors.length) { console.error(errors.join('\n')); process.exit(1) }
 
-    const categories = chapters.filter((c, i) => c.categoryNo && chapters.findIndex(d => d.categoryNo === c.categoryNo) === i).map(c => ({ no: c.categoryNo, tier: c.tier, ...CATEGORIES.find(k => k.id === c.category) }))
+    const categories = chapters.filter((c, i) => c.categoryNo && chapters.findIndex(d => d.categoryNo === c.categoryNo) === i).map(c => ({ no: c.categoryNo, letter: c.categoryNo.slice(1), tier: c.tier, ...CATEGORIES.find(k => k.id === c.category) }))
     writeGenerated(out, pageTree({
       tiers: TIERS,
       categories,

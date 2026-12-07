@@ -16,7 +16,7 @@ export function pageTree({ tiers, chapters, nav, page, categories = [] }) {
     rootPages.push(`---${tier.id}. ${categories.length ? tier.title.toUpperCase() : tier.title}---`)
     let at = null
     for (const c of chapters.filter(c => c.tier === tier.id)) {
-      if (c.categoryNo && c.categoryNo !== at) rootPages.push(`---${c.categoryNo} ${categories.find(k => k.no === c.categoryNo).title}---`)
+      if (c.categoryNo && c.categoryNo !== at) rootPages.push(`---${c.categoryNo.slice(1)}. ${categories.find(k => k.no === c.categoryNo).title}---`)
       at = c.categoryNo
       rootPages.push(c.id)
       const pages = c.topics.map(page)

@@ -47,7 +47,7 @@ export default function Dashboard({ tiers, chapters, categories = [], eyebrow, t
               <div key={k?.no ?? 'all'} className="mt-8 first:mt-0">
                 {k && (
                   <div className="mb-3">
-                    <SectionHeading level={3}><span className="tabular-nums text-fd-muted-foreground">{k.no}</span> {k.title}</SectionHeading>
+                    <SectionHeading level={3}><span className="tabular-nums text-fd-muted-foreground">{k.letter}.</span> {k.title}</SectionHeading>
                     <p className="mt-0.5 text-sm text-fd-muted-foreground">{k.blurb}</p>
                   </div>
                 )}
