@@ -31,7 +31,7 @@ const protect = new RegExp(String.raw`(\[[^\]]*\]\([^)]*\)|` + '`[^`]*`' + Strin
 const mdxText = t => t.replace(/</g, '&lt;').replace(/[{}]/g, c => '\\' + c).replace(/\\\$/g, '$')
 const span = part => (part.startsWith('$') ? `<Formula inline tex={${JSON.stringify(part.slice(1, -1))}} />` : part)
 
-export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, STYLES = {}, LESSON_STYLES = {} }, { imported } = {}) {
+export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, CATEGORIES = [], STYLES = {}, LESSON_STYLES = {} }, { imported } = {}) {
   const authored = join(here, `../authored/${name}`)
   const out = join(here, `../content/${name}`)
   const errors = []
@@ -163,7 +163,18 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, ST
     }
   }
 
-  const chapters = CHAPTERS.map(c => {
+  // A category's letter is its position in CATEGORIES, so it is the same in every tier. A chapter's `categoryNo` ("1E") adds its tier.
+  const seen = {}
+  const categoryNo = c => {
+    const at = CATEGORIES.findIndex(k => k.id === c.category)
+    if (at < 0) errors.push(`chapter ${c.id}: unknown category ${c.category}`)
+    const ids = (seen[c.tier] ??= [])
+    if (!ids.includes(c.category)) ids.push(c.category)
+    else if (ids.at(-1) !== c.category) errors.push(`chapter ${c.id}: category ${c.category} chapters must be listed together`)
+    return `${c.tier}${String.fromCharCode(65 + at)}`
+  }
+  const chapters = CHAPTERS.map(c0 => {
+    const c = CATEGORIES.length ? { ...c0, categoryNo: categoryNo(c0) } : c0
     if (c.imported) return { ...c, topics: imported(termsIn).map(t => ({ ...place(c, t.slug), ...t })) }
     const file = `${c.id}.md`
     const text = readFileSync(join(authored, file), 'utf8')
@@ -186,8 +197,10 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, ST
     for (const t of Object.values(topics)) for (const r of t.resources) (library[r.url] ??= { ...r, topics: [] }).topics.push({ title: t.title, url: t.url })
     if (errors.length) { console.error(errors.join('\n')); process.exit(1) }
 
+    const categories = chapters.filter((c, i) => c.categoryNo && chapters.findIndex(d => d.categoryNo === c.categoryNo) === i).map(c => ({ no: c.categoryNo, letter: c.categoryNo.slice(1), tier: c.tier, ...CATEGORIES.find(k => k.id === c.category) }))
     writeGenerated(out, pageTree({
       tiers: TIERS,
+      categories,
       chapters,
       nav: { before: [`[Dashboard](/${name})`, `[Learning map](/${name}/map)`], after: ['---Reference---', ...reference] },
       page: t => ({
@@ -199,6 +212,7 @@ export function loadTrack(name, { CHAPTERS, EXPLAINERS, TIERS, STAGES, GOALS, ST
     const slim = Object.fromEntries(Object.entries(topics).map(([id, t]) => [id, { ...t, body: undefined }]))
     writeIfChanged(join(here, `../src/generated/${name}.json`), JSON.stringify({
       tiers: TIERS, stages: STAGES, goals: GOALS,
+      categories,
       chapters: chapters.map(c => ({ ...c, topics: c.topics.map(t => slim[t.id]) })),
       topics: slim,
       order: chapters.flatMap(c => c.topics.map(t => t.url)),

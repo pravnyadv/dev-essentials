@@ -8,13 +8,16 @@ export function writeIfChanged(path, text) {
   writeFileSync(path, text)
 }
 
-// A track's Fumadocs page tree as [path, text] pairs: chapters under their tier's separator, one page per topic.
+// A track's Fumadocs page tree as [path, text] pairs: chapters under their tier's separator and, when they have one, their category's, one page per topic.
 // `nav` holds the root entries before and after the tiers. page(topic) gives { slug, ext, title, description, body }.
-export function pageTree({ tiers, chapters, nav, page }) {
+export function pageTree({ tiers, chapters, nav, page, categories = [] }) {
   const files = [], rootPages = []
   for (const tier of tiers) {
-    rootPages.push(`---${tier.id}. ${tier.title}---`)
+    rootPages.push(`---${tier.id}. ${categories.length ? tier.title.toUpperCase() : tier.title}---`)
+    let at = null
     for (const c of chapters.filter(c => c.tier === tier.id)) {
+      if (c.categoryNo && c.categoryNo !== at) rootPages.push(`---${c.categoryNo.slice(1)}. ${categories.find(k => k.no === c.categoryNo).title}---`)
+      at = c.categoryNo
       rootPages.push(c.id)
       const pages = c.topics.map(page)
       files.push([join(c.id, 'meta.json'), JSON.stringify({ title: c.title, pages: pages.map(p => p.slug) }, null, 2)])

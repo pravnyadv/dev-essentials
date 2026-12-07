@@ -12,8 +12,8 @@ const length = topics => {
 }
 
 // Track home: hero with resume link, then chapters per tier. `eyebrow` is the line above the title ({n} = topic count), `links` the secondary buttons, `children` extra sections under the chapters.
-/** @param {{ tiers: any[], chapters: any[], eyebrow: string, title: string, links: { href: string, label: string }[], children?: import('react').ReactNode }} props */
-export default function Dashboard({ tiers, chapters, eyebrow, title, links, children }) {
+/** @param {{ tiers: any[], chapters: any[], categories?: any[], eyebrow: string, title: string, links: { href: string, label: string }[], children?: import('react').ReactNode }} props */
+export default function Dashboard({ tiers, chapters, categories = [], eyebrow, title, links, children }) {
   const progress = useProgress()
   const all = chapters.flatMap(c => c.topics)
   const done = all.filter(t => progress[t.id] === 'done').length
@@ -41,14 +41,27 @@ export default function Dashboard({ tiers, chapters, eyebrow, title, links, chil
             <SectionHeading level={2}>{tier.id}. {tier.title}</SectionHeading>
             <p className="mt-1 max-w-3xl text-sm text-fd-muted-foreground">{tier.blurb}</p>
           </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {chapters.filter(c => c.tier === tier.id).map(c => {
-              const d = c.topics.filter(t => progress[t.id] === 'done').length
-              return (
-                <ProgressCard key={c.id} href={c.topics[0].url} className="!p-5" title={<span className="flex items-center gap-3"><NumberBadge n={chapters.indexOf(c) + 1} />{c.title}</span>} description={c.blurb} value={d / c.topics.length} caption={`${d}/${c.topics.length} lessons done${length(c.topics)}`} />
-              )
-            })}
-          </div>
+          {(categories.length ? categories.filter(k => k.tier === tier.id) : [null]).map(k => {
+            const group = chapters.filter(c => c.tier === tier.id && (!k || c.categoryNo === k.no))
+            return (
+              <div key={k?.no ?? 'all'} className="mt-8 first:mt-0">
+                {k && (
+                  <div className="mb-3">
+                    <SectionHeading level={3}><span className="tabular-nums text-fd-muted-foreground">{k.letter}.</span> {k.title}</SectionHeading>
+                    <p className="mt-0.5 text-sm text-fd-muted-foreground">{k.blurb}</p>
+                  </div>
+                )}
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                {group.map(c => {
+                  const d = c.topics.filter(t => progress[t.id] === 'done').length
+                  return (
+                    <ProgressCard key={c.id} href={c.topics[0].url} className="!p-5" title={<span className="flex items-center gap-3"><NumberBadge n={chapters.indexOf(c) + 1} />{c.title}</span>} description={c.blurb} value={d / c.topics.length} caption={`${d}/${c.topics.length} lessons done${length(c.topics)}`} />
+                  )
+                })}
+              </div>
+              </div>
+            )
+          })}
         </section>
       ))}
       {children}
