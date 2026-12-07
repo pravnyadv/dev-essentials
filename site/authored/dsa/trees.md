@@ -101,68 +101,6 @@ Because new children join the back, every node of one level leaves the queue bef
 # algorithms/tree/breadth-first-search | after Pseudocode
 Read every `= ø` in this pseudocode as "is not empty". The loop runs while there is a node to visit, and a child is queued only if it exists. The JavaScript below says the same with `while (!nodeQueue.isEmpty())` and `if (currentNode.left ...)`.
 
-# data-structures/tree/binary-search-tree | after Pseudocode for Basic Operations
-Searches in the tree of the picture above, built by inserting 8, 3, 10, 1, 6, 14, 4, 7, 13 in that order. Each comparison discards one whole side.
-
-| Search for | Comparisons along the way | Result |
-| --- | --- | --- |
-| 7 | 7 is less than 8, go left; 7 is greater than 3, go right; 7 is greater than 6, go right; 7 equals 7 | found |
-| 5 | 5 is less than 8, go left; 5 is greater than 3, go right; 5 is less than 6, go left; 5 is greater than 4, go right; nothing there | not found |
-
-Deleting a node depends on how many children it has, as in the `remove` pseudocode:
-
-| Node to remove | What remove does |
-| --- | --- |
-| No children (a leaf) | cut it off from its parent |
-| One child | link its parent straight to that child |
-| Two children | copy the smallest value of its right subtree into it, then remove that smaller node |
-
-The JavaScript differs from the pseudocode in two ways. `remove` throws an error for a value that is not in the tree, rather than returning false. `insert` ignores a value that is already stored, while the pseudocode places it in the right subtree.
-
-In the two-children case the pseudocode calls `remove` again for the successor, and both calls subtract 1 from `count`, so one deletion lowers `count` by 2. Treat the extra `count ← count - 1` as a bug: in a real version only the outermost call should change `count`.
-
-In `findMin` and `findMax` above, the precondition should say the root is not empty, and the last line should read `return findMin(root.left)` (and `return findMax(root.right)`), because without `return` the answer is lost when the smallest value is deeper than the first level.
-
-The JavaScript below has a related flaw. After a delete, a promoted node's `parent` link can be stale: `replaceChild` leaves it pointing at the deleted node, and `remove` sets `parent` to null on the node it was called on even when that node stays in the tree (the two-children case). Removing that node later can then return true without removing it, or leave an empty node behind. The pseudocode avoids this by finding the parent again with `findParent` each time. A production version would set `childNode.parent = parent` after `replaceChild` and would not clear `parent` on a node that stays in the tree.
-
-# data-structures/tree/binary-search-tree | before Pseudocode for Basic Operations
-```mermaid The O(log n) cost assumes a balanced shape: inserting already sorted keys builds a chain, and then a search can take n comparisons
-xychart-beta
-  x-axis "keys stored n" [7, 15, 31, 63, 127]
-  y-axis "worst comparisons" 0 --> 127
-  line "sorted insertion (chain)" [7, 15, 31, 63, 127]
-  line "balanced tree" [3, 4, 5, 6, 7]
-```
-
-# data-structures/heap | top
-A heap is a tree where every parent is ordered against its children, so the smallest (min-heap) or largest (max-heap) item always sits at the top. That gives you the best item in O(1) and lets you insert or remove in O(log n). For a million items, log n is about 20 steps.
-
-The table below compares many heap variants. You only need the Binary row for now, because that is the one the code and the examples on this page use. The other rows show that fancier heaps trade simplicity for faster insert or merge. Some entries are amortized (averaged over many calls), not per-call worst case.
-
-# data-structures/heap | before Implementation
-An array can hold a tree because the positions follow a rule. The children of the item at index i sit at 2i + 1 and 2i + 2, and its parent sits at floor((i - 1) / 2). In `2, 4, 5, 9, 7, 8` the item at index 2 (the 5) has one child, at index 5 (the 8), and index 3 (the 9) has parent index 1 (the 4).
-
-A min-heap stored as an array, starting from `2, 4, 5, 9, 7, 8`. To add 1, put it at the end and swap it upward while its parent is larger ("bubble up"):
-
-| Step | What happens | Array afterwards |
-| --- | --- | --- |
-| 1 | add 1 at the end | 2, 4, 5, 9, 7, 8, 1 |
-| 2 | parent 5 is larger than 1, swap | 2, 4, 1, 9, 7, 8, 5 |
-| 3 | parent 2 is larger than 1, swap | 1, 4, 2, 9, 7, 8, 5 |
-
-Removing the smallest item (poll) then works from the top. The last item takes the root's place and swaps downward with its smaller child ("sift down"). The root removed here is 1.
-
-| Step | What happens | Array afterwards |
-| --- | --- | --- |
-| 1 | remove root 1, move last item 5 to the root | 5, 4, 2, 9, 7, 8 |
-| 2 | 5 is larger than its smaller child 2, swap | 2, 4, 5, 9, 7, 8 |
-| 3 | 5 has only one child, 8, and 5 is not larger than 8, stop | 2, 4, 5, 9, 7, 8 |
-
-Each swap moves one level, and a heap of n items has about log2(n) levels, which is where the O(log n) cost of insert and delete comes from.
-
-# data-structures/heap | after Implementation
-One catch in the ad hoc versions: do not pass a starting array to the constructor. `new MinHeapAdhoc([3, 1, 2])` throws a TypeError, because the constructor hands `this.add` to `forEach` without binding it. Create the heap empty and call `add` for each value instead, or change that line to `heap.forEach((x) => this.add(x));`.
-
 # data-structures/priority-queue | before Code
 The code below is a min-heap that compares priorities, so the smallest priority number is served first. Four tasks are added in this order and then removed one by one:
 
@@ -224,9 +162,6 @@ Looking up a word means following one letter per step. Using the trie above:
 The number of steps is at most the length of the word asked for, however many words are stored.
 
 Every node carries a flag that says whether a stored word ends there. In the code it is `isCompleteWord`. That is how "ca" can be reached by walking the trie and still not count as a word: the walk succeeds, but the flag on that node is false. Insert, lookup and delete each cost O(L) for a word of L letters, however many words are stored, which is why tries power autocomplete: walk the typed prefix, then list what hangs below it.
-
-# data-structures/tree/binary-search-tree | after Complexity
-These O(log n) costs are for a balanced tree, where each step halves what is left. A BST does not offer access by position, so read the Access column as search. If keys arrive already sorted, the tree becomes a chain and each operation costs O(n). The chart below shows the gap.
 
 # data-structures/tree | learn
 ```quiz
@@ -308,4 +243,164 @@ A trie holding 5 million words uses too much memory. What do I check? | I check 
 video | Implement Trie (Prefix Tree) - Leetcode 208 | https://www.youtube.com/watch?v=oobqoCJlHA0 | NeetCode | Builds a trie with insert, search and startsWith
 article | Tries | https://algs4.cs.princeton.edu/52trie/ | Princeton algs4 | Trie structure and operations for strings
 tool | Trie visualization | https://www.cs.usfca.edu/~galles/visualization/Trie.html | David Galles (USFCA) | Interactive insert, find and delete in a trie
+```
+
+# data-structures/heap | replace
+A heap keeps the smallest item (a min-heap) or the largest (a max-heap) at the top, so peeking costs one array read and adding or removing costs O(log n). It holds a tree in a plain array with no pointers. Interviews ask for it whenever a problem needs the best item so far: top-k, merging sorted streams, schedulers and running medians.
+
+## The idea
+
+A heap is a complete binary tree: every level is full except the last, and the last fills from the left. That shape is why an array can hold it. The item at index i has its children at index 2i + 1 and 2i + 2, and its parent at index floor((i - 1) / 2).
+
+The rule is local: every parent is at most its children in a min-heap, or at least them in a max-heap. In `5, 8, 9, 12, 10, 14`, index 0 holds 5, indices 1 and 2 hold its children 8 and 9, and the 14 at index 5 hangs under the 9 at index 2.
+
+A job runner that always starts the job with the earliest deadline keeps jobs in a min-heap keyed by deadline. Starting the next job is a peek plus a poll, O(log n). A sorted array would read faster, but every insert would shift the whole array.
+
+## Step by step
+
+Adding 4 to that array: put it at the end, then swap it upward while its parent is larger. Each swap moves one level, and it stops when the parent is already smaller.
+
+| Step | What happens | Array afterwards |
+| --- | --- | --- |
+| 1 | append 4 at index 6; its parent is index 2, holding 9 | 5, 8, 9, 12, 10, 14, 4 |
+| 2 | 9 is larger than 4, so swap | 5, 8, 4, 12, 10, 14, 9 |
+| 3 | the new parent is index 0, holding 5, larger than 4, so swap | 4, 8, 5, 12, 10, 14, 9 |
+| 4 | index 0 has no parent, so stop | 4, 8, 5, 12, 10, 14, 9 |
+
+Removing the root (a poll) is the reverse: move the last item into the root slot, shrink the array, then swap down with the smaller child, one level per swap.
+
+| Step | What happens | Array afterwards |
+| --- | --- | --- |
+| 1 | remove 4, move the last item 9 to index 0 | 9, 8, 5, 12, 10, 14 |
+| 2 | children are 8 and 5; 5 is smaller, and 9 is larger than it, so swap | 5, 8, 9, 12, 10, 14 |
+| 3 | index 2 has one child, 14, and 9 is smaller, so stop | 5, 8, 9, 12, 10, 14 |
+
+```mermaid The array from the trace as a tree: 4 enters at index 6 and climbs through index 2 to the root, two swaps in all
+flowchart TD
+  N0[5 at index 0] --- N1[8 at index 1]
+  N0 --- N2[9 at index 2]
+  N1 --- N3[12 at index 3]
+  N1 --- N4[10 at index 4]
+  N2 --- N5[14 at index 5]
+  N2 --- N6[4 at index 6]
+  class N6 focus
+```
+
+Building a heap from n items costs O(n), not O(n log n). Sift down every index from the last parent back to 0. Half the items are leaves and never move, a quarter sink at most one level, an eighth at most two, and the sum of those costs stays under 2n. For 1,000,000 items (an invented size) that is under 2,000,000 steps, against 20,000,000 for n inserts of log n each.
+
+Top-k in a stream keeps a heap of size k, not of size n. For the k largest values, hold a min-heap whose root is the weakest current winner: when a new value beats the root, poll the root and add the new value. For 1,000,000 values and k = 3 (invented), that is about 1,000,000 times 1.6, roughly 1.6 million comparisons, and 3 slots instead of 1,000,000.
+
+## Cost
+
+| Operation | Cost | Why |
+| --- | --- | --- |
+| peek | O(1) | the best item is at index 0 |
+| add | O(log n) | sift up, one swap per level |
+| poll | O(log n) | sift down, one swap per level |
+| build from n items | O(n) | most items sit near the bottom and barely move |
+| find an arbitrary value | O(n) | the heap order does not help a search |
+| top-k of n items | O(n log k) | a heap of k items, held in place |
+
+Space is O(n) for the array, with no per-item overhead beyond the value itself.
+
+## In interviews
+
+The staples are kth largest element, k closest points, merge k sorted lists (a heap of the current head of each list), find the median from a stream (a max-heap of the lower half and a min-heap of the upper half), and task scheduler. Variants change the comparison: smallest k, largest k, or a max-heap keyed by a computed score.
+
+Name the edge cases before you code: k larger than the input, duplicates, an empty heap when polling, and one item left. The mistake people make is treating the array as sorted. Only the root is guaranteed to be the best, so the second smallest value comes from a poll, not from index 1.
+
+## Common mistake
+
+Sifting down by swapping with the first child, or with the larger child in a min-heap. Take the heap `1, 4, 6, 5, 7, 9` and poll it: the last item 9 moves to the root, leaving `9, 4, 6, 5, 7`. Swapping with the larger child gives `6, 4, 9, 5, 7`, where the 6 sits above the 4 and the property is broken. Pick the smaller child that exists instead, 4, swap, and repeat one level down, which gives `4, 5, 6, 9, 7`. Compare both children when both exist, and handle a lone left child.
+
+# data-structures/heap | learn
+```quiz
+In a min-heap stored in an array, where do the children of index 4 sit? | Indices 8 and 9 ; Indices 5 and 6 ; Indices 9 and 10 ; Indices 7 and 8 | 2 | The children of index i are at 2i + 1 and 2i + 2, so index 4 gives 9 and 10.
+Building a heap from n items by sifting down from the last parent costs what? | O(n), because most items barely move ; O(n log n), one log per item ; O(n squared), scanning the rest each time ; O(1), because leaves are skipped | 0 | Half the items are leaves, and the small costs of the rest add up to under 2n.
+You need the 3 largest values from a stream of a million numbers. Which heap do you keep? | A max-heap of all one million values ; A sorted array, re-sorted on each value ; A min-heap of all one million values ; A min-heap that holds at most 3 values | 3 | A small min-heap keeps the current winners and lets the weakest of them be replaced, so memory stays at k.
+```
+```interview
+What does a heap guarantee, and what does it not guarantee? | A heap guarantees that the best item is at the root, so peek is O(1) and add or poll is O(log n). It does not keep the array in order, so the second best item can be anywhere among the root's children. That is the trade: full order costs O(n log n) to build and O(n) to insert into, while a heap only pays for the path it touches. In a min-heap I can still get the smallest k items by polling k times.
+Why use a heap instead of a sorted array or a balanced search tree? | A sorted array gives O(1) peek but O(n) insert because the rest shifts, so it only wins when nothing changes after the sort. A balanced tree gives O(log n) for both and also supports ordered traversal and range queries, at the cost of more memory per node and more pointer chasing. A heap gives O(log n) for add and poll and nothing else, which covers top-k, schedulers and merging streams. I pick the smallest structure that supports the operations I actually need, which in an interview is usually the heap.
+A top-k endpoint returns the k largest values in a different order than the source rows, and the client treats that order as a contract. What do you check? | A heap only orders the root, so the k winners leave in no particular order and the array is not sorted. I would sort the k results once before returning them, which costs k log k and is trivial when k is small. If the client needs source order, I would return the values with their original index and sort by that instead. I would also check tie handling, since equal values can come out either way.
+```
+```resources
+video | Priority Queue Introduction | https://www.youtube.com/watch?v=wptevk0bshY | WilliamFiset | Explains priority queues and how a binary heap implements them
+article | Heap Data Structure | https://www.programiz.com/dsa/heap-data-structure | Programiz | Max and min heap with heapify, insert and delete steps
+tool | Heap visualisation | https://visualgo.net/en/heap | VisuAlgo | Animated binary heap insert, extract and heapify
+```
+
+# data-structures/tree/binary-search-tree | replace
+A binary search tree stores keys so that everything in a node's left subtree is smaller and everything in its right subtree is larger. That rule turns a lookup into a sequence of left or right choices, one per level, so a balanced tree finds a key in about log base 2 of n comparisons. Interviews use it for search, insert, delete, validation and inorder questions, and for the trap where sorted input turns every operation into O(n).
+
+## The idea
+Insert 8, 3, 10, 1, 6, 14, 4, 7 and 13 in that order. Each key walks down from the root to the first empty slot on the correct side: 8 is the root, 3 and 10 its children, 1 and 6 go under 3, 14 under 10, then 4 and 7 under 6 and 13 under 14.
+
+The inorder walk reads the left subtree, then the node, then the right subtree, which prints 1, 3, 4, 6, 7, 8, 10, 13, 14. It is sorted because everything smaller than a node is printed before it and everything larger after. Searching for 7 compares 4 times: left of 8, right of 3, right of 6, match. Searching for 5 compares 4 times and lands on an empty slot to the right of 4, which means absent.
+
+## Step by step
+Insertion and search are the same walk. Insert attaches a new node at the empty slot, and on an existing key this lesson's `insert` stores nothing and returns the node already there. `find` returns the node or null, `contains` a boolean.
+
+Deletion has three cases, and only the last one is interesting.
+
+| Node to delete | What to do | Example on the tree above |
+| --- | --- | --- |
+| A leaf | cut the link from its parent | delete 13: the left link of 14 becomes empty |
+| One child | the parent takes the child in that slot | delete 14: 10's right link becomes 13 |
+| Two children | copy the in-order successor into the node, then delete the successor | delete 3: copy 4 into it, then delete the old 4, which is a leaf |
+
+The in-order successor is the smallest key in a node's right subtree, found by following left links until one is missing. It has no left child, so removing it is one of the first two cases and delete stays at O(h).
+
+The tree above is not self-balancing. Insert 1, 2, 3, 4, 5 instead and every key lands on the right, so the tree is a chain and a search for 5 costs 5 comparisons, the O(n) case the chart below shows.
+
+```mermaid Sorted input builds a chain, so a search costs one comparison per key, while a balanced tree costs about the base 2 logarithm of n
+xychart-beta
+  x-axis "keys stored n" [7, 15, 31, 63, 127]
+  y-axis "worst comparisons" 0 --> 127
+  line "sorted insertion (chain)" [7, 15, 31, 63, 127]
+  line "balanced tree" [3, 4, 5, 6, 7]
+```
+
+## Cost
+Every operation costs the height of the tree, because each comparison discards one side. A balanced tree of n keys has height about log base 2 of n, so search, insert and delete are O(log n); random input stays close to that, and sorted input gives a chain of height n. Space is O(n) for the nodes plus O(h) for the recursion. The code's `remove` calls `find` first, so a delete walks the height twice, which changes no bound.
+
+## In interviews
+The staples are: validate a search tree, find the k-th smallest key, return the in-order successor, delete a node, and find the lowest common ancestor of two keys, which is one walk in a search tree. Variants ask for a range sum, the floor or ceiling of a key, or building the tree from a preorder list. Edge cases are an empty tree, one node, duplicate keys and deleting a root with two children. The mistake that costs the round is child-only validation.
+
+## Common mistake
+Validation with child comparisons alone accepts broken trees. Take 10 as the root with left child 5, and let 5 have right child 12. Every parent-child pair looks correct, because 5 is smaller than 10 and 12 is larger than 5, yet 12 sits in the left subtree of 10 and is larger than 10. The fix is to carry bounds down the walk: a left subtree must stay below the node's key and above the low bound it inherited, so 12 fails against 10. Start with no bounds, tighten one at each step, and use absent bounds rather than made-up extremes to avoid overflow.
+
+# data-structures/tree/binary-search-tree | learn
+```quiz
+Which check proves a binary tree is a valid search tree? | Each node's key against its two children ; Every key against low and high bounds passed down ; The sizes of the left and right subtrees ; The height of the tree on each side | 1 | A key can be smaller than its parent and still larger than the root, so only an inherited range catches it.
+What does an in-order walk of a valid search tree produce? | The keys in ascending order ; The keys in insertion order ; The keys level by level ; The keys in descending order | 0 | Left subtree, node, right subtree prints every smaller key before the node and every larger key after it.
+Which key is the in-order successor of a node? | The smallest key in its right subtree ; The largest key in its left subtree ; The median of the two subtrees ; The parent of the node | 0 | Following left links in the right subtree reaches the first key larger than the node.
+```
+```interview
+How does a binary search tree find a key, and what does the cost depend on? | At each node I compare the key with the stored value, go left when it is smaller and right when it is larger, then stop on a match or an empty slot. That is one step per level, so the cost is the height of the tree. A balanced tree of n keys is about log base 2 of n tall, which is about 20 steps for a million keys. A tree built from sorted input is a chain, and the same search then costs n steps.
+Why choose a binary search tree over a hash map? | A hash map answers one exact key in O(1) on average but keeps no order. A search tree keeps the keys ordered, so it also answers ranges, the next key above a value, and sorted iteration. The price is O(log n) per operation and the need to stay balanced. For point lookups only, I take the hash map.
+A validator accepts a tree that is not a valid search tree. What did I miss? | The usual bug is comparing a node only with its two children. A node can be smaller than its parent and still larger than a grandparent higher up, and the child comparison never sees that. I pass a low and a high bound down the recursion, tighten one bound at each step, and test the node against both. With integer keys I start from the widest possible values, or use missing bounds to dodge overflow.
+```
+```resources
+video | Binary Search Tree Removal | https://www.youtube.com/watch?v=8K7EO7s_iFE | WilliamFiset | Covers the cases for removing a node from a BST
+article | Binary Search Trees | https://algs4.cs.princeton.edu/32bst/ | Princeton algs4 | Search, insert, delete and ordered operations with Java code
+tool | Binary Search Tree visualisation | https://www.cs.usfca.edu/~galles/visualization/BST.html | David Galles | Animated insert, delete and find on a BST
+```
+
+# foundations/lowest-common-ancestor | learn
+```quiz
+In a binary search tree, when is the current node the LCA? | When both targets are smaller than it ; When both targets are larger than it ; When the targets sit on different sides ; When it has no children | 2 | That is where the two search paths separate, so no deeper node has both.
+What is the worst-case time of the plain binary tree recursion? | O(h) ; O(log n) ; O(n) ; O(n log n) | 2 | With no ordering the recursion may have to visit every node.
+A node is an ancestor of itself. What follows when q is a child of p? | The LCA is q's child ; The LCA is p itself ; The LCA is the root ; No LCA exists | 1 | p has q as a descendant and is the deepest node that has both.
+```
+```interview
+Explain the difference between the BST walk and the general recursion. | In a binary search tree I use the ordering, so I walk down one path and stop at the first node where the targets fall on different sides. That is O(h) time and needs no stack. In a plain tree there is no ordering, so I recurse into both children and return the current node only when both sides report a hit. The general version can touch every node, so it is O(n).
+When would you use parent pointers or binary lifting? | Parent pointers suit a tree where I need many ancestor queries and I can store one extra link per node. I walk up from one target, mark the path, then walk up from the other until I hit a marked node, which is O(h) per query. Binary lifting stores the 2^k-th ancestor of each node and answers in O(log n) after O(n log n) preprocessing. I reach for it when the tree is static and queries are frequent.
+Your function returns a node below the real LCA. What would you check? | I would check whether a call returns as soon as one child reports a hit, because that stops the search before the other side is known. The fix is to make both recursive calls and return the current node only when both are non-empty. I would also check the equality case, since p can be an ancestor of q and then p itself is the answer. A test with p as the parent of q catches both bugs.
+```
+```resources
+video | Lowest Common Ancestor (LCA) Problem - Eulerian path method | https://www.youtube.com/watch?v=sD1IoalFomA | WilliamFiset | Euler tour plus range minimum query with a sparse table
+video | Lowest Common Ancestor - O(logN) - Binary Lifting | https://www.youtube.com/watch?v=02zM-QoKoPg | Fluent Algorithms | Binary lifting table and query in O(log n)
+article | Lowest Common Ancestor - Binary Lifting | https://cp-algorithms.com/graph/lca_binary_lifting.html | cp-algorithms | Binary lifting explanation with code
+article | Lowest Common Ancestor - Euler tour and sparse table | https://cp-algorithms.com/graph/lca.html | cp-algorithms | LCA via Euler tour and range minimum
 ```

@@ -1,48 +1,3 @@
-# data-structures/tree/avl-tree | before Code
-The **balance factor** of a node is the height of its left subtree minus the height of its right subtree (a missing child has height 0). An AVL tree keeps every balance factor at -1, 0 or 1. Insert 1, 2, 3 in order: 1 gets a right child 2, and 2 gets a right child 3. Node 1 now has balance factor 0 - 2 = -2. The heavy side is right, and the heavy child (2) also leans right, so this is the Right-Right case. A **rotation** lifts 2 above 1: 2 becomes the top, 1 becomes its left child, 3 stays its right child. The in-order sequence is still 1, 2, 3, and the height dropped from 3 to 2. The Left-Left case is the mirror image. The "double" cases (Left-Right and Right-Left) fire when the heavy child leans the other way: first rotate the child so the lean matches, then do the single rotation.
-
-Height after inserting the keys 1, 2, 3, ... in sorted order: a plain binary search tree degrades into a list, while the AVL tree keeps its height near log2 n. A plain search tree sends every new key to the right, so after inserting 1 to 7 its height is 7. The AVL tree rotates after the third key and again as the tree leans, ending as a perfect tree of height 3.
-
-```mermaid Tree height (in nodes) after n sorted inserts: the plain tree grows with n, the AVL tree barely moves
-xychart-beta
-  x-axis "n keys inserted in order" [7, 15, 31, 63, 127]
-  y-axis "tree height" 0 --> 130
-  bar "plain BST" [7, 15, 31, 63, 127]
-  bar "AVL" [3, 4, 5, 6, 7]
-```
-
-# data-structures/tree/red-black-tree | before Balancing during insertion
-Notation for the cases: **x** is the node you just inserted (always painted red). **p** is its parent, **g** is its grandparent, and the **uncle** is the other child of g, the sibling of p. Insertion only needs a repair when p is red, because then x and p are two red nodes in a row. Example: insert 10, then 5, then 15, then 1. Node 1 (x) has parent 5 (p, red), grandparent 10 (g) and uncle 15 (red). Rule for a red uncle: paint p and the uncle black and g red (g stays black if it is the root). Here that gives 10 black, 5 black, 15 black, 1 red, and the tree is valid again.
-
-# data-structures/tree/red-black-tree | before Code
-The listing below only implements insertion. Its `remove` throws an error. Deletion in a red-black tree is a longer case analysis than insertion, so it is left out here (see the Tushar Roy deletion video in the References).
-
-Each insertion paints the new node red, then repairs any red parent of a red node. The color of the uncle decides the repair.
-
-```mermaid Red-black insertion fix: a red uncle only needs recoloring, a black uncle needs rotations
-flowchart TD
-  X[New red node x] --> B{Parent p red?}
-  B -->|no| Z[Done]
-  B -->|yes| C{Uncle is red?}
-  C -->|yes| D[Recolor, repeat at g]
-  C -->|no| F{x same side as p?}
-  F -->|yes: LL or RR| G[Rotate g, recolor]
-  F -->|no: LR or RL| H[Rotate p, then g, recolor]
-  class D warn
-  class G focus
-  class H focus
-```
-
-Recoloring makes p and the uncle black and g red (g stays black if it is the root), then the same check runs at g. After either rotation case the node that ends on top becomes black and g red. A black uncle also covers a missing uncle.
-
-# data-structures/tree/avl-tree | after Code
-**Known bug in this listing.** `rotateLeftLeft` and `rotateRightRight` attach the new subtree root with `rootNode.parent.setLeft(...)` and `rootNode.parent.setRight(...)` whichever side of its parent `rootNode` was on. Insert 1, 2, 5, 3, 4 in that order and the tree ends up as 2(4(3,5),5): the key 1 vanishes and 5 appears twice. The fix is to remember whether `rootNode` was its parent's left or right child before detaching it, and reattach on that same side (the red-black code on its own page does this with `grandParentNodeIsLeft`). Treat the listing as a way to see the shape of the algorithm, not as code to copy.
-
-`remove` has a second weakness: it calls `balance` on the root only. After deleting 13, 15 and 14 from a full 15-key tree, node 12 is left with a left side of height 2 and an empty right side, and is never rotated. A correct delete walks from the removed node's parent up to the root and calls `balance` on every node on the way, as `insert` does. So the `O(log n)` promise above holds for a correct AVL tree, not for this listing.
-
-# data-structures/tree/red-black-tree | after Code
-**Known bug in this listing.** After a Left-Right or Right-Left rotation, one node loses its parent pointer. Insert 10, 30, 20, then 25: the result is 20(10 red, 30 red(25 red, -)), a red node with a red child, which the Properties section forbids. Use the listing to study the case analysis above, not as a working tree. A working version has to reset `parent` on every node it moves in a rotation.
-
 # data-structures/tree/segment-tree | top
 This lesson is about the array version of the segment tree. You have an array of numbers and you will be asked many times, "what is the sum (or minimum, or maximum) of positions i to j?" The tree stores the answer for slices of the array (the word "segment" here means a slice of positions, such as positions 0 to 2), so any query can be assembled from a few stored answers instead of scanning every position. The opening paragraph below describes a related but different structure that stores intervals; ignore it for the code on this page.
 
@@ -175,3 +130,144 @@ The filter is named after Burton Bloom, who described it in 1970 for problems wh
 
 # data-structures/bloom-filter | after Code
 These three hash functions are written for readability. The first two share the same multiplier, so their results move together, and the real false positive rate will be somewhat higher than the formula predicts. The formula assumes the k hash functions are independent, so production filters use strong, well-mixed hashes (or derive k positions from two good hashes).
+
+# data-structures/tree/avl-tree | replace
+An AVL tree is a binary search tree that keeps the heights of any node's two subtrees within one of each other and repairs a violation with a rotation. That holds the height near 1.44 times the base 2 logarithm of n, so search, insert and delete are O(log n) in the worst case. Interviews ask for the balance factor, the four rotation cases and when a hash map is better.
+
+## The idea
+The balance factor of a node is the height of its left subtree minus the height of its right subtree, with a missing child counted as 0. Only -1, 0 and 1 are allowed. Insert 1, 2, 3 in order: after two keys the tree is 1 with right child 2. The third key hangs under 2, so the right side of 1 is two levels tall and its factor is 0 - 2 = -2. The heavy child 2 also leans right, the Right-Right case, so one left rotation lifts 2 above 1 and the height falls from 3 to 2.
+
+A rotation keeps the in-order order because it only changes which of three keys sits on top. The four cases depend on the lean of the heavy child; the double cases fire when the heavy child leans the opposite way from the heavy side.
+
+| Case | Shape at the unbalanced node | Fix |
+| --- | --- | --- |
+| LL | left child is left heavy, or balanced | one right rotation at the node |
+| RR | right child is right heavy, or balanced | one left rotation at the node |
+| LR | left child is right heavy | left rotation at the child, then right at the node |
+| RL | right child is left heavy | right rotation at the child, then left at the node |
+
+Two traces. Insert 3, 2, 1: node 3 has factor 2, its left child 2 has factor 1, so LL and one right rotation makes 2 the root with 1 and 3 below. Insert 3, 1, 2: node 3 has factor 2, its child 1 has factor -1, so LR: rotate left at 1, then right at 3, and 2 lands on top.
+
+```mermaid Reading the balance factor and the lean of the heavy child is enough to pick the rotation, which is why the repair is a constant number of pointer changes
+flowchart LR
+  A["node out of balance"] --> B["factor 2: left heavy"]
+  B --> D["child 1 or 0: LL, rotate right"]
+  B --> E["child -1: LR, rotate left then right"]
+  A --> C["factor -2: right heavy"]
+  C --> F["child -1 or 0: RR, rotate left"]
+  C --> G["child 1: RL, rotate right then left"]
+  class D,F good
+  class E,G warn
+```
+
+## Step by step
+1. Insert the key as in a plain search tree.
+2. Walk up from the new node, or the parent of a removed node, updating heights and factors.
+3. At the first node with a factor of 2 or -2, apply the table's rotation for its child's lean.
+4. After an insert, stop: one rotation restores that subtree's height.
+
+A delete can break the balance at several ancestors, so its walk continues to the root. This listing balances the root only after a delete, and its single rotations reattach the new subtree root on a fixed side whatever side the old one was on. Read the code for the shape. The listing also skips the case where the heavy child has factor 0, which only arises on delete, and it names rotations by case: `rotateLeftLeft` is the right rotation for LL and `rotateRightRight` is the left rotation for RR.
+
+## Cost
+Search is O(log n) in the worst case, because the height is bounded by about 1.44 times log base 2 of n. An insert pays O(log n) for the walk and at most one rotation. A delete may rotate at every level on the way up. Space is O(n) for the nodes, one height field each, and O(log n) for the recursion.
+
+Not worth it for exact-key lookups with no ordering. A hash map gives O(1) on average, uses less memory per key and needs no rotations. The tree earns its cost when the order is the product: ranges, sorted output, the next key above a value, or a worst-case bound a hash map cannot give.
+
+## In interviews
+Usual tasks: define the balance factor, name the rotation for an insert sequence, draw the tree after inserting 1 to 7 in order, and argue the height bound. The comparison question is AVL against red-black: AVL is shorter, which suits read-heavy work, while red-black rotates less, which suits write-heavy maps. Edge cases are duplicate keys, a delete needing several rotations, and a heavy child whose own factor is 0. The mistake is rotating the wrong node or skipping the height updates, so the next check reads stale numbers.
+
+## Common mistake
+A double case needs the rotation at the child first. Insert 3, 1, 2 and rotate right at 3 straight away: 1 becomes the root, 3 its right child with 2 below, and the tree is as lopsided as before. The fix is to read the child's factor first. A negative factor on the left child of a left-heavy node means LR, so rotate left at the child to line the leans up, then rotate right at the node, and the middle key (2 here) lands on top.
+
+# data-structures/tree/avl-tree | learn
+```quiz
+How is the balance factor of a node defined? | Right subtree height minus left subtree height ; Number of nodes on the left minus the right ; Left subtree height minus right subtree height ; Height of the tree minus the depth of the node | 2 | An AVL tree keeps left height minus right height at -1, 0 or 1.
+Insert 1, then 2, then 3 into an empty AVL tree. Which key is the root afterwards? | 1 ; 2 ; 3 ; 1, with 2 and 3 as children | 1 | The third insert leaves node 1 two levels heavier on the right, so one left rotation lifts 2 to the root.
+Which is the tightest bound on the height of an AVL tree holding n keys? | Exactly log base 2 of n ; At most half of n ; At most twice log base 2 of n ; At most about 1.44 times log base 2 of n | 3 | The height bound comes from the smallest possible AVL tree of a given height, and it sits about 1.44 times the logarithm.
+```
+```interview
+What does an AVL tree keep track of to stay balanced? | Each node keeps the heights of its subtrees, or enough to derive them, and the balance factor is left height minus right height. After an insert or delete I walk back up and check that factor. Outside -1 to 1, the node is rotated and the heights are fixed as the rotation runs. That keeps the height of the whole tree close to log base 2 of n.
+An AVL tree or a hash map for a read-heavy index? | The hash map wins on a single exact lookup, at O(1) on average, and uses less memory per key. The AVL tree keeps keys sorted, so it also answers ranges and neighbours, and it holds O(log n) in the worst case where a hash map can degrade. If the workload is range scans and ordered iteration, the AVL tree is the fit. If it is point lookups only, I would not pay for rotations.
+Inserts into my AVL tree get slow after a while. What do I check? | I check that heights are updated inside each rotation, because stale heights make the balance checks useless and can turn the tree into a list. I also count rotations, since an insert needs at most one rotation and a count well above that means the wrong node is being checked. A lost parent link after a rotation shows up as a missing subtree or a walk that never reaches the root. A test that inserts sorted keys and asserts the height stays logarithmic finds all three.
+```
+```resources
+video | AVL tree insertion | https://www.youtube.com/watch?v=1QSYxIKXXP4 | WilliamFiset | Shows balance factors and the rotations used after insertion
+article | AVL Tree | https://www.programiz.com/dsa/avl-tree | Programiz | Rotations, balance factor and insert and delete with code
+tool | AVL Tree visualisation | https://www.cs.usfca.edu/~galles/visualization/AVLtree.html | David Galles | Animated AVL insert and delete with rotations
+```
+
+# data-structures/tree/red-black-tree | replace
+A red-black tree is a binary search tree with one extra bit per node, its colour, and five rules that keep the longest root to leaf path at most twice the shortest. That gives O(log n) operations in the worst case with fewer rotations than an AVL tree, which is why `TreeMap` and the common C++ library maps use it. Interviews ask for the properties, the height bound and how a red uncle differs from a black one.
+
+## The idea
+The five properties are:
+
+1. Every node is red or black.
+2. The root is black.
+3. Every missing child is black, so the null pointers at the ends of paths count as black leaves.
+4. A red node has only black children, so two red nodes never sit in a row.
+5. Every path from a node down to a missing child holds the same number of black nodes.
+
+Insert 10, 5, 15 and 1: 10 is the black root, 5 and 15 arrive red, then 1 arrives red under red 5. The repair recolours 5 and 15 black and 10 red, then black again as root. The result is a black 10 with black children 5 and 15 and a red 1 under 5, so every path from 10 passes two black nodes.
+
+The tree stays shallow in a way a plain tree cannot. It is also a 2-3-4 tree read sideways: a black node with one red child is a 3-node, with two red children a 4-node. In that reading, recolouring is a split of an overfull node and a rotation only reshapes a node without changing the 2-3-4 tree.
+
+## Step by step
+A new node is painted red, then one repair step runs.
+
+| Step | Insert | Violation | Repair | Colours after |
+| --- | --- | --- | --- | --- |
+| 1 | 10 | none, root | paint black | 10 black |
+| 2 | 5 | parent 10 is black | none | 10 black, 5 red |
+| 3 | 15 | parent 10 is black | none | 10 black, 5 red, 15 red |
+| 4 | 1 | parent 5 is red, uncle 15 is red | recolour 5 and 15 black, 10 red, then black as root | 10 black, 5 black, 15 black, 1 red |
+
+The uncle is the parent's sibling, the grandparent's other child; its colour picks the branch.
+
+| Uncle | Repair | Rotations |
+| --- | --- | --- |
+| red | recolour parent and uncle black and the grandparent red, then repeat the check at the grandparent | none |
+| black or missing | rotate once when the node is on the same side as its parent, twice when it is on the other side, then colour the new subtree root black and the old grandparent red | one or two |
+
+Black uncle: insert 10, 5, 3. Node 3 is red under red 5, the uncle is missing, and both are left children, so one right rotation at 10 makes 5 the root, black, with red 3 and red 10 below. A missing uncle counts as black because every missing child is a black leaf.
+
+```mermaid Insertion repair: only the red-uncle branch repeats, and the black-uncle branch ends with a rotation
+flowchart TD
+  N["new node is red"] --> P["parent red?"]
+  P -->|no| D["done"]
+  P -->|yes| U["uncle red?"]
+  U -->|yes| R["recolour, repeat"]
+  U -->|no| S["same side as parent?"]
+  S -->|yes| L["rotate once"]
+  S -->|no| T["rotate twice"]
+  class R warn
+  class L,T good
+```
+
+## Cost
+Search costs the height, at most twice the base 2 logarithm of (n + 1): a tree of black height b has at least two to the power b minus one keys, so b is at most log base 2 of (n + 1), and no two reds in a row double that at most. Every operation is O(log n) in the worst case, insert and delete included.
+
+Repair work is small. An insert needs at most two rotations, because recolouring can climb the tree but a rotation ends the climb, and a delete needs at most three. Space is O(n) for the nodes and one bit per node, cheaper than an AVL height field. The price is a taller tree than AVL's and a long delete case analysis, so this listing implements insert only and its `remove` throws.
+
+## In interviews
+The properties, the height bound and the AVL comparison are the usual questions. A common task is to insert a short sequence and repair by hand, so you need both uncle branches and the four rotation shapes. Full delete is rarely asked; if it comes up, say there are four cases that mirror insert and that the hard one is the double black node. Edge cases are inserting the root, a missing uncle and a grandparent that is the root. The mistake is recolouring the grandparent without noticing it is the root.
+
+## Common mistake
+Stopping after the recolour and leaving a red root. Insert 10, 5, 15 and 1, then stop half way: 10 is red at the top, which breaks the second property outright. The fix is to never leave the root red. The listing does this by returning early when the grandparent is the root, instead of recolouring it, by calling `makeNodeBlack` on a new root after a rotation, and with a `balance` call that returns at once when the parent is black.
+
+# data-structures/tree/red-black-tree | learn
+```quiz
+Which set of rules must a red-black tree satisfy? | Root red, leaves black, equal node counts on every path ; Every node black, heights within one level ; Root black, no red node with a red child, equal black height on every path ; Alternating colours on every root to leaf path | 2 | Those rules plus black missing children give the height bound of about twice the logarithm.
+A red-black tree can be read as a binary form of which structure? | A 2-3-4 tree ; A binary heap ; A trie of keys ; A skip list | 0 | A black node with one red child is a 3-node, and with two red children a 4-node.
+Which is the tightest bound on the height of a red-black tree holding n keys? | At most the base 2 log of n ; At most about twice the base 2 log of n ; At most half of n ; At most the square root of n | 1 | Equal black heights and no two reds in a row allow a longest path of at most twice the shortest.
+```
+```interview
+Why does a red-black tree guarantee O(log n) for every operation? | The colour rules force every path from the root to a missing child to hold the same number of black nodes. A red node cannot have a red child, so no path has two reds in a row and the longest path is at most twice the shortest. That puts the height at most twice the base 2 log of (n + 1). Every operation walks one root to leaf path, so each costs O(log n).
+Where does a red-black tree beat an AVL tree? | A red-black tree allows a looser balance, so it grows taller but needs fewer rotations. An insert needs at most two rotations and a delete at most three, while an AVL delete can rotate at every level on the way up. That makes it the better choice for write-heavy ordered maps, which is why TreeMap and the C++ library maps use it. The AVL tree still wins on lookup-heavy work, because its height is lower.
+My red-black insert passes the colour test but fails a black height check. What do I look at? | I check that a missing child is counted as a black leaf, since that is where most black height bugs hide. I check that recolouring the grandparent never leaves the root red, because the root must stay black. After a black-uncle rotation the new subtree root must be black and the old grandparent red, and the repair must stop there. Printing the colours level by level with the black count per path finds the first insert that breaks a rule.
+```
+```resources
+video | Red-black trees in 4 minutes - Intro | https://www.youtube.com/watch?v=qvZGUFHWChY | Michael Sambol | Short introduction to the red-black properties
+article | Red-Black Tree | https://www.programiz.com/dsa/red-black-tree | Programiz | Properties, rotations and insert and delete cases
+tool | Red-Black Tree visualisation | https://www.cs.usfca.edu/~galles/visualization/RedBlack.html | David Galles | Animated red-black insert and delete
+```

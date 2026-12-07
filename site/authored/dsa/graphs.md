@@ -212,67 +212,6 @@ The table above counts prerequisites. The code below does the same job a differe
 
 Linear time here means the work grows with (vertices + edges): each vertex and each arrow is handled once.
 
-# data-structures/disjoint-set | top
-A disjoint set answers one question fast: are these two items in the same group? Typical uses: finding connected parts of a graph, spotting a cycle while adding edges, and Kruskal's algorithm (it picks the cheapest edges that do not close a cycle, and this structure does the cycle check). A singleton is a group with one item. The inverse Ackermann function grows so slowly that it is at most 4 for any input you will ever have, so treat it as constant. The "Applications section" mentioned below does not exist on this page; the uses are the ones listed here.
-
-# data-structures/disjoint-set | before Code
-The speed promise at the top belongs to the compact version, `DisjointSetAdhoc.js`, which flattens paths as it searches (path compression). `DisjointSet.js` is written for clarity: it has no path compression and its rank is recomputed by counting every item under a root, so `union` slows down as sets grow. Use the compact one when you need speed (and in interviews).
-
-Note: the comment on `getRank` in `DisjointSetItem` says "ancestors", but the code counts descendants, the items below a node. That is really union by size. The compact version uses height, which is the textbook union by rank.
-
-# data-structures/disjoint-set | before Implementation
-Trace of the `DisjointSet` below on 6 items, written as the parent of each item (an item that is its own parent is a root). Rank here is the number of items below a root, as in `getRank`.
-
-| Operation | Parent of items 0 to 5 | What happened |
-| --- | --- | --- |
-| start | 0 1 2 3 4 5 | six separate sets |
-| union(0, 1) | 0 0 2 3 4 5 | root 1 goes under root 0 |
-| union(2, 3) | 0 0 2 2 4 5 | root 3 goes under root 2 |
-| union(0, 2) | 0 0 0 2 4 5 | root 2 goes under root 0 |
-| union(4, 5) | 0 0 0 2 4 4 | root 5 goes under root 4 |
-| union(5, 3) | 0 0 0 2 0 4 | root 4 has the smaller tree, so it goes under 0 |
-
-Now find(5) walks 5 to 4 to 0 and ends at root 0, so 2 steps. Items 0 and 5 are in the same set because they share root 0.
-
-Why the rank rule matters: joining 0 and 1, then 1 and 2, up to 6 and 7 (8 items). Always hanging the first root under the second builds one long chain. The rank rule keeps the tree wide.
-
-| Rule | Steps for find(0) | Steps for find(7) |
-| --- | --- | --- |
-| Always hang first root under second | 7 | 0 |
-| Smaller tree goes under larger (rank) | 0 | 1 |
-
-# algorithms/graph/dijkstra | top
-The graph used below has six nodes and these edges (they work in both directions): A-B 7, A-C 9, A-F 14, B-C 10, B-D 15, C-D 11, C-F 2, D-E 6, E-F 9. We start at A.
-
-Words used here: to "look at" a neighbor means to try to improve its distance. A vertex is "visited" only when all its neighbors have been looked at; after that its distance never changes.
-
-# algorithms/graph/dijkstra | after Step-by-step Dijkstra's algorithm example
-The 16 pictures above condensed to one row per vertex. Edges: A-B 7, A-C 9, A-F 14, B-C 10, B-D 15, C-D 11, C-F 2, D-E 6, E-F 9. Distances are listed for A, B, C, D, E, F in that order, and "-" means not reached yet.
-
-| Round | Closest unfinished vertex (distance) | Distances it improves | A B C D E F |
-| --- | --- | --- | --- |
-| 1 | A (0) | B gets 7; C gets 9; F gets 14 | 0 7 9 - - 14 |
-| 2 | B (7) | D gets 22 | 0 7 9 22 - 14 |
-| 3 | C (9) | D improves from 22 to 20; F improves from 14 to 11 | 0 7 9 20 - 11 |
-| 4 | F (11) | E gets 20 | 0 7 9 20 20 11 |
-| 5 | D (20) | no improvement | 0 7 9 20 20 11 |
-| 6 | E (20) | no improvement | 0 7 9 20 20 11 |
-
-```mermaid The shortest-path tree from A: each arrow is the last edge of the best route, and the label is its weight (arrows only show which edge gave each vertex its best distance; the real edges go both ways)
-flowchart LR
-  A -->|7| B
-  A -->|9| C
-  C -->|2| F
-  C -->|11| D
-  F -->|9| E
-  class A focus
-```
-
-Best distances: A 0, B 7, C 9, D 20, E 20, F 11. The route to E is A to C to F to E, which costs 20.
-
-Limit: every edge weight must be 0 or more. The algorithm treats the closest unfinished vertex as final, which is only safe when no later edge can make a route shorter. With a negative edge, use Bellman-Ford instead. Cost: with a priority queue the work is about (edges) x log(vertices).
-
-
 # data-structures/graph | learn
 ```quiz
 A graph has 1,000 vertices and 5,000 edges. Roughly how much space does an adjacency list need, against a matrix? | About 5,000 entries instead of 11,000 ; The same number of cells as the matrix ; About 1,000,000 entries instead of 11,000 ; About 11,000 entries instead of 1,000,000 | 3 | The list holds one entry per vertex and two per edge, so V + 2E. A matrix holds V squared cells whatever the edge count.
@@ -355,4 +294,170 @@ Deploys started running in the wrong order after I added a dependency. What do I
 video | Topological Sort Algorithm | https://www.youtube.com/watch?v=eL-KzMXSXXI | WilliamFiset | Topological ordering of a DAG using DFS
 article | Topological Sorting | https://cp-algorithms.com/graph/topological-sort.html | cp-algorithms | DFS-based topological sort with code
 tool | Topological Sort (DFS) | https://www.cs.usfca.edu/~galles/visualization/TopoSortDFS.html | David Galles (USFCA) | Animated topological sort on a directed graph
+```
+
+# data-structures/disjoint-set | replace
+A disjoint set (also called union-find) holds items split into non-overlapping groups and answers whether two items share a group in near constant time. It merges two groups just as fast. Kruskal's minimum spanning tree and cycle checks depend on it, which is why graph interviews keep asking about it.
+
+## The idea
+
+Each group is a tree stored in one array: `parent[i]` is the item directly above i, and a root points at itself. Two items share a group when walking upward from both reaches the same root. In the array `0 0 0 2 0 4`, item 5 points to 4, item 4 points to 0, and 0 is a root, so 5 belongs to 0's group. Item 3 points to 2, and 2 points to 0, so 3 belongs to that group too even though its parent is not 0. That gap between same parent and same root is where most bugs come from.
+
+Two rules make it fast. Path compression: after a find, point every item on the walked path straight at the root. Union by rank: hang the shorter tree under the taller one, and when the heights are equal, pick one root and add one to its rank. Together they keep the trees flat, so a find is a hop or two.
+
+## Step by step
+
+Six items numbered 0 to 5, starting as six roots. Each row is the parent array after the call.
+
+| Operation | Parent of 0 to 5 | What happened |
+| --- | --- | --- |
+| start | 0 1 2 3 4 5 | every item is its own root |
+| union(0, 1) | 0 0 2 3 4 5 | equal heights, so 1 goes under 0 and the rank of 0 becomes 1 |
+| union(2, 3) | 0 0 2 2 4 5 | equal heights, so 3 goes under 2 and the rank of 2 becomes 1 |
+| union(0, 2) | 0 0 0 2 4 5 | both roots have rank 1, so 2 goes under 0 and the rank of 0 becomes 2 |
+| union(4, 5) | 0 0 0 2 4 4 | equal heights, so 5 goes under 4 and the rank of 4 becomes 1 |
+| union(5, 3) | 0 0 0 2 0 4 | the root of 5 is 4 with rank 1, the root of 3 is 0 with rank 2, so the shorter tree goes under the taller |
+| find(5) | 0 0 0 2 0 0 | the walk 5 to 4 to 0 points 5 straight at 0 (4 already points there) |
+
+The last find covered two hops, and the next find(5) covers one. Without the rewrite, repeated finds on a long chain would keep paying for the chain.
+
+```mermaid The parent array as a tree after five unions: find(5) walks 5 to 4 to 0, and path compression then points 5 straight at 0
+flowchart TD
+  N0[0 root] --- N1[1]
+  N0 --- N2[2]
+  N0 --- N4[4]
+  N2 --- N3[3]
+  N4 --- N5[5]
+  class N0 focus
+  class N5 focus
+```
+
+The two uses that come up in interviews. Cycle detection: process the edges one by one and union the two ends; if the ends already share a root before the union, that edge closes a cycle. Connected components: union the ends of every edge, then count the items whose parent is themselves.
+
+## Cost
+
+| Operation | Cost | Why |
+| --- | --- | --- |
+| make a group | O(1) | one slot in the parent array |
+| find | O(alpha(n)) | compression keeps the walk to one or two hops |
+| union | O(alpha(n)) | two finds plus one pointer write |
+| count groups | O(n) | one pass over the parent array |
+
+alpha is the inverse Ackermann function, at most 4 for any n that fits in memory, so treat it as a constant. Space is O(n) for the parent array and the ranks. Dropping the rank rule lets a chain build to n levels, which makes find O(n); dropping path compression leaves find at O(log n) at best. Keep both.
+
+For 1,000,000 items (an invented size) the parent and rank arrays hold 1,000,000 numbers each, and a find after compression touches two or three of them.
+
+## In interviews
+
+The pattern appears as number of connected components, redundant connection (which edge closes a cycle), accounts merge (group rows that share an email), number of provinces, and satisfiability of equality equations. Kruskal's algorithm is the graph version: sort the edges by weight, union the ends, and skip an edge whose ends already share a root.
+
+Edge cases: an edge from an item to itself, the same edge given twice, items that never appear in any edge (each is its own group), and a graph that is already fully connected. In a matrix problem the items are usually cells, with the row and column flattened into one number.
+
+## Common mistake
+
+Comparing parent pointers instead of roots. With the array `0 0 0 2 0 4`, the test `parent[5] === parent[3]` compares 4 with 2, says no, and the code reports that 5 and 3 are in different groups when both sit under root 0. The fix is to compare `find(5)` with `find(3)`, and to have find rewrite the pointers on the way up so the next call is cheaper. The same mistake appears as always attaching the second root to the first with no height check, which lets tall chains form and slows finds.
+
+# algorithms/graph/dijkstra | replace
+Dijkstra's algorithm finds the cheapest route from one vertex to every other when no edge weight is negative. It grows a settled region from the source, always taking the closest vertex not yet settled. Interviews use it for routing and as the template for priority-queue path problems.
+
+## The idea
+
+Keep a best known distance per vertex, 0 for the source and infinity for the rest, plus which vertex gave each one its best route. Repeatedly take the unsettled vertex with the smallest distance and settle it, because that distance cannot improve any more. Then relax its edges: for each neighbour, lower its recorded distance when going through the settled vertex is cheaper.
+
+Settling is safe with non-negative weights because any other route to that vertex must leave through some unsettled vertex that is already at least as far away, and each extra edge adds zero or more. A negative edge breaks that sentence, and with it the algorithm.
+
+The example graph is invented.
+
+## Step by step
+
+| Round | Settled vertex (distance) | What changed | A | B | C | D | E |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | A (0) | B gets 4, C gets 1 | 0 | 4 | 1 | - | - |
+| 2 | C (1) | B drops from 4 to 3, D gets 6 | 0 | 3 | 1 | 6 | - |
+| 3 | B (3) | D drops from 6 to 4 | 0 | 3 | 1 | 4 | - |
+| 4 | D (4) | E gets 7 | 0 | 3 | 1 | 4 | 7 |
+| 5 | E (7) | nothing can improve | 0 | 3 | 1 | 4 | 7 |
+
+A dash means the vertex was not reached yet. The cheapest route to E is A, C, B, D, E for 1 + 2 + 1 + 3 = 7. A distance array alone gives the cost but not the path, so the code also keeps the vertex that gave each distance; walking it backwards rebuilds the route in O(V).
+
+```mermaid Five vertices, six directed edges: the cheapest route to E is A to C to B to D to E for a total of 7, not 8 through the direct road of 4 from A to B
+flowchart LR
+  A[A] -->|4| B[B]
+  A -->|1| C[C]
+  C -->|2| B
+  C -->|5| D[D]
+  B -->|1| D
+  D -->|3| E[E]
+  class A focus
+```
+
+Negative edges: with A to B 2, A to C 5 and C to B -4, B settles at 2 in the first round, and when C settles later the route costing 5 - 4 = 1 is ignored because B is already closed. The true answer is 1. Use Bellman-Ford instead: it relaxes every edge V - 1 times, costs O(V * E), accepts negative edges, and reports a negative cycle if one more round still improves something.
+
+## Cost
+
+With a binary heap, each edge is relaxed once and each improvement pushes an entry, so the work is O((V + E) log V), usually written O(E log V). Scanning an array for the closest vertex costs O(V squared), which wins on a dense graph where nearly every vertex is examined V times.
+
+Numbers, both invented. For V = 10,000 and E = 50,000 the heap does about 50,000 operations of about 14 steps, roughly 700,000, against 10,000 scans of 10,000 slots, 100,000,000. For V = 1,000 and E = 500,000 the array does about 1,000,000 steps and the heap about 5,000,000, so the array wins here.
+
+Space is O(V + E) for the graph plus O(V) for the distances and the parent vertices.
+
+## In interviews
+
+Direct questions: network delay time (how long until every node hears the signal), cheapest flights within k stops (the limit makes it Bellman-Ford or a layered graph), minimum effort path and swim in rising water (the same code with the maximum edge weight as the cost of a route). Grids with weights of 0 or 1 use a deque and stay O(V + E).
+
+State the edge cases: an unreachable target, reported as infinity rather than 0; a source with no outgoing edges; several edges between the same pair, where only the cheapest matters; zero-weight edges, which are fine; negative weights, which are not. The mistake people make is running a plain breadth-first search on a weighted graph, which is only correct when every edge has the same weight.
+
+## Common mistake
+
+Replacing the priority queue with a first in, first out queue. On the example graph, A queues B at 4 and C at 1, and B leaves first, so B settles at 4. C then finds the route of cost 3 to B, but B is already closed and the improvement is dropped. The run returns B = 4, D = 5, E = 8 instead of 3, 4 and 7. The fix is to take the smallest distance every time with a min-heap, and to skip a vertex popped after it was already settled.
+
+# data-structures/disjoint-set | learn
+```quiz
+With the parent array 0 0 0 2 0 4, which item is the root of the group holding 5? | Item 0 ; Item 4 ; Item 2 ; Item 5 | 0 | The walk goes 5 to 4 to 0, and 0 is its own parent, so 0 is the root.
+What does path compression change after a find? | It sorts the items inside the group ; It stores the group size on every item ; It points every item on the path at the root ; It removes items that are not roots | 2 | Every item on the walked path is pointed straight at the root, so the next find is a hop or two.
+Two items have different parents but the same root. What does that tell you? | They are in different groups ; One of the parents is stale ; The array is corrupt ; They are in the same group | 3 | A group is defined by its root, and the parent is only the step above.
+```
+```interview
+What does a disjoint set store, and what do the two speed tricks do? | It stores groups as a forest in one parent array, where a root points at itself. A find walks up to the root, which is how two items are compared. Path compression rewrites the walked path to point at the root, so later finds are a hop or two. Union by rank hangs the shorter tree under the taller one, so a chain cannot form, and together the operations cost near constant time. I would say that out loud in the interview, then name Kruskal as the use.
+Why compare roots instead of parents when checking whether two items are connected? | I compare roots, not parents, because a group is defined by its root. Two items in the same group can have different parents, since the parent is only the step above. With the array 0 0 0 2 0 4, items 3 and 5 have parents 2 and 4 yet both belong to 0. Comparing parents would split one group into several and report a false negative, while comparing find of each item is the only test that matches the definition of a group.
+Kruskal's run produces a spanning tree with a cycle in production. What do you check? | I would check whether the union is skipped when the two ends already share a root, because that check is what rejects an edge that would close a cycle. Then I would check the edge list for the same edge given twice, since after the first union the repeat looks like a cycle. If ranks are written to the wrong index, a union can attach a root to a node that is not a root, which corrupts the forest. A test on a small graph with a known answer, such as a four-node square, shows each of those cases quickly.
+```
+```resources
+video | Union Find - Union and Find Operations | https://www.youtube.com/watch?v=0jNmHPfA_yE | WilliamFiset | Walks through union and find on an array-backed forest
+article | Disjoint Set Union | https://cp-algorithms.com/data_structures/disjoint_set_union.html | cp-algorithms | Path compression and union by size or rank with code
+tool | Union-Find visualisation | https://visualgo.net/en/ufds | VisuAlgo | Animated union and find on disjoint sets
+```
+
+# algorithms/graph/dijkstra | learn
+```quiz
+Dijkstra has settled A, and the queue holds B at 7 and C at 4. Which vertex is settled next? | B, because it was added first ; C, because its distance is smaller ; B, because it has more edges ; Whichever arrives first | 1 | The closest unsettled vertex is the only safe choice, which is the point of the priority queue.
+Why does a negative edge break Dijkstra? | It makes the heap unstable ; It creates routes with zero cost ; A settled vertex can later become cheaper ; It removes the need for a queue | 2 | The proof that a settled distance is final assumes every extra edge adds zero or more.
+Dijkstra on a sparse graph runs in O(E log V) with which pairing? | An adjacency list with a binary heap ; An adjacency matrix with a linear scan ; An adjacency list with a FIFO queue ; An adjacency matrix with a binary heap | 0 | The heap holds the candidate distances and the list keeps the out-edges, so each edge is relaxed once.
+```
+```interview
+What does Dijkstra's algorithm compute, and how does it get there? | It finds the cheapest route from one source to every other vertex when no edge is negative. It keeps a best known distance per vertex and settles the closest unsettled one, because no later route can beat it. Each settled vertex relaxes its edges, lowering any neighbour whose current route is worse. The result is a shortest path tree, which means the distances plus the vertex that gave each one. I always state the no-negative-edges assumption before I start.
+Why choose a heap or an array scan for the closest vertex? | A binary heap on an adjacency list costs O(E log V) and is the default for sparse graphs. A linear scan over an array of distances costs O(V squared), which is better when the graph is dense, because the heap then pushes a great many entries. A Fibonacci heap improves the theory to O(E + V log V) but has a large constant and is not worth writing in an interview. I would state the density of the input before picking one.
+A route service returns a cost that is too high on some requests. Where do you look? | I would start with the queue, because a first in, first out queue settles vertices in insertion order and can close a vertex before a cheaper route to it is found, which leaves the reported cost too high. Logging each settled vertex with the distance it was closed at shows whether a vertex was closed above the value it should have had. Then I would check that every edge of a settled vertex was relaxed, since a skipped relaxation also leaves a cost too high. The fix is a min-heap keyed by distance plus a check that skips vertices already settled.
+```
+```resources
+video | Dijkstra's Shortest Path Algorithm | https://www.youtube.com/watch?v=pSqmAO-m7Lk | WilliamFiset | Explains Dijkstra with a priority queue and worked examples
+article | Dijkstra Algorithm | https://cp-algorithms.com/graph/dijkstra.html | cp-algorithms | Proof idea and implementations from dense to heap-based
+tool | Dijkstra visualisation | https://www.cs.usfca.edu/~galles/visualization/Dijkstra.html | David Galles | Step-by-step Dijkstra on a weighted graph
+```
+
+# foundations/bipartite-graph | learn
+```quiz
+What does it mean for a graph to be bipartite? | Any split into two groups, ignoring the edges ; Two sides with every edge between them ; Two sides with every edge inside one side | 1 | Every edge must cross from one side to the other, so no edge may stay inside a side.
+During the walk a neighbour already carries the same side as the current node. What follows? | The graph is a forest with no cycles ; The queue needs a second start node ; The graph has an odd cycle ; The node must be recoloured | 2 | An edge inside one side closes an odd cycle, and no two-colouring can remove it.
+The graph has three components and the first two pass. What must the code still do? | Start the walk again from each unvisited node ; Stop and return true after the first component ; Run the walk twice to confirm the result ; Sort the nodes by degree before starting | 0 | Each component needs its own start, and one bad component makes the whole graph fail.
+```
+```interview
+What makes a graph bipartite | I define it as a graph whose nodes split into two sides with every edge crossing from one side to the other. That is the same as being two-colourable, and a colouring walk is how I test it. An equivalent fact I use is that a graph is bipartite exactly when it has no odd cycle. A triangle fails and any even cycle passes.
+BFS or DFS for the colouring, and why | I use BFS by default because it assigns sides level by level and the queue keeps it iterative, so a long path cannot overflow the call stack. DFS gives the same answer with less code but recurses as deep as the component, and a path of a hundred thousand nodes throws a RangeError in JavaScript. The cost is the same either way, O of V plus E time and O of V extra space. For an edge list arriving in arbitrary order, BFS is the safer default.
+My colouring returns true on a graph with a triangle, where do I look | I look at the branch that handles a neighbour which already has a side. If the code assigns sides only to unset neighbours and never compares an already-set one, it walks the whole graph and returns true, because the conflicting edge is skipped without a word. I would add an assertion that every edge crosses before returning, which fails on the second step of a triangle. The fix is the comparison branch, and then that step reports the clash.
+```
+```resources
+video | Is Graph Bipartite? - Leetcode 785 - Python | https://www.youtube.com/watch?v=mev55LTubBY | NeetCodeIO | Two-coloring a graph with DFS or BFS
+article | Check whether a graph is bipartite | https://cp-algorithms.com/graph/bipartite-check.html | cp-algorithms | BFS coloring check with code
+article | Bipartite graph | https://en.wikipedia.org/wiki/Bipartite_graph | Wikipedia | Definition and the odd cycle characterization
 ```

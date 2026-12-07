@@ -312,3 +312,35 @@ video | Learn Counting Sort Algorithm in LESS THAN 6 MINUTES! | https://www.yout
 article | Counting Sort | https://www.programiz.com/dsa/counting-sort | Programiz | Algorithm, complexity and code
 tool | Counting Sort visualization | https://www.cs.usfca.edu/~galles/visualization/CountingSort.html | David Galles | Interactive counting sort
 ```
+
+# foundations/quickselect | learn
+```quiz
+What does one Lomuto partition of a range give you? | The median of the range ; The position of the smallest item ; The average of the two middle items ; The pivot's final sorted index | 3 | Every item left of the pivot is smaller and every item right is larger, so its index is fixed.
+For a k-th largest query on a large in-memory array, which costs the least on average? | A full sort followed by an index ; Quickselect over the array ; An insertion sort built from the back ; A binary search on the array | 1 | Quickselect averages O(n) and only orders the slice it needs.
+Numbers stream in and the service needs the k-th largest after each insert. Why is quickselect a poor choice? | It needs the array to stay sorted ; Every query may rescan the growing array ; It cannot handle duplicate values ; It only works for negative numbers | 1 | Each call can cost O(n) on a longer array, while a size k heap inserts in O(log k).
+```
+```interview
+What is quickselect and how does it avoid sorting the whole array? | Quickselect partitions around a pivot so every smaller item lands on the left and the pivot reaches its final sorted index. If that index is my target I stop. Otherwise I recurse only into the side that can contain the k-th item. That is why the average cost is linear, about 2n, instead of the n log n a full sort needs.
+When would you pick a size k heap over quickselect? | I pick the heap when the data arrives over time, because a heap handles inserts and keeps the top k without rescanning. I also pick it when I need a firm O(n log k) bound and cannot accept a bad pivot. Quickselect wins when all data is in memory and one answer is enough, since it averages O(n) and touches less. For k close to n I would usually just sort.
+You run quickselect on a sorted 10 million item array and it takes seconds. What do you check? | I would check the pivot rule first, since a last-item pivot on sorted input makes one partition strip a single item per round, which is quadratic. The second check is whether the recursion visits both sides like quicksort, which throws away the linear average. I would switch to a random or median-of-three pivot and confirm we descend into one side only. A timing run on reversed input should show the same problem, and a random pivot should flatten both.
+```
+```resources
+video | Find the k'th Largest or Smallest Element of an Array: From Sorting To Heaps To Partitioning | https://www.youtube.com/watch?v=hGK_5n81drs | Back To Back SWE | Walks from sorting and heaps to partition-based selection, the idea behind quickselect
+article | Quickselect | https://en.wikipedia.org/wiki/Quickselect | Wikipedia | Algorithm, pivot choice and average versus worst-case cost
+```
+
+# foundations/binary-search-on-answer | learn
+```quiz
+What property must canDo have for the search to work? | It must be monotone over the answer range ; It must run in constant time ; It must return the exact answer ; It must work on unsorted input | 0 | The test must flip once, so half the range can be discarded each step.
+Koko has piles 3, 6, 7, 11 and 8 hours. How many hours does speed 4 need? | 7 ; 8 ; 10 ; 11 | 1 | The hours are 1 + 2 + 2 + 3, one ceiling per pile.
+Why does the search cope with answers up to a billion? | It tests about 30 candidates ; It skips the summation step ; It starts from a known answer ; It sorts the piles first | 0 | Each round halves the range, and halving a billion about 30 times reaches one.
+```
+```interview
+How do you know a problem can be solved by binary searching the answer? | I look for a question that asks for the smallest or largest value meeting a limit, such as speed, capacity or days. Then I write the checker and ask whether passing stays passing as the candidate grows. If it does, the answer range is a line of false then true and I can halve it. The array itself does not need to be sorted, only the test has to be monotone.
+When is a different approach better than binary search on the answer? | If the answer range is tiny, a direct scan or simulation is simpler and fast enough. If the checker is expensive, for example quadratic, the log factor can still hurt and a greedy or formula solution may exist. I also check whether the problem has a closed form, such as splitting into equal sums, before adding the search. Binary search on the answer is my default when the range is huge and one check is a linear scan.
+Your version returns a value one too high on some inputs. What would you look at? | I would first test the checker against a brute force count on small inputs. Then I would check the pass branch, because hi = mid - 1 discards a midpoint that may be the answer. I would also check the starting lower bound, since a value below the true minimum can never pass and shifts the result. Finally I would confirm the loop ends on lo equal to hi and returns lo.
+```
+```resources
+video | Koko Eating Bananas - Binary Search - Leetcode 875 - Python | https://www.youtube.com/watch?v=U2SozAs9RzA | NeetCode | Moves from brute force over the answer range to binary search with a feasibility check
+article | Binary search (Binary search on the answer section) | https://cp-algorithms.com/num_methods/binary_search.html | cp-algorithms | Section on binary searching a monotonic yes or no predicate over answers
+```

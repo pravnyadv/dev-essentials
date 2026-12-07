@@ -322,3 +322,20 @@ video | Deque (Double-Ended Queue) | https://www.youtube.com/watch?v=mADBD0-QC-E
 article | Deque Data Structure | https://www.programiz.com/dsa/deque | Programiz | Operations at both ends with code
 tool | VisuAlgo: Linked List, Stack, Queue, Deque | https://visualgo.net/en/list | VisuAlgo | Includes a deque mode
 ```
+
+# foundations/monotonic-queue | learn
+```quiz
+Why is a smaller value removed from the back of the deque? | It is older than the front index ; A larger newer value stays longer ; The window never grows again ; The values are already sorted | 1 | The new value dominates it in size and in how long it remains in the window.
+What is the total time for the deque approach over n values? | O(n log k) ; O(nk) ; O(k squared) ; O(n) | 3 | Each index is pushed once and removed at most once.
+The front index equals i - k while reading index i. What do you do? | Keep it until the deque is longer than k ; Move it to the back of the deque ; Pop it, it is outside the window ; Clear the whole deque | 2 | The window now starts at i - k + 1, so that index has just expired.
+```
+```interview
+How does a monotonic deque find every sliding window maximum in linear time? | I keep indexes in a deque whose values decrease from front to back, so the front is always the maximum of the current window. When a new value arrives I pop from the back while the back value is smaller or equal, because a newer larger value will outlive it. I push the new index, then drop the front if it has left the window. Each index is pushed once and popped once, so the whole pass is linear.
+When is a heap or a sparse table a better choice than the deque? | A heap fits when the window size changes or I need more than one order statistic. It costs O(n log k), which is fine when k is small or the array is short. I stay with the deque when the window slides by one and I only need the maximum or minimum. A sparse table beats both for arbitrary static range maximum queries, since it answers each in O(1) after an O(n log n) build.
+One window near the end returns the wrong maximum. What do you check? | I would print the deque's indexes and values at that step and compare them with the window. The usual cause is an expiry test based on the deque length instead of the front index, so an old value survives. I would also check that back pops happen before the push and before the output is read. A case with equal values catches the other variant, since an equal value at the back has to go too.
+```
+```resources
+video | Sliding Window Maximum - Monotonic Queue - Leetcode 239 | https://www.youtube.com/watch?v=DfljaUwZsOk | NeetCode | Builds the monotonic deque for sliding window maximum
+article | Minimum Stack / Minimum Queue | https://cp-algorithms.com/data_structures/stack_queue_modification.html | cp-algorithms | Queue that returns its minimum in constant time, the same idea as a monotonic queue
+article | Sliding Window Maximum (Maximum of all subarrays of size k) | https://www.geeksforgeeks.org/dsa/sliding-window-maximum-maximum-of-all-subarrays-of-size-k/ | GeeksforGeeks | Deque-based solution with code
+```
