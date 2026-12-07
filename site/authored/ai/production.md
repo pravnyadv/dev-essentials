@@ -133,7 +133,7 @@ WHERE c.country = 'DE'
          AND o.created_at < DATE '2026-10-01') > 3;
 ```
 
-Before it runs, it must pass five checks. It is one SELECT statement. Both tables are on the allowlist. Your wrapper adds a row limit. It runs with a 5-second timeout under a read-only user. An EXPLAIN shows the order count uses the index on customer_id.
+Before it runs, it must pass these checks. It is one SELECT statement. Both tables are on the allowlist. Your wrapper adds a row limit. It runs with a 5-second timeout under a read-only user. An EXPLAIN shows the order count uses the index on customer_id.
 
 It returns 118. Two definitions are hiding in that number. Active means a login after 1 July, not an order in the window. More than 3 means 4 or more. Both need an owner before anyone trusts the result.
 
@@ -193,7 +193,7 @@ In a one-shot system your code runs the search, then calls the model once. In an
 ## The cost: one search against three rounds
 Invented numbers for one question. One-shot retrieval sends 4,300 input tokens (4,000 of chunks plus the instructions and question) and 300 output tokens, in one model call. It takes about 3 seconds.
 
-A three-round agent spends 600 tokens deciding to search, 2,200 tokens reading the first results and searching again, and 3,800 tokens writing the answer. That is 6,600 input tokens, 460 output tokens and three calls, about 9 seconds. The table sets them side by side.
+A three-round agent sends 600, 2,200 and 3,800 input tokens, 6,600 in total, and writes 460 output tokens across its three calls, about 9 seconds in all. The table sets them side by side.
 
 | Step | One-shot | Three-round agentic |
 |---|---|---|
@@ -210,7 +210,7 @@ GraphRAG adds an indexing stage. A model reads every chunk and extracts entities
 This helps questions that span many documents, such as "what are the main themes across these 500 reports?" A nearest-chunk search cannot answer that, because no single chunk holds the answer. The price is a model pass over the whole corpus at indexing, plus re-indexing when documents change. Entity extraction also makes mistakes, and those mistakes flow into every summary built from them. Open implementations exist, including Microsoft's GraphRAG.
 
 ## What each one costs
-Agentic RAG costs on every question: more calls, more tokens, more waiting. Its bill scales with traffic. GraphRAG costs mostly once, at indexing, and then a query that is often cheaper than an agentic loop. Its bill scales with corpus size and how often the corpus changes. A small corpus that one search handles well gets nothing from a graph and pays the indexing cost for nothing.
+Agentic RAG costs on every question: more calls, more tokens, more waiting. Its bill scales with traffic. GraphRAG costs mostly once, at indexing, and then queries whose cost depends on the mode: local queries are cheap, and global queries over many community summaries can cost as much as an agentic loop. Its bill scales with corpus size and how often the corpus changes. A small corpus that one search handles well gets nothing from a graph and pays the indexing cost for nothing.
 
 ## The decision rule
 Start with one-shot retrieval. Add query rewriting, hybrid search and a reranker where your test set shows misses. Measure with a golden set of questions and graded answers. Go agentic only when the failures need more than one lookup or more than one source. Go to a graph only when the failures are collection-wide questions that no top-k list can answer. Each step up should point at a named failure in your evals, not at a technique you want to try.
@@ -343,7 +343,7 @@ A startup's agent works well, then a customer uploads a huge file and the agent 
 A RAG system collects personal data from uploads, chat and documents. Protecting it means controlling what is embedded, where the vectors live, and every copy made along the way.
 
 ## Where personal data enters
-Personal data is any information that can identify a person: a name, email, phone number, account id or address. It arrives in uploads such as contracts, CVs and support tickets. It arrives in chat history and order numbers. It can also sit in your document set, where one customer's file names its employees. Retrieved chunks carry it into the prompt, and an answer can quote another person's details to the wrong user.
+Personal data is any information relating to an identified or identifiable person. Pseudonymised data, where a mapping table exists, still counts. Examples are a name, email, phone number, account id or address. It arrives in uploads such as contracts, CVs and support tickets. It arrives in chat history and order numbers. It can also sit in your document set, where one customer's file names its employees. Retrieved chunks carry it into the prompt, and an answer can quote another person's details to the wrong user.
 
 ## Protect the text and the vectors
 Before you embed a chunk, and before you send text to a model vendor, replace names, emails, card numbers and account ids with placeholders such as PERSON_1 or EMAIL_1. Keep the mapping in a separate table with its own access control, so the answer can be filled in on your side. Redaction drops the value for good and suits cases where the answer does not need it. Pseudonymisation keeps the link. Both cost something: a redacted chunk reads worse, and an answer about "PERSON_1's contract" is less useful. Decide per use case, and check that the redaction left the fact the user needs.
@@ -362,7 +362,7 @@ Set a retention limit for every copy. Store with every chunk the source document
 Record the request, the date and what was removed. Backups often cannot be edited, so the honest answer is "gone from backups within 30 days".
 
 ## Isolation between tenants
-Two companies on one platform must never retrieve each other's chunks. The safest layout is a separate collection or schema per tenant. A shared index with a tenant filter is acceptable only when your code adds the filter on every query and a test proves it. One forgotten filter, or one query written in a hurry, is a leak. Test by asking as tenant A for text that exists only in tenant B, and confirm zero results. Keep an access log for documents and for the vector store, so a leak can be traced to a person and a time.
+Two companies on one platform must never retrieve each other's chunks. The safest layout is a separate collection or schema per tenant. This suits a few large tenants. With many small tenants, one collection with an indexed tenant field and a tested filter is the usual layout. A shared index with a tenant filter is acceptable only when your code adds the filter on every query and a test proves it. One forgotten filter, or one query written in a hurry, is a leak. Test by asking as tenant A for text that exists only in tenant B, and confirm zero results. Keep an access log for documents and for the vector store, so a leak can be traced to a person and a time.
 
 ## Vendor terms and regions
 Read the vendor's data-use terms before sending documents. Look for whether your data trains their models, how long it is retained, which subprocessors touch it and where it is processed. Some offer a zero-retention option or a choice of region. Your promises to customers and any regional rules decide whether those terms are acceptable. Write down which documents go to which vendor, so a change of terms can be reviewed later.
@@ -371,7 +371,7 @@ Read the vendor's data-use terms before sending documents. Look for whether your
 A customer uploads a contract and later asks you to delete it.
 1. Find the document id in your documents table.
 2. Delete the file and its older versions from object storage.
-3. Delete the parsed text and every chunk row, which removes the vectors.
+3. Delete the parsed text, the chunk rows, and the vectors (in the same row, or by chunk id in the vector store).
 4. Delete cache entries tagged with those chunk ids.
 5. Redact the traces that quoted the file, or delete them.
 6. Let the backup cycle remove its copies, and note the date.
@@ -407,7 +407,7 @@ docs | NIST Privacy Framework | https://www.nist.gov/privacy-framework | NIST | 
 ```quiz
 Why treat a vector store as sensitive data? | The vectors are large and costly to keep ; Much of the source text can be recovered ; The vectors hold the API key used to build them | 1 | Research has shown that text can be reconstructed from embeddings, so a vector is not anonymous.
 A customer asks you to delete an uploaded file. What do teams often forget? | The original file in object storage ; The name of the person who uploaded ; The cache and trace copies | 2 | Cached answers and traces are extra copies, and both can hold the file's text.
-What is the safest layout for several companies on one platform? | Separate collections for each tenant ; One shared index with a tenant filter ; One index filtered by the question text | 0 | Separating the data removes the chance that a missing filter exposes another tenant.
+What is the safest layout for several companies on one platform? | Separate collections for each tenant ; One shared index with a tenant filter ; One index filtered by the question text | 0 | Separating the data removes the chance that a missing filter exposes another tenant. A shared index with a tested filter is the usual layout only when you have many small tenants.
 ```
 
 ```story
@@ -615,7 +615,7 @@ The prices are made up for illustration. The small model costs 0.20 dollars per 
 | Routing, 80 percent small | 0.11 cents | 0.11 cents | 0.25 cents |
 | Cascade, 20 percent escalate | 0.13 cents | 0.11 cents | 0.24 cents |
 
-Routing cuts the bill by about 72 percent against sending everything to the large model. The saving comes from the 80 percent of requests the small model handles, so the split matters more than the prices. The routing row includes the classifier call, which adds about 0.03 cents.
+Routing cuts the bill by about 72 percent against sending everything to the large model. The saving comes from the 80 percent of requests the small model handles, so the split matters more than the prices. The routing row includes the classifier call, which adds about 0.03 cents, so the 0.25 total includes about 0.03 cents that is not in the input and output columns.
 
 ## Latency
 A cascade pays the small model's time on every request, not just the escalated ones. Made-up timings: the small model takes 0.7 seconds, the check 0.15, and the large model 2.2. At 20 percent escalation the average is 0.7 + 0.15 + 0.2 x 2.2 = 1.29 seconds, against 2.2 for the large model alone. At 60 percent escalation it is 0.85 + 1.32 = 2.17 seconds, barely better. Measure the escalation rate before promising faster answers.
@@ -664,7 +664,7 @@ Four signals do most of the work.
 - The top retrieval score: the similarity of the best chunk to the question.
 - The gap: the difference between the best and the second-best score. A wide gap says one passage clearly won.
 - Support: whether the retrieved text actually contains the answer, which a small check model or a claim-by-claim check can test.
-- The model's own rating: the weakest of the four, because a model asked "how sure are you" tends to report high confidence even when it is wrong.
+- The model's own rating: usually the weakest of the four, because a model asked "how sure are you" often reports high confidence even when it is wrong.
 
 ## One score
 Turn each signal into a number between 0 and 1 and take a weighted sum. A simple start is half the top score, a quarter the gap and a quarter the support check. Keep the weights few and readable. Log every component, and change one weight at a time on the labelled set. The combined score is a ranking tool. What matters is where the threshold sits on it.
@@ -685,7 +685,7 @@ The numbers are invented. Each row is one question from a test set, with its top
 | 9 | 0.58 | 0.11 | Yes | Right |
 | 10 | 0.44 | 0.04 | No | Wrong |
 
-Score tracks correctness, but not perfectly. Two wrong answers sit above two right ones. No single cut-off separates them, which is why the support check earns its weight.
+Two wrong answers (rows 6 and 8) outrank right ones (rows 7 and 9), so a cut-off on the top score alone either lets in a wrong answer or sends right ones to a person. A support check catches rows 6 and 8.
 
 ## Choosing the threshold
 The table sweeps a threshold over those ten questions, treating each row as ten questions out of a hundred. Passing a question to a person costs about 2 dollars of agent time. A wrong answer costs about 10 dollars in refunds, repeat contact and lost trust. The prices are invented and the shape is what matters.
@@ -733,7 +733,7 @@ flowchart TD
 
 ```resources
 article | Building effective agents | https://www.anthropic.com/engineering/building-effective-agents | Anthropic | Where a human check belongs in a workflow.
-paper | Teaching Models to Express Their Uncertainty in Words | https://arxiv.org/abs/2205.14334 | Lin, Hilton and Evans | Models can state uncertainty, but the wording is not a calibrated score.
+paper | Teaching Models to Express Their Uncertainty in Words | https://arxiv.org/abs/2205.14334 | Lin, Hilton and Evans | Shows a model can be trained to state calibrated confidence in words. Off-the-shelf models are usually overconfident.
 docs | Ragas docs | https://docs.ragas.io/en/stable | Ragas | Measures faithfulness and context precision, which feed a confidence rule.
 article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Hamel Husain | Reading real answers to find where a rule fails.
 ```
@@ -768,13 +768,13 @@ The table shows the other side of the deal. The hit and wrong-hit counts are inv
 Lowering the threshold buys hits, and buys wrong answers with them.
 
 ## Choosing the threshold
-Similarity measures topic, not intent, so every threshold trades hits against wrong hits. Build a labelled set of 200 real questions, grouped by the answer they need. Include pairs that look alike but need different answers, such as "how do I cancel my order" and "how do I change my order". Embed them, score every pair, and find the highest score shared by a pair that needs different answers. That score is the ceiling. Sweep values below it, counting the share of questions that hit and the share of hits that were wrong. Pick the lowest threshold your wrong-hit budget allows.
+Similarity measures topic, not intent, so every threshold trades hits against wrong hits. Build a labelled set of 200 real questions, grouped by the answer they need. Include pairs that look alike but need different answers, such as "how do I cancel my order" and "how do I change my order". Embed them, score every pair, and find the highest score shared by a pair that needs different answers. That score is the floor: a threshold at or below it will serve wrong answers. Sweep values above it, counting the share of questions that hit and the share of hits that were wrong. Pick the lowest threshold your wrong-hit budget allows.
 
 ## Keying the cache
 A stored answer is valid only for the same tenant, document set, permissions and prompt version. Store all four with each entry and filter on them as part of the search. Never let the nearest match come from another customer's data and filter it out afterwards, because the answer is already chosen. When the prompt changes, drop the cache.
 
 ## Invalidation and time to live
-Answers go stale when the documents behind them change. Store a version or a hash of the source documents with each entry. Rebuild the index, bump the version, and the old entries stop matching. Add a time to live as well: a maximum age, after which the entry is deleted even if nothing looks changed. A day suits a support FAQ and a minute suits a stock level. Never cache answers that depend on the user, such as order status or balance, and never cache from data that changes between calls.
+Answers go stale when the documents behind them change. Store a version or a hash of the source documents with each entry. Rebuild the index, bump the version, and the old entries stop matching. Add a time to live as well: a maximum age, after which the entry is deleted even if nothing looks changed. A day suits a support FAQ and a minute suits a stock level. Do not cache answers that depend on the user, such as order status or balance, unless the key includes the user, and give fast-changing data a very short time to live.
 
 ## What goes wrong
 The failure that matters is a wrong hit, and it is quiet. "Can I return this?" and "How do I return this?" sit close in meaning, yet one asks for a policy and the other for a process. A low threshold serves the policy answer to the process question. The symptom is a cluster of fluent answers to the wrong question. Sample 50 hits a week and mark each right or wrong by hand. Report that number next to the hit rate, because a high hit rate alone says nothing about quality.
@@ -799,7 +799,6 @@ Reporting the hit rate without the wrong-hit rate.
 
 ```resources
 repo | GPTCache | https://github.com/zilliztech/GPTCache | Zilliz | An open-source semantic cache for model answers.
-paper | GPTCache: An Open-Source Semantic Cache for LLM Applications | https://arxiv.org/abs/2308.02490 | Bang et al. | The design of a semantic cache and the savings it reports.
 docs | Prompt caching | https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching | Anthropic | The provider-side cache this lesson contrasts with.
 repo | pgvector | https://github.com/pgvector/pgvector | pgvector | Store cached question embeddings next to their answers in Postgres.
 ```

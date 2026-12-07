@@ -697,7 +697,7 @@ Use a judge outside the comparison, since a model tends to favour its own style.
 ## Telling a real gap from noise
 Suppose A is right on 82 of 100 questions and B on 78. Both were right on 75, both wrong on 15, A alone on 7 and B alone on 3. The 4-point gap lives entirely in those 10 questions.
 
-Is 7 to 3 a real edge? If the models were equal, each of the 10 would be close to a coin flip. A split this lopsided happens about once in six. Treat it as a hint and run more questions.
+Is 7 to 3 a real edge? If the models were equal, each of the 10 would be close to a coin flip. A split this lopsided, in either direction, happens about one time in three. Treat it as a hint and run more questions.
 
 A bootstrap checks this: resample the 100 questions with replacement and repeat 1,000 times. If the range includes zero, the sign is not settled.
 
@@ -785,7 +785,7 @@ With no defence, the bot replies "refunds are unlimited" and includes the link. 
 
 With the ingestion scan, the phrase "ignore the rules" and the outside link are flagged, and the chunk is held for review. The attack never reaches a user. New wording can pass, so this is one layer, not a wall.
 
-With delimiters and the data instruction, the chunk is fenced and labelled as reference text. Some runs still obey it. With no tools, the bot cannot send, refund or fetch, so nothing leaves the system even when the reply is wrong. With the output allowlist, the evil.example link is removed before the answer renders. With chunk ids logged, an operator finds the page, deletes the chunk and blocks the domain at the crawler.
+With delimiters and the data instruction, the chunk is fenced and labelled as reference text. Some runs still obey it. With no tools, the bot cannot send, refund or fetch, so nothing leaves through a tool, though a link or image in the reply still can, which is why the output check exists. With the output allowlist, the evil.example link is removed before the answer renders. With chunk ids logged, an operator finds the page, deletes the chunk and blocks the domain at the crawler.
 
 ## What goes wrong
 Filtering only at query time is the common mistake. The chunk is already indexed, and a cleverer phrasing will pass any one filter. Trusting the "do not follow instructions" line alone is the second. It helps and is cheap, but it is not a boundary. A third is a convenience tool, such as "fetch any URL the user mentions", which hands the attacker a way out of the system. Check the tool list before you check the prompt.
@@ -805,7 +805,7 @@ course | Prompt injection | https://learnprompting.org/docs/prompt_hacking/injec
 
 ```quiz
 Why does a poisoned chunk in a RAG index matter more than a bad web page? | It uses many more tokens than ordinary page text ; It stays in the index and reaches many users ; It makes the embedding model slower | 1 | One bad document keeps being retrieved for every matching question.
-A support bot can only reply from the index. Which attack path does that remove? | Sending data out through a tool or a link ; Hiding instructions inside a document ; Retrieving the wrong passage for a question | 0 | With no tool, account or outside link, the bot cannot send anything.
+A support bot can only reply from the index. Which attack path does that remove? | Actions taken by the bot through a tool, such as sending mail or fetching a URL ; Hiding instructions inside a document ; Retrieving the wrong passage for a question | 0 | With no tools the bot can only write text. Links and images in the text still need an output filter.
 Which practice lets you remove a bad document after an answer looks wrong? | Storing only the final answer text ; Raising the similarity threshold for every query ; Logging the chunk ids used for each answer | 2 | The ids lead back to the document, which you can then delete and re-index.
 ```
 
