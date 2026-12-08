@@ -2,7 +2,7 @@
 
 dsa: 124 lessons, 17 chapters, 72910 words
 ai: 172 lessons, 27 chapters, 133077 words
-sd: 89 lessons, 15 chapters, 112068 words
+sd: 94 lessons, 15 chapters, 120079 words
 
 ## dsa
 
@@ -775,7 +775,7 @@ monitoring-and-alerts | Monitoring Types, Instrumentation and Alerts | L2 | 12m 
   h2: Five kinds of monitoring; Health Monitoring and Availability Monitoring; Performance Monitoring; Security Monitoring; Usage Monitoring; Instrumentation; Visualization and Alerts; A worked example: alerting on burn rate; What goes wrong: alert fatigue; When more monitoring is the wrong tool; Common mistake
 security-basics | Security Basics for System Design | L2 | 10m | 1015w | quiz:y | interview:3 | demo:- | after:scaling | resources:4
   h2: The basics; Who are you and what may you do; Secrets and TLS; OWASP Top 10 as a checklist; A worked example: a token that cannot be revoked; What goes wrong: the key in the repository; When these basics are the wrong tool; Common mistake
-authentication-and-authorization | Authentication and Authorization: Sessions, OAuth, Passkeys and Permissions | L3 | 14m | 1366w | quiz:y | interview:3 | demo:- | after:scaling | resources:9
+authentication-and-authorization | Authentication and Authorization: Sessions, OAuth, Passkeys and Permissions | L3 | 14m | 1374w | quiz:y | interview:3 | demo:- | after:scaling | resources:9
   h2: What a JWT carries; The four JWT mistakes; Delegated login: OAuth, PKCE and OIDC; Passkeys: a key pair per site; Permission models; A worked example: one edit request under three models; Where the checks live; What goes wrong: the token that was valid somewhere else; When a permission model is the wrong tool; Common mistake
 multi-region-and-dr | Multi-Region and Disaster Recovery | L3 | 13m | 1277w | quiz:y | interview:3 | demo:- | after:scaling | resources:5
   h2: RPO and RTO; Four strategies; Replication across regions; Active-active and conflicts; Moving traffic; Drills and failback; Split brain; A worked example: pick a strategy; What goes wrong; When it is the wrong tool; Common mistake
@@ -846,7 +846,7 @@ social-graph | Design the Data Structures for a Social Graph | L3 | 12m | 1297w 
 personal-finance | Design a Personal Finance App | L3 | 15m | 1462w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
   h2: Try it first; Requirements and estimates; API and data model; The write pipeline; A worked example: sizing the workers; Scaling the design; What goes wrong: double counting; Security of financial data; Alternatives considered; Practice the follow-ups; Common mistake
 
-### More Designs (8 lessons)
+### More Designs (13 lessons)
 notification-system | Design a Notification System | L3 | 15m | 1875w | quiz:y | interview:3 | demo:- | after:case-studies | resources:5
   h2: Use cases and constraints; Estimates; API and data model; High level design; Preferences, quiet hours and templates; Retry, dedupe and failover; A worked example: a login code during a campaign; What goes wrong: a provider degrades and duplicates appear; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
 search-autocomplete | Design Search Autocomplete | L3 | 15m | 1702w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
@@ -863,6 +863,16 @@ llm-rag-system | Design a RAG Question-Answering System | L3 | 15m | 2020w | qui
   h2: Use cases and constraints; Estimates; API and data model; High level design; Ingestion in depth; Query path in depth; Latency budget; A worked example; What goes wrong; Evals and the feedback loop; Multi-tenancy; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
 llm-gateway | Design an LLM Gateway with a Semantic Cache | L3 | 15m | 1998w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
   h2: Use cases and constraints; Estimates; API and data model; High level design; Rate limits by tokens; The cache; Routing, retries and breakers; Streaming and logging; A worked example; What goes wrong; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
+proximity-service | Design a Proximity Service | L3 | 15m | 1653w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
+  h2: Use cases and constraints; Estimates; API and data model; High level design; Choosing the index; Radius search: cells, then distance; Hot cells and sharding; Moving points; A worked example: three cell lengths for one search; What goes wrong: a hot cell expires during an event; Alternatives considered; Common mistake
+video-upload-transcoding | Design Video Upload and Transcoding | L3 | 15m | 1426w | quiz:y | interview:3 | demo:- | after:case-studies | resources:5
+  h2: Use cases and constraints; Estimates; Upload: chunks, sessions and a valet key; High level design; Playback and adaptive bitrate; Storage and cost: encode now or later; A worked example: a 10 minute upload; What goes wrong: the manifest names a missing segment; Alternatives considered; Common mistake
+search-service | Design a Search Service | L3 | 15m | 1781w | quiz:y | interview:3 | demo:- | after:case-studies | resources:8
+  h2: Use cases and constraints; Estimates; API and data model; High level design; The indexing pipeline; Near-real-time search and durability; Shards, replicas and scatter-gather; Relevance; A worked example: BM25 ranks a short document above a long one; What goes wrong: one slow shard; Reindexing without downtime; Shard count planning; Alternatives considered; Follow-up questions; Common mistake
+experiment-platform | Design an Experiment Platform | L3 | 15m | 1557w | quiz:y | interview:3 | demo:- | after:case-studies | resources:5
+  h2: Use cases and constraints; Estimates; Assignment by hashing; Layers; Feature flags and the ruleset; Exposure logging and the metric pipeline; High level design; A worked example: from a hash to a lift; What goes wrong: sample ratio mismatch; Peeking and the novelty effect; Alternatives considered; Common mistake
+collaborative-editing | Design Collaborative Editing | L3 | 15m | 1586w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
+  h2: Use cases and constraints; Estimates; API and data model; High level design; Two ways to merge: OT and CRDT; A worked example: two concurrent edits; Presence; Version history and compaction; Sharding and connections; What goes wrong: an operation is applied twice; Alternatives considered; Common mistake
 
 ### Full Systems (2 lessons)
 design-notion | Design Notion: the whole system in one map | L3 | 18m | 1567w | quiz:y | interview:3 | demo:notionmap | after:case-studies,data | resources:6
