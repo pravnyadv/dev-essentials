@@ -377,7 +377,7 @@ MCP is a standard way to plug tools and data into any compatible agent, so you w
 ## What it is
 An MCP server can offer three kinds of thing. Tools are actions the model can ask for, like read_file. Resources are data the app can read, like a file or a database row. Prompts are ready-made prompt templates the user can pick. Most servers you will meet offer mainly tools.
 
-The app you use, such as an IDE or coding agent, is the host. It contains an MCP client, the part that talks to servers and makes their tools available to the model. Servers run locally over stdio or remotely over HTTP. Existing servers, from the project's examples and from other maintainers, cover things like databases, browsers and file systems.
+The app you use, such as an IDE or coding agent, is the host. It contains an MCP client, the part that talks to servers and makes their tools available to the model. Servers run locally over stdio or remotely over HTTP (as of December 2026, the Streamable HTTP transport). Existing servers, from the project's examples and from other maintainers, cover things like databases, browsers and file systems.
 
 ## What to watch
 Every connected server adds tool descriptions to context, so a dozen servers can eat the window before work starts. Connect only what the task needs. Servers also run with real permissions, so a server you did not write is code you are trusting. Read what it can do, scope its access, and be careful when one agent can read private data and also read untrusted text, such as a web page or an email. The untrusted text can contain instructions (prompt injection), and the agent may use your other servers to follow them, for example by sending your files out. A different approach is to let the agent call tools through code it writes, which keeps unused tool definitions out of context.
@@ -406,6 +406,8 @@ sequenceDiagram
   H->>S: Forwards the call
   S-->>H: Result
 ```
+
+As of the 2026-07-28 spec, step 2 is gone. That revision removed the `initialize` handshake and protocol-level sessions, so MCP is stateless: every request carries the protocol version and the client's capabilities in its `_meta` field, and the server accepts or rejects each request on its own. A server must implement `server/discover`, which a client can call first to learn the server's supported versions, capabilities and identity. Older clients and servers still use the handshake, and a client that must talk to both can try a modern request first and fall back (spec page: Versioning and Compatibility). If a server needs state across calls, it hands out its own handle (a cart ID, say) that the model passes back as an ordinary tool argument. Servers now send change notices (such as a changed tool list) only on a long-lived `subscriptions/listen` stream the client opens.
 
 MCP is plumbing. It makes connecting easy, but it does not make the model better at choosing tools. Results still depend on how clear the descriptions are.
 
@@ -465,6 +467,8 @@ Wrapping your own tool or data source as an MCP server lets any compatible app u
 ## The architecture
 A host is the app the user runs, such as a coding agent or a chat client. Inside it, an MCP client keeps one connection to each server. A server exposes three kinds of things: tools (functions the model can call), resources (data it can read, such as files) and prompts (reusable templates). The transport carries the messages. Stdio runs the server as a local subprocess and is the simplest. Streamable HTTP serves remote servers over the network. Remote servers usually require authentication on top of it.
 
+As of the 2026-07-28 spec, Streamable HTTP is one endpoint that accepts POST. Each JSON-RPC message is its own POST, and the server answers with one JSON object or with a Server-Sent Events (SSE) stream for that request. Requests carry `MCP-Protocol-Version` and `Mcp-Method` headers (plus `Mcp-Name` for `tools/call`, `resources/read` and `prompts/get`). That revision removed the `Mcp-Session-Id` header, the GET stream and resuming a stream with `Last-Event-ID`: if a response stream breaks, the client re-sends the request as a new one. The older HTTP+SSE transport (from 2024-11-05) is deprecated, so build on Streamable HTTP. Servers must validate the `Origin` header and, when local, bind to localhost.
+
 ```mermaid The model talks to the host, the host's MCP client keeps one connection per server, and each server exposes three kinds of things
 flowchart TD
   subgraph Host[Host app]
@@ -480,7 +484,7 @@ flowchart TD
 Pick an SDK in Python or TypeScript. Define each tool with a name, a clear description and an input schema. Return concise text the model can use. Validate arguments and handle errors with messages that say what to try next. Test with the MCP Inspector, then connect it to your client. Keep the server narrow: a few well-described tools beat dozens of thin ones, since descriptions load into context.
 
 ## Safety
-A server runs with whatever access you give it. Scope credentials to the minimum, log calls, and treat every argument as untrusted input. For remote servers, use OAuth rather than static keys.
+A server runs with whatever access you give it. Scope credentials to the minimum, log calls, and treat every argument as untrusted input. For remote servers, use OAuth rather than static keys. As of the 2026-07-28 spec, clients should use Client ID Metadata Documents when the authorization server supports them, and Dynamic Client Registration is deprecated (still allowed for servers that lack the newer option). A server must not accept tokens that were not issued for it, and must not pass a client's token on to another API.
 
 ## A worked example: the shape of a small server
 Name: notes. Tool 1: search_notes(query) returns up to five matching snippets with file names. Tool 2: add_note(title, text) writes a new file (use a host that asks you to approve it). Resource: note://{id} returns one note. The server runs locally. You test it in the Inspector, then in your agent.
@@ -548,10 +552,10 @@ Add a second tool, list_notes, that returns up to 20 file names. Open the Inspec
 Giving the server broad access "just in case". Point it at one folder and nothing else.
 
 ## The code
-With the official Python SDK (`pip install mcp`, version 2 or later), a small server is a few lines. Each function marked with `@mcp.tool()` becomes a tool. Its docstring becomes the description the model reads. Older tutorials import `FastMCP` from `mcp.server.fastmcp`. Version 2 renamed it `MCPServer`, so use the import below or pin `mcp<2` for the old code.
+With the official Python SDK (`pip install mcp`, version 2 or later), a small server is a few lines. Each function marked with `@mcp.tool()` becomes a tool. Its docstring becomes the description the model reads. Older tutorials import `FastMCP` from `mcp.server.fastmcp`. Version 2 renamed it `MCPServer`, so use the import below or pin `mcp<2` for the old code. The SDK's own README imports it as `from mcp.server import MCPServer`. The TypeScript SDK (v2, which the SDK page says implements the 2026-07-28 spec) builds a server with `new McpServer({ name, version })` and `server.registerTool(name, config, handler)`.
 
 ```python
-from mcp.server.mcpserver import MCPServer
+from mcp.server import MCPServer
 from pathlib import Path
 
 mcp = MCPServer("notes")
@@ -578,6 +582,7 @@ docs | Build an MCP server | https://modelcontextprotocol.io/docs/develop/build-
 repo | MCP Python SDK | https://github.com/modelcontextprotocol/python-sdk | MCP project | Official Python SDK.
 repo | MCP TypeScript SDK | https://github.com/modelcontextprotocol/typescript-sdk | MCP project | Official TypeScript SDK.
 tool | MCP Inspector | https://github.com/modelcontextprotocol/inspector | MCP project | A visual tool to test servers.
+docs | MCP 2026-07-28 changelog | https://modelcontextprotocol.io/specification/2026-07-28/changelog | MCP project | What changed from 2025-11-25: stateless requests, no sessions, deprecations.
 docs | Build an MCP client | https://modelcontextprotocol.io/docs/develop/build-client | MCP project | The client side: connect to servers and expose their tools to a model.
 docs | Connect to local MCP servers | https://modelcontextprotocol.io/docs/develop/connect-local-servers | MCP project | Wiring a stdio server into a host app.
 docs | Connect to remote MCP servers | https://modelcontextprotocol.io/docs/develop/connect-remote-servers | MCP project | HTTP transport and authentication.
@@ -605,7 +610,7 @@ You keep your notes in a folder of text files and wish your coding agent could s
 MCP lets a host discover what a server offers. Knowing what each part does and who you are trusting keeps it safe.
 
 ## Capability discovery
-When a client connects, it asks the server what it supports. The server replies with its tools, resources and prompts, each with a description and schema. The host shows these to the model. This is why a server's descriptions are effectively prompts: whatever they say, the model reads.
+When a client connects, it asks the server what it supports. The server replies with its tools, resources and prompts, each with a description and schema. The host shows these to the model. As of the 2026-07-28 spec, list results (`tools/list` and the others) carry a `ttlMs` freshness hint and a `cacheScope`, so a client may reuse a cached list until it expires, and servers should return tools in a stable order. This is why a server's descriptions are effectively prompts: whatever they say, the model reads.
 
 ## Resources versus tools
 A resource is data the application or user attaches, such as a file or a record, identified by a URI. It is read-only context. A tool is an action the model chooses to run, with arguments, which can change things. Prefer resources for reading and tools for doing. Read-only means a resource cannot change anything. It does not mean the text is safe: if a stranger wrote it, the model can still be steered by it.
@@ -614,7 +619,7 @@ A resource is data the application or user attaches, such as a file or a record,
 You trust a server to behave as described. A malicious or compromised server can return instructions in tool results, change a tool description after you approved it, or ask for more access than it needs. Mitigate: install servers you can inspect, pin versions, scope credentials to the minimum, require approval for tools that write or send, and avoid combining a server that reads untrusted content with one that can send data out.
 
 ## Local versus remote
-A local stdio server runs on your machine with your user's permissions. Because it is a program on your machine, a bad one can read your files or run commands. A remote server runs elsewhere and usually uses OAuth, and it only receives what the client sends it. It still controls the descriptions and results the model reads, so it needs the same trust checks. Local is simpler, remote is easier to share and update.
+A local stdio server runs on your machine with your user's permissions. Because it is a program on your machine, a bad one can read your files or run commands. The spec adds that a client with one-click local setup must show the exact command and get approval first. A remote server runs elsewhere and usually uses OAuth, and it only receives what the client sends it. It still controls the descriptions and results the model reads, so it needs the same trust checks. Local is simpler, remote is easier to share and update.
 
 ## A worked example: a safer setup
 Server A reads private notes (sensitive). Server B browses the web (untrusted). Together they form a risk: a page B reads could instruct the model to send A's notes somewhere. Safer: run them in separate sessions, or add approval before any message leaves the machine. Browsing counts as a way out too, because a page can tell the model to fetch a web address with your notes inside it. Approval should cover any request to a place you did not choose, not only email.
@@ -688,7 +693,7 @@ Approving everything the first time and never looking again.
 
 ```resources
 docs | MCP server concepts | https://modelcontextprotocol.io/docs/learn/server-concepts | MCP project | Tools, resources and prompts in detail.
-docs | MCP security best practices | https://modelcontextprotocol.io/specification/draft/basic/security_best_practices | MCP project | Known attacks and recommended defenses.
+docs | MCP security best practices | https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices | MCP project | Known attacks and recommended defenses.
 article | The lethal trifecta for AI agents | https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/ | Simon Willison | The combination that makes tool-connected agents exploitable.
 ```
 
@@ -744,6 +749,8 @@ Four jobs, four different standards, and none could stand in for another. The qu
 5. The server runs it and returns the result, which goes back to the model.
 
 The model never speaks MCP. Your program does. This is why a server written once can work in many different apps.
+
+As of the 2026-07-28 spec, the first step needs no handshake (see the mcp lesson), and three features are deprecated: Roots (the client telling a server which folders it may use), Sampling (a server asking the client's model for a completion) and Logging. The changelog's suggested replacements are directories passed as tool parameters or resource URIs, direct calls to an LLM provider's API, and stderr or OpenTelemetry. Deprecated features still work for at least twelve months, but new servers should not add them. A server that needs input from the user now returns an "input required" result, and the client retries the same request with the answers.
 
 ```mermaid The model never speaks MCP: your program talks to the server and relays calls and results
 sequenceDiagram

@@ -216,39 +216,64 @@ Read the logs of twenty runs. If every run makes the same three calls in the sam
 Agents need tests of their own, and the loop needs limits for cost and steps. See [Trajectory evals for agents](/ai/docs/evals/agent-evals) and [Human approval](/ai/docs/safety/human-in-the-loop).
 
 ## The code
-The loop from the steps above, in Python. It stops when the model answers, and also after 10 steps. Tool results go back in a message with the role "user", because from the model's side your program is the one answering its request. `tools` is the list of tool definitions and `run_tool` is your function that runs one, as in the tool-use lesson.
+The loop from the steps above, in Python with the Anthropic SDK. `tools` is the list of tool definitions and `run_tool` is your function that runs one. Tool results go back in a message with the role "user", with the `tool_result` blocks first and one for every `tool_use` block, even when the tool failed. A failed tool sets `is_error` to true, and the docs advise limiting retries because the model may call the tool again.
 
 ```python
+import json
 from anthropic import Anthropic
 
 client = Anthropic()  # reads ANTHROPIC_API_KEY from the environment
+MAX_STEPS, TOKEN_BUDGET = 10, 50_000
 
-def run_agent(goal, tools, run_tool, max_steps=10):
+def run_agent(goal, tools, run_tool):
     messages = [{"role": "user", "content": goal}]
-    for _ in range(max_steps):
+    spent, seen = 0, set()
+    for _ in range(MAX_STEPS):
         reply = client.messages.create(model="claude-sonnet-5-5", max_tokens=1000, tools=tools, messages=messages)
+        spent += reply.usage.input_tokens + reply.usage.output_tokens
         messages.append({"role": "assistant", "content": reply.content})
-        if reply.stop_reason == "end_turn":
-            return reply.content[0].text  # the model finished: this is the final answer
+        if reply.stop_reason != "tool_use":  # end_turn, max_tokens, refusal...
+            text = "".join(b.text for b in reply.content if b.type == "text")
+            return text if reply.stop_reason == "end_turn" else f"Stopped: {reply.stop_reason}"
+        if spent > TOKEN_BUDGET:
+            return "Stopped: token budget used."
         results = []
         for block in reply.content:
-            if block.type == "tool_use":
+            if block.type != "tool_use":
+                continue
+            key = (block.name, json.dumps(block.input, sort_keys=True))
+            if key in seen:  # exact repeat: do not run it again
+                out, is_error = "You already tried this. Try something different.", True
+            else:
+                seen.add(key)
                 try:
-                    output = run_tool(block.name, block.input)
-                except Exception as e:  # return the error as a result so the model can recover
-                    output = f"Error: {e}"
-                results.append({"type": "tool_result", "tool_use_id": block.id, "content": str(output)})
+                    out, is_error = str(run_tool(block.name, block.input)), False
+                except Exception as e:
+                    out, is_error = f"Error: {e}", True
+            results.append({"type": "tool_result", "tool_use_id": block.id, "content": out, "is_error": is_error})
         messages.append({"role": "user", "content": results})
     return "Stopped: step limit reached."
 ```
 
-A reply cut off by max_tokens is not a finished answer, so this loop does not treat it as one.
+## Stop conditions
+The loop above has four ways out, and each is a different outcome you should log separately.
+
+1. No tool call. The stop reason is `end_turn`, which the Claude docs define as the model completing its response naturally. This is the success path.
+2. Step limit. Anthropic's "Building effective agents" notes that stopping conditions such as a maximum number of iterations are common, to keep control. Ten steps is an example, so choose from the longest healthy run in your logs.
+3. Budget. Each response reports its input and output tokens, so the loop can add them up and stop at a cap. A step limit alone does not bound cost, because later steps are bigger than early ones.
+4. Any other stop reason. `max_tokens` means the reply was cut off at your limit, and `refusal` means the model declined. Neither is an answer, so the loop returns a labelled stop instead of presenting partial text as final.
+
+A cap that triggers should return something a caller can act on: the reason, the steps used and the last tool result, not a blank string.
+
+## Common mistake
+Capping steps but not tokens, and treating every non-tool reply as a finished answer. A run that hits `max_tokens` on step 3 then looks like a short, confident answer in your logs. Check the stop reason before you use the text, and assert in a test that each stop path returns its own label.
 
 ```resources
 article | How to build an agent | https://ampcode.com/how-to-build-an-agent | Thorsten Ball | A complete agent in a few hundred lines. Read the code.
 article | LLM Powered Autonomous Agents | https://lilianweng.github.io/posts/2023-06-23-agent/ | Lilian Weng | The planning, memory and tool components around the loop.
 repo | smolagents | https://github.com/huggingface/smolagents | Hugging Face | A small library where the loop is easy to read.
 course | Hugging Face Agents Course | https://huggingface.co/learn/agents-course | Hugging Face | Free course that builds agents step by step.
+docs | Handle tool calls | https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls | Anthropic | The tool_use and tool_result format, is_error and the retry warning.
 ```
 
 ```quiz
@@ -369,7 +394,7 @@ A newsroom has an assembly line: a reporter drafts, an editor checks facts, a co
 Several agents help when work is parallel and independent. They hurt when work is tightly coupled.
 
 ## When it helps
-Research across many sources, audits of many files and independent verification all split cleanly. Each subagent gets its own context window, so the lead agent's context stays small. In Anthropic's multi-agent research system, a lead agent plans and spawns subagents that search in parallel, and the setup beat a single agent by 90.2% on Anthropic's own research test, but used about 15 times the tokens of a normal chat (a single agent used about 4 times).
+Research across many sources, audits of many files and independent verification all split cleanly. Each subagent gets its own context window, so the lead agent's context stays small. In Anthropic's multi-agent research system, a lead agent plans and spawns subagents that search in parallel, and the setup (a Claude Opus 4 lead with Claude Sonnet 4 subagents) beat single-agent Claude Opus 4 by 90.2% on Anthropic's own research test, but used about 15 times the tokens of a normal chat (a single agent used about 4 times).
 
 ## When it hurts
 Coding tasks where pieces depend on each other, because agents make conflicting assumptions. Anything where coordination cost exceeds the work. Remember that token use multiplies with each agent. Rules of thumb: give each subagent a clear objective, output format and boundaries, scale the number of agents to the difficulty, and have the lead synthesize rather than relay.
@@ -389,8 +414,28 @@ flowchart TD
 ## A case where it hurts
 Two agents editing different parts of the same program must agree on the interface between them. If they decide separately, the pieces do not fit. Keep tightly coupled work in one context.
 
+## Coordination patterns
+There are three common ways to connect agents.
+
+Orchestrator-worker is the one in the diagram. A lead agent plans, hands each subagent a slice and merges what comes back. Anthropic's research system uses it, and its lead runs the subagents synchronously, which keeps coordination simple but means the lead cannot steer a subagent mid-run and can stall on one slow one.
+
+Handoff passes control instead of splitting work. A triage agent decides who should take over, and the receiving agent continues the conversation. In the OpenAI Agents SDK, a handoff is exposed to the model as a tool, and the default name is `transfer_to_<agent_name>`, so a handoff to "Refund agent" is the tool `transfer_to_refund_agent`. By default the receiving agent sees the whole earlier conversation. An `input_filter` can change what it sees, and the docs say the optional nested-history summary does not redact sensitive data. Only one agent is working at a time, so a handoff buys specialization, not speed.
+
+Shared state means agents do not talk to each other but read and write one store, such as a file area or a database. In Anthropic's system, subagents can write outputs to external storage and pass the lead a lightweight reference instead of the full text. That avoids copying long results through the lead's context. It also needs rules about who may write what, or two agents overwrite each other.
+
+## Failure modes
+Each one has a symptom you can find in the traces.
+
+- Repeated work. Anthropic reports vague instructions led subagents to run the exact same searches as one another. Symptom: overlapping queries across subagent traces.
+- Lost context. Anthropic notes context past 200,000 tokens gets truncated, so its lead saves the plan to memory first. Symptom: the lead's later steps ignore its own plan.
+- Runaway spawning. Early versions spawned 50 subagents for simple queries. Symptom: subagent count that does not track question difficulty. Put a cap on subagents in code, and tell the lead how many each difficulty level deserves.
+- Cost multiplication. Each subagent has its own context, so the total is the sum of all of them, as the next section shows.
+
+## One agent plus tools is often enough
+Anthropic's agents guide recommends finding the simplest solution possible and adding complexity only when needed. Its multi-agent research post adds that domains where all agents need the same context, or that have many dependencies between agents, are a poor fit. Before you add a second agent, try one agent with better tools or a better prompt. If the subtasks need each other's intermediate results, they belong in one context.
+
 ## The token arithmetic
-Invented numbers. One agent researches five competitors alone and uses 100,000 tokens in one long run.
+Invented example numbers, recomputed here. One agent researches five competitors alone and uses 100,000 tokens in one long run.
 
 With five subagents, each reads about 60,000 tokens of its own sources, so 300,000 in total. That is more than the 20,000 a lone agent spends per competitor because each subagent starts with no memory of the others, so it repeats setup, searches more widely and reads pages the lone agent would have skipped. The lead adds 20,000 for planning and merging, which makes 320,000. That is 3.2 times the tokens. In return the five readings happen at once, so waiting time drops to roughly one subagent's run.
 
@@ -412,6 +457,7 @@ Choosing multi-agent because it looks impressive. Use it when the work splits cl
 ```resources
 article | How we built our multi-agent research system | https://www.anthropic.com/engineering/multi-agent-research-system | Anthropic | Architecture, prompt lessons, evaluation and token cost.
 article | Don't build multi-agents | https://cognition.ai/blog/dont-build-multi-agents | Cognition | The counterargument: shared context and conflicting decisions.
+docs | Handoffs | https://openai.github.io/openai-agents-python/handoffs/ | OpenAI | How an SDK exposes a handoff to the model as a tool, and the input filter.
 course | AI Agents in LangGraph | https://www.deeplearning.ai/short-courses/ai-agents-in-langgraph/ | DeepLearning.AI and LangChain | Builds one agent in LangGraph with persistence and human review, the base you need before wiring several agents together.
 ```
 

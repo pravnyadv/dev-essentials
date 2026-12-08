@@ -258,7 +258,7 @@ On launch day the team deploys on Friday afternoon, and the first real user trig
 Getting a model or an AI feature into production and keeping it healthy is its own set of skills. It is mostly standard DevOps plus tracking things that change.
 
 ## What is different about AI
-Three things change: code, data and the model or prompt. Any of them can break behavior. So you version data and prompts as well as code, track experiments, and test with evals as well as unit tests. Common tools are Git for code, DVC for data and pipelines, MLflow or Weights and Biases for experiment tracking, and Docker for packaging. CI (continuous integration) runs tests on every change, and CD (continuous delivery) deploys the changes that pass. Dashboards watch it all in production.
+Three things change: code, data and the model or prompt. Any of them can break behavior. So you version data and prompts as well as code, track experiments, and test with evals as well as unit tests. CI (continuous integration) runs tests on every change, and CD (continuous delivery) deploys the changes that pass. If you call a hosted model you rarely need DVC or experiment trackers: Git covers prompts and eval sets, and the release practice below covers the model.
 
 ## A minimal setup
 Pin model versions. Keep prompts in files under version control. Run the eval set in CI and block merges that regress. Log every call with tracing. Add alerts on error rate, latency and cost. Keep a rollback path for prompt and model changes.
@@ -295,6 +295,25 @@ flowchart TD
 
 Model output varies, so choose the amount with care. Run the unchanged main branch twice. If you get 91 and 93, a drop of two points is noise. A gate set at one point would block good changes at random. Set it above the natural wobble, such as 4 or 5 points, and look at a bigger eval set if you need to catch smaller drops.
 
+## What to pin
+A release of an LLM feature is a bundle of five things: code, prompt text, model identifier, retrieval index or data snapshot, and settings such as the output length limit. Record all five as one version id and log it on every call. Then any trace maps to the exact bundle that produced it, and a rollback restores the whole bundle.
+
+## Rolling out a change
+Passing the eval gate says the change is no worse on your test set. Production traffic differs from the test set, so roll out in stages.
+
+1. Shadow. Send each real request to the old and new versions, return the old answer and only log the new one. Compare outputs with your graders. Users see no change, and you pay for both calls.
+2. Canary. Serve the new version to a small share of traffic, for example 5%, keyed by user or session so one person does not flip between versions. Watch error rate, cost per request, latency and your online quality checks against the old version.
+3. Ramp up or roll back. Increase the share in steps, and decide the rollback trigger before you start (for example, online pass rate more than your noise margin below the old version).
+
+Rollback must be a config change that takes effect without a build, because a prompt or model id kept in code costs a deploy at the worst moment. Keep the previous version live until the new one has run a full cycle of your traffic, such as a week that includes a weekend.
+
+## Handling model deprecation
+Providers retire models, so a pinned model is a deadline. Anthropic's page, as of December 2026, defines four states: active, legacy, deprecated (still working, with a recommended replacement and a retirement date) and retired (requests fail). For publicly released models it gives at least 60 days' notice, and a retired model on the Claude API returns a 404 `not_found_error`. Dates on that page apply to Anthropic-operated platforms. Amazon Bedrock and Google-managed Claude set their own schedules, so check the platform you actually call.
+
+An example from that page: on 30 September 2026 Anthropic announced the retirement of `claude-sonnet-4-5-20250929` for 30 November 2026, with `claude-sonnet-5-5` as the recommended replacement. That is 61 days. The announcement also covered the undated ID `claude-sonnet-4-5`, so an undated alias gives no extra time.
+
+A practical routine: export your usage by model (the Console usage export lists it by API key and model), find every feature still on a deprecated model, run your eval set and a shadow run on the replacement, and ship it through the canary steps above, well before the retirement date.
+
 ## What goes wrong: the model changed and you did not
 Your code names a model by an alias that the provider moves to a newer version. The pass rate falls with no commit in the history to explain it. Confirm it by logging the exact model identifier on each call and checking whether it changed on the date the pass rate dropped. Pin the dated version, and move to a new one as a change you test.
 
@@ -305,9 +324,8 @@ A solo project with one prompt and one model does not need DVC or an experiment 
 Changing several things between releases, so you cannot tell which caused a change.
 
 ```resources
+docs | Model deprecations | https://platform.claude.com/docs/en/about-claude/model-deprecations | Anthropic | Lifecycle states, notice period, and the retirement history with replacements.
 course | Made With ML | https://madewithml.com/ | Goku Mohandas | Free, practical MLOps course with code.
-repo | MLflow | https://github.com/mlflow/mlflow | MLflow | Experiment tracking and model registry.
-repo | DVC | https://github.com/treeverse/dvc | Treeverse | Version control for data and pipelines.
 repo | MLOps Zoomcamp | https://github.com/DataTalksClub/mlops-zoomcamp | DataTalks.Club | Free course covering the full production flow.
 ```
 

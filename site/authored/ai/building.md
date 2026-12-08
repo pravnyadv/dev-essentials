@@ -336,7 +336,7 @@ Each model has a maximum context size and a maximum output size. Counting tokens
 Batch APIs run many non-urgent requests at a discount, with results returned within hours. Prompt caching charges less for an unchanged prefix. Use both for bulk work such as classifying a large dataset.
 
 ## Two API styles
-Chat-style APIs take a list of messages and return the next message. Newer response-style APIs add built-in tools, state kept on the server and richer output items. Many providers and routers, such as OpenRouter, expose an OpenAI-compatible endpoint so the same client code can call many models by changing the base URL and model name.
+Chat-style APIs take a list of messages and return the next message. Newer response-style APIs add built-in tools, state kept on the server and richer output items. Many providers and routers, such as OpenRouter, expose an OpenAI-compatible endpoint so the same client code can call many models by changing the base URL and model name. OpenAI's older Assistants API, which kept conversation threads on the server, was shut down on August 26, 2026, and the Responses API replaces it for new integrations (OpenAI migration guide, read December 2026).
 
 ## A worked example: handling limits
 Your app sends 300 requests a minute and the provider allows 200. The extra 100 get a 429 error. A good client queues them and retries after 1, 2, then 4 seconds with a little random jitter, so a hundred clients do not retry in lockstep. After three failed retries, stop and show the user a short message such as "Busy, please try again in a minute", instead of retrying forever. For a non-urgent job, such as labeling 100,000 reviews overnight, use a batch API: results arrive within hours at a lower price.
@@ -401,6 +401,7 @@ tool | OpenRouter | https://openrouter.ai/ | OpenRouter | One API for many model
 docs | OpenAI API reference | https://platform.openai.com/docs/api-reference | OpenAI | Chat and responses endpoints.
 docs | Using the Messages API | https://platform.claude.com/docs/en/build-with-claude/working-with-messages | Anthropic | Multi-turn conversations and system prompts. Prefill is only for older models.
 docs | OpenAI Responses API | https://developers.openai.com/api/reference/resources/responses | OpenAI | The newer response-style API with built-in tools.
+docs | Assistants API migration guide | https://developers.openai.com/api/docs/assistants/migration | OpenAI | The shutdown date and the move to the Responses API.
 article | Why we built the Responses API | https://developers.openai.com/blog/responses-api | OpenAI | The reasoning behind server-side state and typed output items.
 ```
 

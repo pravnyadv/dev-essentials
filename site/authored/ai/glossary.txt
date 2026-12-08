@@ -391,3 +391,8 @@ cross-Region inference [CRIS] | A Bedrock feature that routes a request to anoth
 service control policy [SCP] | An AWS Organizations policy that sets the most any account in the organization may do, whatever its own IAM policies allow.
 managed identity | An identity that a cloud platform creates and rotates for a service, so the service can sign in without a stored secret. Microsoft Foundry supports it through Microsoft Entra ID.
 PrivateLink [AWS PrivateLink, interface endpoint] | An AWS feature that gives a service such as Bedrock a private address inside your network, so calls need no internet gateway.
+open coding | Reading each trace and writing a free-text note about what went wrong before any category list exists, so the categories come from the data.
+canary release [canary] | Serving a new version to a small share of real traffic first, and comparing it with the old version before ramping up.
+shadow rollout [shadow mode] | Sending real requests to a new version too, but logging its answers instead of returning them to users.
+span | One timed step inside a trace, such as a model call or a tool run.
+handoff | One agent passing control of the conversation to another agent, which then continues it.

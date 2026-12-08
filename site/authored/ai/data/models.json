@@ -1,11 +1,11 @@
 {
-  "asOf": "2026-10-20",
+  "asOf": "2026-12-08",
   "caveat": "Rows marked vendor-confirmed were checked against the lab's own announcement or model page on the date above. Rows marked tracker came only from third-party release trackers. Names, prices and availability move fast, so confirm on the vendor page before relying on one.",
   "groups": [
     {
       "id": "now",
       "title": "Frontier today",
-      "blurb": "The families to know in October 2026. Each lab ships a large, a mid-size and a small model.",
+      "blurb": "The families to know in December 2026. Each lab ships a large, a mid-size and a small model.",
       "models": [
         {
           "name": "Claude Opus 5.5",
@@ -38,24 +38,24 @@
           "url": "https://www.anthropic.com/claude-haiku-5-5"
         },
         {
-          "name": "Claude Fable 5.1",
+          "name": "Claude Fable 5.2",
           "lab": "Anthropic",
-          "released": "2026-09-01",
+          "released": "2026-11-09",
           "open": false,
-          "why": "A higher tier in the Claude 5 family, generally available on the API and the major clouds. Claude Mythos 5.1 is the same model with looser safeguards, limited to trusted access programs for security and life sciences work. Anthropic says Opus 5.5 performs at its level on most work.",
+          "why": "Anthropic's top tier, newer than Fable 5.1. Claude Mythos 5.2 is the same model with looser safeguards, limited to verified security and life sciences programs. Anthropic says it is a step above Opus 5.5 on almost everything it tested, and still recommends starting most coding and knowledge work on Opus 5.5.",
           "verified": "vendor",
           "tier": "large",
-          "url": "https://www.anthropic.com/claude-fable-and-mythos-5-1"
+          "url": "https://www.anthropic.com/claude-fable-and-mythos-5-2"
         },
         {
-          "name": "GPT-6 family: Astra, Sol, Luna",
+          "name": "GPT-6.2 Astra and Sol",
           "lab": "OpenAI",
-          "released": "2026-09-03",
+          "released": "2026-11-17",
           "open": false,
-          "why": "Astra (Sep 3) is OpenAI's flagship. Sol and Luna (Sep 22) are cheaper, faster tiers, and GPT-6.1 Sol (Sep 29) is described as near-Astra intelligence at about a fifth of the price.",
+          "why": "OpenAI's newest tiers. Astra is the frontier model for the hardest projects and Sol is the everyday model. Both are in the API and in ChatGPT Work and Codex. They follow GPT-6 Astra (Sep 3) and GPT-6.1 Sol (Sep 29).",
           "verified": "vendor",
           "tier": "large",
-          "url": "https://openai.com/index/introducing-gpt-6-sol-and-luna/"
+          "url": "https://openai.com/index/introducing-gpt-6-2-astra-sol/"
         },
         {
           "name": "Gemini 4 Argon",
@@ -127,12 +127,12 @@
         {
           "name": "Mistral Large 4",
           "lab": "Mistral",
-          "released": "2026-10-06",
-          "open": null,
-          "why": "A 1.05T-parameter multimodal mixture of experts (52B active). Public preview on Oct 6. Mistral says the open weights arrive by the end of October, so check whether they are out yet.",
+          "released": "2026-10-29",
+          "open": true,
+          "why": "Nicknamed Le Chonk. A 1T-parameter natively multimodal model. Public preview on Oct 6, open weights released Oct 29 with extra reinforcement learning gains in coding and cybersecurity. The license is a modified MIT: free to use and fine-tune, but companies reselling it as a hosted service need a separate license.",
           "verified": "vendor",
           "tier": "mid",
-          "url": "https://mistral.ai/news/mistral-large-4/"
+          "url": "https://mistral.ai/news/mistral-large-4-oss/"
         },
         {
           "name": "Gemma 4",
