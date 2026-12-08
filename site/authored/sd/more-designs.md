@@ -1240,3 +1240,723 @@ Why limit by tokens and not requests, and how do you handle unknown output lengt
 What is the risk of a semantic cache and how do you control it? | The risk is a wrong hit, because similarity measures topic and not intent. I build a labelled set from real traffic, find the highest score among look-alikes that need different answers, and set the threshold above it. In the lesson's numbers 0.5 percent wrong hits on 160,000 hits is 800 wrong answers a day, so the layer is opt-in per team and I review a weekly sample of 50 hits. The index is partitioned by team so one team never gets another's answer.
 Teams on provider B start failing, but provider A is the one that is slow. What do you check? | I would look at open streams by provider, because a slow provider holds streams and uses the node slots. At 116 requests a second and 40 seconds to first token, that is 4,640 open streams against 3,000 slots, so everyone starves with no errors showing. The fix is to count first-token timeouts as breaker failures and cap each provider at a share of slots, about 60 percent. With a 10-second limit at most 1,160 requests wait at once.
 ```
+
+# proximity-service | Design a Proximity Service | 3 | 15
+A proximity service answers "what is near this point": the cafes within 1 km, the ten closest drivers. The geometry is in [geospatial indexes](/sd/docs/data/geospatial-indexes). This lesson designs the service around it: two write paths with very different rates, an index choice, and the hot cells a dense city centre creates.
+
+## Use cases and constraints
+In scope: the 20 nearest places inside a radius, filtered by category, with an edit to a place visible within a minute. A second use case shares the read path: a rider app that shows nearby drivers.
+
+Out of scope: road distance (we measure straight-line distance), delivery zones and personalised ranking.
+
+Constraints:
+1. Server time p99 under 100 ms. Map tiles are served separately.
+2. No place inside the radius may be missing from the candidate set. A missing result is worse than a slow one.
+3. A business edit appears within a minute, a driver position is never more than 10 seconds old, and a driver who stops reporting disappears within a minute.
+
+## Estimates
+All numbers are assumptions, recomputed here.
+
+1. Places: 200 million worldwide at 200 bytes each. 200,000,000 times 200 is 40,000,000,000 bytes, so 40 GB.
+2. Searches: 100 million a day. 100,000,000 divided by 86,400 is about 1,157 a second, and at 3 times average about 3,500 a second at peak.
+3. Each search reads 15 cells, the count derived below. 1,157 times 15 is about 17,400 cell reads a second, and 52,500 at peak.
+4. Place edits: assume 5 percent of places are edited each month. That is 10,000,000 edits in 2,592,000 seconds, about 3.9 a second.
+5. Drivers: 500,000 online, each sending a position every 4 seconds. 500,000 divided by 4 is 125,000 writes a second. That is 125,000 divided by 3.9, about 32,000 times the place edit rate.
+6. Driver state: one 100 byte record each, so 500,000 times 100 is 50 MB in memory.
+
+Place data is 40 GB and changes at a trickle. Driver positions change 32,000 times faster and are worthless 30 seconds after they arrive, so the two cannot share one store design.
+
+## API and data model
+```
+GET /v1/nearby?lat=48.8584&lon=2.2945&radius_m=1000&category=cafe&limit=20
+-> { "results": [ { "id": "p_88213", "name": "Cafe Miro", "lat": 48.8581, "lon": 2.2938, "distance_m": 61 } ] }
+```
+
+Two internal endpoints: `PUT /v1/places/{id}` for a business edit, and `POST /v1/driver-locations` for a batch of driver positions.
+
+A place row holds the id, name, category, point, opening hours, `updated_at` and `cell`, the geohash prefix at the query length, written by the place service, never by hand. A driver record holds the id, point, `cell` and `updated_at`, and expires after 60 seconds.
+
+## High level design
+The read path joins a slow store and a fast one. The two write paths never touch each other.
+
+```mermaid Places change at a trickle and drivers change by the second, so one read path joins a slow store and a fast one
+flowchart LR
+  M[Map client] --> A[Proximity API]
+  A --> CC[(Cell cache)]
+  CC --> P[(Place store)]
+  A --> D[(Driver store)]
+  B[Business edit] --> SP[Place service]
+  SP --> P
+  G[Driver app] --> IN[Location ingest]
+  IN --> D
+  class D good
+  class CC focus
+```
+
+Read: the API turns the point into a cell, reads that cell's cached cover list (the cell and its neighbours), fetches the rows those lists lack, filters by true distance and category, then sorts and returns 20.
+
+Place write: the place service writes the row and its cell, then deletes that cell's cached list.
+
+Driver write: the ingest service writes the position to the in-memory store with a fresh expiry. Nothing reaches the place database.
+
+## Choosing the index
+Three options, all built on the cells in [geospatial indexes](/sd/docs/data/geospatial-indexes).
+
+A geohash column in the place database. A geohash is a string, so an ordinary [index](/sd/docs/data/indexes) answers "all places in this cell" with a range scan, and a query reads 15 such ranges. A write is one row update.
+
+An in-memory quadtree per city, rebuilt nightly. It has the fastest query, since the tree sits in memory and its cells adapt to density. But it is a snapshot: an edit waits for the next rebuild, and memory is yours to pay for.
+
+S2 or H3 cells, computed in the service. Both name cells on a sphere at many resolutions. Google's S2 library models positions on a sphere rather than a flat map, and the project says this removes the seams of a flat projection and makes large distributed spatial indexes easy to build. H3 uses hexagons, so neighbours share an edge. Both cost more code than a string column.
+
+We choose the geohash column: 40 GB fits a handful of shards, an edit is one row, and cell caching matches the quadtree's speed. S2 earns its place near the poles and at several zoom levels at once.
+
+## Radius search: cells, then distance
+Cell length comes from arithmetic. At length 6 a cell is 1.2 km wide and 0.6 km tall. Take 3 columns (3.6 km wide) and 5 rows (3.0 km tall): any point in the middle cell is at least 1.2 km from the left, right, top and bottom edges of the cover, so a 1 km circle fits. Three rows would leave only 0.6 km. That is 15 cells, and the rule per axis is 2 times (radius divided by cell side, rounded up), plus one.
+
+Those lists give candidates, not answers. Each candidate gets the true distance (the Haversine formula, the great-circle distance on a sphere) and a category filter. Then the list is sorted and cut to 20.
+
+When results are thin, widen once: below 5 places and a radius under 5 km, double the radius and rebuild the cover. A suburb may hold 3 places in the first cover and 30 in the second. Stop at 5 km.
+
+The cover of a cell is fixed, so it caches whole: one key per length 6 cell, radius and category. A query is then one cache read, not 15.
+
+## Hot cells and sharding
+Shard by cell prefix. All places in a cell live on one [shard](/sd/docs/data/sharding), so a query reads a contiguous range from each shard holding one of its 15 cells. Sharding by place id would even the load, but every radius query would then ask every shard, and that fan-out grows with the fleet.
+
+Traffic follows the map. A stadium cell can take a hundred times the requests of the median cell. Three fixes, cheapest first: cache the assembled list, so most requests never reach a shard; split a hot cell into its smaller child cells, so each list is shorter; replicate hot read-only lists to every cache node, which is cheap at 3.9 place edits a second.
+
+## Moving points
+Drivers send a position every 4 seconds. In the place database that is 125,000 row updates a second, each overwritten before most readers see it, on a store designed for 3.9 a second.
+
+Instead:
+1. Each position is one record in an in-memory store, keyed by driver, with a 60 second expiry. Redis EXPIRE does exactly that.
+2. Ingest batches 100 positions per request, which is 1,250 requests a second.
+3. A driver who closes the app leaves no stale pin, because the record expires.
+
+The interval bounds accuracy: 50 km/h is 50,000 metres in 3,600 seconds, about 14 metres a second, so 4 seconds is about 56 metres, noise next to a 2 km rider radius.
+
+The expiry also caps memory at 500,000 records, and an update renews it.
+
+## A worked example: three cell lengths for one search
+A dense district with 100 places per km² and a 1 km radius. The true answer is the circle area, 3.14 times 1 squared, about 314 places, and every candidate is inspected by the distance filter.
+
+| Length | Cell | Cover | Area | Candidates |
+| --- | --- | --- | --- | --- |
+| 5 | 4.9 km square | 3 by 3, 9 cells | 9 times 24.0 is 216 km² | 21,600 |
+| 6 | 1.2 by 0.6 km | 3 by 5, 15 cells | 15 times 0.72 is 10.8 km² | 1,080 |
+| 7 | 153 m square | 15 by 15, 225 cells | 225 times 0.0234 is 5.27 km² | 527 |
+
+Length 7 keeps 527 candidates against 314 results, so almost none are wasted. It also fires 225 lookups per query: at 3,500 searches a second, 3,500 times 225 is 787,500 a second, against 52,500 for length 6 (3,500 times 15). The 735,000 extra reads buy a filter that drops 553 more candidates, which is a bad trade, so we take length 6.
+
+One cached list is 1,080 ids at 40 bytes, about 43 KB. At 1,157 searches a second and a 60 second cache, at most 69,420 lists are alive, about 3 GB.
+
+## What goes wrong: a hot cell expires during an event
+A concert ends and the cell over the stadium goes from 50 searches a second to 6,000. Its list expires every 60 seconds and takes about 50 ms to rebuild.
+
+1. Every request in those 50 ms misses: 6,000 times 0.05 is 300.
+2. Each miss reads 1,080 candidates and their rows from one shard: 300 times 1,080 is 324,000 rows.
+3. That shard owns neighbouring cells too, so their p99 rises from 40 ms to seconds and users a kilometre away see a slow map.
+
+Confirm it from cache misses and p99 per cell: the service average stays fine while one cell burns.
+
+Fix it by coalescing misses, so 300 rebuilds become one and 324,000 rows drop to 1,080. Then lengthen the expiry for large cells and prewarm the cells around a known event.
+
+## Alternatives considered
+| Option | Strength | Weakness | Fits when |
+| --- | --- | --- | --- |
+| Geohash column plus cell cache (chosen) | One row write, ordinary index | 15 ranges per query, uneven cells | Data fits a few shards, edits are rare |
+| Nightly in-memory quadtree | Fastest query, adaptive cells | Edits wait for a rebuild, memory per city | Reads dominate, a nightly window exists |
+| S2 or H3 cells in the service | No seams, many resolutions | More code, another library | Worldwide, several zoom levels |
+| A spatial database such as PostGIS | Correct geometry, zones | Heavy for point-in-radius at volume | Zones and road distance matter |
+
+## Common mistake
+Writing driver positions into the place database because it already has a location column. The write rate is 32,000 times the edit rate, every row is stale in seconds, and both the index and the cache get sized for the wrong workload. Keep moving points in a store that expires them.
+
+```card Proximity Service
+Requirements | Return the 20 nearest places inside a radius in under 100 ms, filtered by category, with place edits visible in a minute and driver positions seconds old.
+Scale | About 3,500 searches a second at peak, 40 GB of places, and 125,000 driver position writes a second.
+Key decision | Index places by geohash in the database, read 15 cells per search through a per-cell cache, and keep moving points in an in-memory store with a 60 second expiry.
+Main risk | A hot cell's cache expires during an event and a stampede of misses overloads one shard.
+```
+
+```resources
+docs | S2 Geometry | https://s2geometry.io/ | Google (S2 project) | The library's own description of modelling data on a sphere, covering regions with cells, and building distributed spatial indexes.
+docs | Redis GEOSEARCH | https://redis.io/docs/latest/commands/geosearch/ | Redis | A radius search over a geo index, the query shape this design runs per cell.
+docs | EXPIRE | https://redis.io/docs/latest/commands/expire/ | Redis | Sets the expiry of a key in seconds, which is how a driver position disappears.
+docs | H3 documentation | https://h3geo.org/docs/ | Uber H3 | Describes H3 as a geospatial indexing system that partitions the world into hexagonal cells.
+article | Haversine formula | https://en.wikipedia.org/wiki/Haversine_formula | Wikipedia | The great-circle distance on a sphere, used for the true distance filter.
+article | Proximity Service | https://bytebytego.com/guides/proximity-service | ByteByteGo | A second worked walkthrough of this design on the same site.
+```
+
+```quiz
+Which of the three paths decides how this service is stored and sharded? | Place edits, because 200 million rows must be kept current ; Driver updates, at 125,000 a second, far above the edit rate ; Searches, because each one reads 15 cell lists and filters them | 1 | Driver updates arrive about 32,000 times as often as place edits, so the moving points need their own store.
+Why does a 1 km search use 5 rows of length 6 cells rather than 3? | Three rows cover 1.8 km, less than the 2 km circle ; The database requires an odd number of ranges in each query plan ; Five rows match the number of prefix characters stored | 0 | A length 6 cell is 0.6 km tall, so three rows can reach as little as 0.6 km from the point, short of the 1 km radius.
+A stadium cell takes 6,000 searches a second and its cached list expires. What do you do first? | Shard places by place id so the load spreads over every shard ; Raise the radius so each answer covers more cells per request ; Coalesce the misses so one rebuild serves them all | 2 | Without coalescing, hundreds of misses rebuild the same list at once, and one shard takes the whole stampede.
+```
+
+```story
+A food delivery app launches in a new city and the map search is quick until the first big match. For two minutes after the whistle, the cell over the stadium takes a hundred times its usual traffic, every cache entry for it expires together, and nearby users get spinning maps. The team adds request coalescing and a longer expiry for large cells, and the next match passes without a notice.
+```
+
+```interview
+Why split places and drivers into two stores | The write rates differ by four orders of magnitude. A place is edited a few times a second across the world, while 500,000 drivers send a position every 4 seconds, which is 125,000 writes a second. Driver rows are also worthless 30 seconds later, so a durable store wastes work and keeps stale pins. I keep places in a database indexed by geohash and drivers in memory with a 60 second expiry.
+How do you answer a radius search quickly | I pick a cell length so the cell is smaller than the radius, then read the cells that cover the circle, which is 15 cells for a 1 km radius at length 6. That gives candidates, and I filter them by the true distance and the category. The cover of a cell is fixed, so I cache the whole assembled list under the cell and radius, and a query is one cache read.
+How would you shard this and what breaks | I shard by cell prefix, so all places in a cell sit on one shard and a query reads a contiguous range from each shard it touches. The cost is skew: a stadium cell can take a hundred times the median traffic. I handle that with a cell cache, splitting a hot parent into child cells, and replicating hot read-only lists, which is cheap because place edits are rare.
+```
+
+# video-upload-transcoding | Design Video Upload and Transcoding | 3 | 15
+A video site takes a large file from a phone on a shaky network and turns it into many versions, so players stream at the quality their connection allows. This lesson designs the upload into object storage and the job graph that encodes and packages it. Delivery is in [CDNs and the Edge](/sd/docs/scaling/cdn-and-edge).
+
+## Use cases and constraints
+In scope: accept a source up to 5 GB, resume after a dropped connection, encode a ladder of five renditions (one version at a fixed size and bitrate) plus audio, publish an HLS (HTTP Live Streaming) manifest (a text file listing each version and its segments), and make thumbnails. Out of scope: live streaming, DRM, subtitles, recommendations.
+
+Constraints: an upload can span hours and several networks, so no API server should hold the file. Encoding is slow and CPU-heavy, so it cannot run inside a request. No video may play before every piece it declares exists. Most uploads are watched by almost nobody.
+
+## Estimates
+All numbers are assumptions.
+
+1. 20,000 videos a day at 10 minutes is 3,333 hours a day.
+2. Source at 6 Mbps: one hour is 6,000,000 bits times 3,600 s divided by 8, about 2.7 GB. A 10 minute source is 450 MB; a day is 3,333 times 2.7 GB, about 9 TB.
+3. Ladder: 5,000, 2,800, 1,400, 700 and 200 kbps, in the style of Apple's table. One hour at 5 Mbps is 5,000 times 3,600 divided by 8, about 2.25 GB. The ladder sums to 10,100 kbps, so 10,100 times 3,600 divided by 8 is 4.5 GB per hour, twice the top rendition.
+4. Renditions daily: 3,333 times 4.5 GB, about 15 TB. With source, 24 TB a day, 8.8 PB a year.
+5. Encoding: assume the ladder costs twice one 1080p encode and a worker runs at 4 times real time, so an hour of source is 2 divided by 4, or 0.5 machine-hours. Daily: 1,667 machine-hours, about 70 machines around the clock.
+6. Playback: 5 million views at 4 minutes and 1,500 kbps. A view is 1,500 times 240 divided by 8, or 45 MB, so 225 TB a day: 225,000 GB divided by 86,400 s, 2.6 GB/s, 21 Gbps average and 63 Gbps at three times peak.
+
+## Upload: chunks, sessions and a valet key
+A phone cannot send 450 MB in one request, and an API server in the middle would carry every byte twice. So the client writes to object storage directly, with one short-lived pre-signed URL per part. That is the valet key idea in [security patterns](/sd/docs/cloud-architecture/security-patterns): a link that opens one object for a short time, while the API never holds bytes or credentials.
+
+1. The client asks the upload API to start. It creates `upload_session(id, video_id, storage_upload_id, parts_total, expires_at)` and calls create-multipart.
+2. It returns one pre-signed URL per part. Parts are 8 MB here, since Amazon S3 takes 5 MiB to 5 GiB and at most 10,000 per upload.
+3. The client sends four parts at a time and retries a failed part alone.
+4. If the app dies, the client asks which part numbers storage has (its list-parts call) and sends the rest. Per-part retry is why the file is cut.
+5. Finish calls complete-multipart, which joins the parts, sets the video to `uploaded` and publishes an event.
+
+URLs are signed for the session, so nothing is stored. A cleaner stops sessions over a day old, since hidden parts are still billed.
+
+## High level design
+Two paths. Upload moves bytes from client to storage without an API server between. Build turns one source into a published ladder, as a graph of small jobs, since a whole-file job loses an hour on a crash and uses one machine. A queue coordinates it, one job row per unit.
+
+```mermaid The upload goes straight to object storage, encoding fans out per segment, and the packager writes the manifest last
+flowchart TD
+  C[Client] -->|start, get URLs| A[Upload API]
+  A -->|pre-signed part URLs| C
+  C -->|parts| O[(Object storage)]
+  O -->|upload finished| Q[Job queue]
+  Q --> S[Splitter]
+  S --> E1[Encode 1080p]
+  S --> E2[Encode 720p]
+  S --> E3[Encode 360p]
+  E1 --> P[Packager]
+  E2 --> P
+  E3 --> P
+  P --> M[(Playlists and segments)]
+  M --> CDN[CDN]
+  CDN --> V[Player]
+```
+
+1. The splitter reads the container index (the file's table of frames) and cuts at keyframes, full frames a decoder can start from, grouping about 30 seconds per job.
+2. Each encode job writes 6 second segments for one rendition. Apple's spec asks for 6 second target durations and keyframes about every 2 seconds, and segments align across renditions, which is what allows a mid-stream switch.
+3. Audio is encoded once per bitrate, in its own jobs.
+4. The packager writes a media playlist per rendition, listing segment addresses and durations, and a multivariant playlist listing every rendition and its `BANDWIDTH`.
+5. Thumbnails and a preview come from the same decode pass.
+
+Messages carry a source key, never the file, the claim check in [claim check and asynchronous request-reply](/sd/docs/cloud-messaging/claim-check-and-async-reply). Retries and workers are in [background jobs](/sd/docs/async/background-jobs) and [message queues](/sd/docs/async/message-queues).
+
+## Playback and adaptive bitrate
+The player downloads the multivariant playlist, sees each entry's resolution and `BANDWIDTH` (peak bits per second), fetches one media playlist and starts.
+
+Every 6 second boundary is then a decision: it measures recent download speed and buffered video, and picks the highest rendition that fits with margin. On a 5 Mbps link with 70% usable, about 3.5 Mbps, 2,800 fits and 5,000 does not. A thin buffer steps down one level, not to the smallest, so one slow segment does not collapse quality. Without this choice, a phone in a lift stalls instead of dropping to 234p.
+
+## Storage and cost: encode now or later
+One hour of renditions: 1080p 2.25 GB, 720p 1.26, 540p 0.63, 360p 0.32, 234p 0.09, audio 0.17, about 4.7 GB.
+
+Lazy encoding keeps only the top rendition at upload, then encodes the rest when a video crosses a view threshold. If 80% of hours never reach it, that skips 80% of the 7.5 TB of lower renditions, 6 TB a day. The costs: the first viewer waits or watches at source size, each later encode re-reads the source, and the manifest changes after publication, so cached copies go stale.
+
+Eager pays 0.5 machine-hours per hour plus 4.7 GB of storage a month. Most sites choose eager plus tiering: after 30 days, move unwatched renditions to cold storage at a fraction of the price. The four lower renditions are 2.3 GB of 4.7, so tiering 80% of hours saves about 0.8 times 2.3 times 0.9, 1.7 GB per hour (assuming cold storage costs a tenth of hot), and the manifest stays fixed.
+
+## A worked example: a 10 minute upload
+1. 600 s at 6 Mbps is 6,000,000 times 600 divided by 8, 450 MB.
+2. At 8 MB per part, 450 divided by 8 is 56.25, so 57 parts.
+3. Top rendition: 5,000 times 600 divided by 8 is 375 MB.
+4. Ladder: 10,100 times 600 divided by 8 is 758 MB, 1.7 times the input.
+5. Encode: 600 divided by 3,600 times 0.5 is 0.083 machine-hours, 300 machine-seconds.
+6. 100 segments of 6 s times 5 renditions is 500 encodes, or 100 jobs of 30 s. At 3 machine-seconds each and 20 workers, 5 rounds, about 15 seconds plus startup.
+7. On a 4 Mbps uplink, 450 MB is 3,600 Mbit, so 900 s, 15 minutes, 1.5 times the video.
+
+## What goes wrong: the manifest names a missing segment
+One 720p encode job fails on a damaged region and exhausts its retries. The packager still writes five renditions and marks the video published, because completion was tracked by jobs finishing, not by checking outputs. Players on mid-speed links pick 720p and stall at one timestamp. Confirm by comparing each media playlist with the objects in storage.
+
+Fix: republish without that rendition, so the ladder has four. Prevent it by writing the manifest last, after checking every declared segment exists, and by making publish idempotent on a version so a retry replaces the manifest.
+
+## Alternatives considered
+| Option | Strength | Weakness | Fits when |
+| --- | --- | --- | --- |
+| One job for the whole file | Simplest to run | A crash loses all work, one machine does it | Clips under 5 minutes |
+| Segment jobs with a manifest (chosen) | Retry per segment, parallel | Many jobs, alignment rules, a packager | Long or popular video |
+| Upload through the API server | No storage permission for clients | Server carries gigabytes, times out, double cost | Tiny clips, internal tools |
+| Lazy transcode on first view | No cost for unwatched video | First viewer waits, manifest changes later | A huge cold tail |
+| Single progressive MP4 | One file, easy to cache | No adaptive switching, seek needs the file | Downloads, not streaming |
+
+## Common mistake
+Transcoding inside the request that finishes the upload. The request times out at 30 seconds, the client retries, two encodes run at once, and the API fleet turns into an encoder with no queue to smooth peaks.
+
+```card Video Upload and Transcoding
+Requirements | Take multi-gigabyte uploads over unreliable networks, resume without resending, encode a ladder, and publish a manifest only when every declared piece exists.
+Scale | About 3,333 hours uploaded a day, 15 TB of renditions a day, and 225 TB of egress a day at 63 Gbps peak.
+Key decision | Write parts straight to object storage with pre-signed URLs, fan out segment encodes as separate jobs, and write the manifest last.
+Main risk | A published manifest names a missing segment, so players stall at one timestamp; publishing is gated on a full output check.
+```
+
+```resources
+docs | HLS authoring specification for Apple devices | https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices | Apple | An example bit rate table (our ladder is a rounded version of it, an assumption), 6 second target durations and the keyframe rule.
+docs | RFC 8216: HTTP Live Streaming | https://www.rfc-editor.org/rfc/rfc8216.txt | R. Pantos and W. May, IETF | The format itself: media playlists, master (now called multivariant) playlists and the BANDWIDTH attribute.
+docs | Multipart upload overview | https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpuoverview.html | Amazon Web Services | How parts, part numbers and complete-multipart work, the basis of the resumable upload.
+docs | Amazon S3 multipart upload limits | https://docs.aws.amazon.com/AmazonS3/latest/userguide/qfacts.html | Amazon Web Services | The limits quoted in the upload section: 5 MiB to 5 GiB per part, 10,000 parts per upload.
+article | How does YouTube handle massive video content upload | https://bytebytego.com/guides/how-does-youtube-handle-massive-video-content-upload | ByteByteGo | A guide on the upload path of a large video site, useful as a cross-check.
+```
+
+```quiz
+Why does the client send parts straight to object storage instead of through the API? | The API cannot accept files over 1 MB ; The API never holds bytes or doubles the transfer ; Object storage compresses video better | 1 | Pre-signed URLs let the client write to the store, so the API keeps no bytes and pays no transfer twice.
+A player measures 3.5 Mbps usable. Which rendition fits from a ladder of 5,000, 2,800, 1,400 and 700 kbps? | 5,000 kbps, the best quality available ; 700 kbps, the safest choice ; 2,800 kbps, the highest that fits | 2 | Adaptive playback picks the highest bandwidth under the measured rate, with a margin for variation.
+One encode job fails for good. What should publish do? | Write the manifest without that rendition ; Publish and re-encode later with the same manifest ; Fail the upload and ask the creator to resend | 0 | A manifest must never declare a segment that is absent, so the rendition is dropped from the ladder.
+```
+
+```story
+A creator uploads a 40 minute travel film from a train, and the connection drops at 70%. She reopens the app on hotel wifi and the upload picks up at part 140 instead of zero. Ten minutes later the film is live at five qualities, and a viewer on the train's slow network watches it at 360p without a stall.
+```
+
+```interview
+Why not let the upload API receive the file and forward it to storage | The API would carry every byte twice, in and out, and a 450 MB upload would hit request timeouts. Instead the API creates an upload session and returns one pre-signed URL per part, so the client writes straight to object storage. The storage service checks each link, which limits the client to one object for a short time, the valet key idea. The API records part progress from storage, which is also what makes resume work.
+How does the job graph stay reliable with hundreds of small encode jobs | Each segment and rendition pair is a row with a state, so a worker claims one with a conditional update and a retry repeats only that unit. Jobs are grouped into about 30 second chunks so startup is spread and a lost worker costs little. Publishing is a separate step that checks every declared output exists before it writes the manifest. That check is what stops a half-encoded video from going live.
+A viewer reports a stall at the same timestamp on every visit. What do you check first | I would compare the rendition's media playlist with the objects in storage, because a missing segment looks exactly like this. If a segment is absent I republish without that rendition and purge the manifest, then re-encode the segment from the source. Then I would add the output check to publishing, since the stall means the check was missing.
+```
+
+# search-service | Design a Search Service | 3 | 15
+A search service answers a phrase with the documents that match it best, best first. A site search for "refund policy" should return the three help pages about refunds, not 40,000 pages that mention one once. The hard parts are the index, keeping it close to the source, and fanning a query to many machines without letting the slowest set the time.
+
+## Use cases and constraints
+In scope: a phrase in, the top 10 documents in about 200 ms, an index over title, body and tags, a change findable within seconds, and a rebuild with search up. Out of scope: suggestions while typing (see [search autocomplete](/sd/docs/more-designs/search-autocomplete)) and searching images or PDFs.
+
+Constraints: relevance is ranking, not lookup. An edit or delete must leave the results. The index is a derived copy, so it can always be rebuilt from the source.
+
+## Estimates
+All numbers are assumptions.
+
+1. Corpus: 50 million documents at 2 KB of text each is 50,000,000 times 2,000 bytes, which is 100 GB.
+2. Index size: an inverted index plus stored fields is about 1.5 times the text, so 150 GB; one replica doubles the disk to 300 GB.
+3. Queries: 30 million searches a day is 30,000,000 divided by 86,400, about 347 a second on average.
+4. Peak at 5 times average: about 1,736 a second.
+5. Fan-out: with 6 primary shards, each query becomes 6 shard queries, so peak is 1,736 times 6, about 10,416 a second.
+6. Search CPU: at an assumed 5 ms of one core per shard query, peak is 10,416 times 0.005, about 52 cores; average is 347 times 6 times 0.005, about 10.
+7. Writes: 5% of the corpus changes a day, 2,500,000 documents, which is 2,500,000 divided by 86,400, about 29 a second.
+8. Full reindex: at 8,000 documents a second, 50,000,000 divided by 8,000 is 6,250 seconds, about 1 hour 45 minutes.
+
+Search is CPU-bound at peak; six shards at 25 GB each fit the 10 to 50 GB guidance.
+
+## API and data model
+```
+GET /v1/search?q=refund+policy&limit=10
+-> { "total": 42, "hits": [ { "id": "doc_8812", "title": "...", "score": 4.20 } ] }
+PUT  /v1/documents/{id}   { title, body, tags }   -> 202 Accepted
+DELETE /v1/documents/{id}
+```
+
+The source of truth is a `documents` table; the cluster holds one JSON document per row, with the analyzed fields.
+
+## High level design
+Two paths meet at the index. A change is published as an event, the indexer analyzes it, and the document lands on the shard chosen by the hash of its id. A query goes from the coordinator to every shard, and each returns its top 10 for the merge.
+
+```mermaid Every query is copied to all shards, and the coordinator merges their top results
+flowchart TD
+  DB[(Documents database)] --> CDC[Change feed]
+  CDC --> Q[Index queue]
+  Q --> IX[Indexer and analyzers]
+  IX --> S1[(Shard 1)]
+  IX --> S2[(Shard 2)]
+  IX --> S3[(Shard 3)]
+  C[Client] --> CO[Coordinator]
+  CO --> S1
+  CO --> S2
+  CO --> S3
+  S1 -.->|top 10| CO
+  class CO focus
+```
+
+Each shard has a replica, left out of the picture, which serves reads and takes over if the primary dies.
+
+## The indexing pipeline
+The change feed is [change data capture](/sd/docs/async/change-data-capture): we read the write log the database already keeps, so a change is not lost by an application that crashes after its write, and a delete arrives as an event.
+
+An analyzer turns text into terms: split on spaces and punctuation, lowercase, fold accents, then optionally stem ("refunds" to "refund") and drop stop words. The same analyzer runs at index and query time, or the terms never meet.
+
+The indexer analyzes each document and writes it to `hash(id) % 6`. That fixed home makes update and delete possible: otherwise a delete visits every shard. The inverted index is explained in [storage engines](/sd/docs/data/storage-engines).
+
+## Near-real-time search and durability
+Searchable and durable are different promises. A segment is an immutable mini index: written once, never edited. A refresh writes the buffer to a new segment and opens it, so its documents can be searched. A commit (Elasticsearch calls it a flush) fsyncs the segments and starts a new translog, the write-ahead log.
+
+Elasticsearch refreshes about once a second, only on indexes searched in the last 30 seconds, so a change appears within a second, not the instant it is acknowledged.
+
+Durability comes from the translog. By default every index request is fsynced to it before the acknowledgement, on the primary and each replica, so a crash replays it. With async, the sync runs every 5 seconds and a crash can lose those seconds. A bulk load wants a 30-second refresh, since each refresh adds a segment.
+
+## Shards, replicas and scatter-gather
+A write goes to one shard, but a query cannot know which shard holds a match, so it goes to all: scatter-gather. The coordinator copies the query to one copy of each shard, and each returns its top 10 by score. The coordinator merges the 6 lists and returns the best 10.
+
+The merge is exact for the top 10, since a global winner is in its shard's top 10; ask for 50 when a filter runs after the merge.
+
+The query finishes when the slowest of the 6 answers, so fan-out sets latency. Tail latency amplifies: if each shard has a 1% chance of a slow response, at least one of 6 is slow with probability 1 minus 0.99 to the power 6, about 5.9%. A 1% shard problem is a 6% query problem. GitHub built its own engine and still sends every query to every shard; it reports about 100 ms p99 per shard, one core per query, and about 640 queries a second per 64-core host.
+
+Replicas spread reads (any in-sync copy, chosen by adaptive replica selection) and survive a node loss. Writes are primary-backup: the primary validates and copies to replicas before acknowledging. A failed read is retried elsewhere.
+
+## Relevance
+The default scorer is BM25, which keeps two ideas from TF-IDF: a rare term says more about a document than a common one, and a repeated term matters more, with diminishing returns.
+
+Lucene's formula (since Lucene 8 it leaves out the constant factor k1 + 1 of the textbook version, which scales every score alike and never changes the order) is:
+$$ \text{idf} = \ln\left(1 + \frac{N - df + 0.5}{df + 0.5}\right) $$
+$$ \text{score} = \text{idf} \times \frac{tf}{tf + k_1 \times (1 - b + b \times \frac{dl}{avgdl})} $$
+
+N is the document count, df the number holding the term, tf its count here, dl this document's length, avgdl the average, and k1 (1.2) and b (0.75) are Lucene's defaults. Ranking also adds field weight, recency, clicks and business boosts.
+
+## A worked example: BM25 ranks a short document above a long one
+Assume 1,000,000 documents and the query word "vector", which appears in 10,000 of them. The average document is 500 words.
+
+1. idf: (1,000,000 - 10,000 + 0.5) / (10,000 + 0.5) is 990,000.5 / 10,000.5, about 98.995. Add 1 and take the natural log: ln(99.995) is about 4.61.
+2. Document A holds "vector" 5 times and is 100 words long. Length factor: 1 - 0.75 + 0.75 times (100 / 500) is 0.25 + 0.15, so 0.40. Denominator: 5 + 1.2 times 0.40 is 5.48. Score: 4.61 times (5 / 5.48), and 5 / 5.48 is about 0.912, so about 4.20.
+3. Document B holds it 10 times and is 2,000 words long. Length factor: 0.25 + 0.75 times 4 is 3.25. Denominator: 10 + 3.9 is 13.9. Score: 4.61 times (10 / 13.9), and 10 / 13.9 is about 0.719, so about 3.31.
+4. A wins with half the occurrences, because B is four times the average length.
+5. Double A's count to 10 and the denominator is 10.48 and the score becomes 4.61 times (10 / 10.48), about 4.39. Twice the term frequency adds about 5%: that is saturation.
+6. A term found in 100 documents instead of 10,000 gets an idf of about 9.21, twice as much.
+
+## What goes wrong: one slow shard
+Symptoms: search p99 climbs from 40 ms to 300 ms while the median stays flat. Timing each shard shows five at about 8 ms and one at 250 ms: a query cannot beat its slowest shard.
+
+Causes: a hot shard, a merge or refresh storm after a bulk load, or a node short of disk that is swapping. Fixes: add a replica, move the hot shard, cache repeated queries, and rebuild if the routing is skewed. Hashing is even only on average: a document that gets 20% of queries makes its shard do 20% of the fan-out.
+
+## Reindexing without downtime
+A new mapping or analyzer cannot be applied to existing segments in place, and neither can a new shard count. Build a new index and point an alias at it: a name pointing at one or more indexes, so clients query `documents`, never a versioned name.
+
+1. Create `documents_v2` with the new settings.
+2. Backfill from the source table in id order, in batches the cluster can absorb.
+3. Dual write to both indexes, or replay the change feed from the backfill start.
+4. Compare counts and sample queries across both indexes.
+5. Swap the alias in one atomic `_aliases` request, so no query sees half old and half new.
+6. Keep `v1` read-only for a day, then delete it; swap back if needed.
+
+## Shard count planning
+The primary count is fixed at creation, stored as `index.number_of_shards`; routing divides by it, so a change would move documents. Replicas can be added any time; a split raises the count but builds a second index underneath.
+
+1. Target 10 to 50 GB per shard: 150 GB gives 3 to 15; 6 at 25 GB is comfortable.
+2. At 4 times the data, 600 GB at 25 GB per shard is 24, so starting at 6 means a split later. Starting at 12 (12.5 GB each) avoids it but doubles fan-out, about 104 cores at peak instead of 52.
+3. Over-sharding costs memory and file handles per shard, one request per shard per query, and an index is capped at 1,024. The general trade-offs are in [sharding](/sd/docs/data/sharding).
+
+## Alternatives considered
+| Option | Strength | Weakness | Fits when |
+| --- | --- | --- | --- |
+| `LIKE '%refund%'` in SQL | No new system | Full scan per query, no ranking | A few thousand rows |
+| Postgres full-text index | Lives with the data | Weaker ranking control, one database | Under about 10 GB |
+| One index, no shards | Simplest to run | Cannot spread CPU, no failover unit | A small corpus |
+| Sharded index with replicas (chosen) | Spreads reads, survives a node loss | More moving parts, fan-out tail | Millions of documents |
+
+## Follow-up questions
+1. At 10 times the volume, index and CPU grow with documents and queries, not users. I would add shards and replicas and cache repeated queries.
+2. If a node dies, queries move to its replica in a second or two, and search stays up with one fewer copy.
+
+```card Search Service
+Requirements | Answer a phrase with the 10 best documents in about 200 ms, make a change findable within seconds, and rebuild the index without downtime.
+Scale | 50 million documents, about 347 queries a second and 1,736 at peak, a 150 GB index with a replica, and 6 primary shards.
+Key decision | Route each document by hash of its id, send every query to all shards and merge their top 10, and swap a new index in through an alias.
+Main risk | The slowest of the 6 shards sets every query's latency, so one hot or sick shard lifts the p99 for everyone.
+```
+## Common mistake
+Treating the search index as the source of truth. Then a reindex has nothing to rebuild from, a lost write cannot be replayed, and the mapping is frozen. It is a derived copy; every field is reproducible from the table.
+
+```resources
+docs | Near real-time search | https://www.elastic.co/guide/en/elasticsearch/reference/current/near-real-time.html | Elastic | How a refresh opens a new segment and makes documents searchable within about a second.
+docs | Translog settings | https://www.elastic.co/guide/en/elasticsearch/reference/current/index-modules-translog.html | Elastic | Why an acknowledged write survives a crash before a commit, and the per-request fsync default.
+docs | Reading and writing documents | https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-replication.html | Elastic | The primary-backup model and how a read chooses a shard copy.
+docs | Update aliases | https://www.elastic.co/guide/en/elasticsearch/reference/current/indices-aliases.html | Elastic | The single request that swaps an alias to a new index, the basis of a reindex with no downtime.
+docs | BM25Similarity | https://lucene.apache.org/core/9_0_0/core/org/apache/lucene/search/similarities/BM25Similarity.html | Apache Lucene | The idf formula and the default k1 and b values that Elasticsearch uses.
+docs | Size your shards | https://www.elastic.co/guide/en/elasticsearch/reference/current/size-your-shards.html | Elastic | The 10 GB to 50 GB shard target, and why too many shards slow search.
+article | The technology behind GitHub's new code search | https://github.blog/2023-02-06-the-technology-behind-githubs-new-code-search/ | GitHub | Why GitHub built its own engine, and its numbers for fan-out, per-shard latency and queries per host.
+article | How Do Search Engines Work? | https://bytebytego.com/guides/how-do-search-engines-work | ByteByteGo | Their overview of the crawl, index and query stages, for a second view.
+```
+
+```quiz
+A document is acknowledged, then the node crashes before the next Lucene commit. Why is it not lost? | The write went to the translog before the ack ; A refresh had already flushed the segment ; A replica rebuilt the shard from the queue | 0 | The translog is fsynced before the acknowledgement and is replayed on recovery. A refresh only makes a segment searchable.
+Six shards answer a query in 5, 8, 12, 9, 40 and 7 ms. What is the query latency before the merge? | About 5 ms, the fastest shard ; About 40 ms, the slowest shard ; About 81 ms, the sum of all six | 1 | The coordinator waits for every shard, so the slowest one sets the time.
+You need 12 primary shards instead of 6 on a live index. Which path works? | Change index.number_of_shards and reindex in place ; Add six replicas and promote them to primaries ; Build a new 12-shard index and swap the alias | 2 | The shard count is fixed at creation because routing divides by it. Replicas are copies, not new partitions.
+```
+
+```story
+A support team edits a help page that says refunds take 5 days, and changes it to 3 days. For the rest of the day search still returns the old text, because the index is rebuilt once a night, and customers quote the old page in tickets. The team moves indexing onto the database's change feed with a one-second refresh, and the next edit is findable before the agent closes the tab.
+```
+
+```interview
+How does a query find every matching document when documents are spread over six shards | Each document is routed by the hash of its id to one shard, and that shard keeps a complete inverted index for its own documents. A query cannot know which shard holds a match, so the coordinator copies it to one copy of every shard. Each shard scores its local matches and returns its top 10. The coordinator merges those six lists and returns the global top 10.
+What is the difference between a refresh and a commit | A refresh writes the in-memory buffer to a new segment and opens it, so the documents become searchable, and it runs about once a second. A commit, which Elasticsearch calls a flush, fsyncs the segments to disk and starts a new translog. A document can be searchable long before it is committed. Durability comes from the translog, which is synced before the write is acknowledged, so a crash replays it.
+Walk me through reindexing with a new analyzer and no downtime | I create a second index with the new settings and backfill it from the source table in batches while the old index serves traffic. I keep it current by dual writing or by replaying the change feed from the backfill start point. Then I compare counts and sample query results, and swap the alias in one atomic request. The old index stays read-only for a day, so rolling back is one more swap.
+```
+
+# experiment-platform | Design an Experiment Platform | 3 | 15
+An experiment platform decides which version of a feature each user sees and measures the result. It serves feature flags, which switch behaviour on and off, and A/B tests, which compare a change with the current version. The design rests on three things: assignment computed on the spot, a ruleset cached in every client, and exposure logged only when a user really sees the variant.
+
+## Use cases and constraints
+In scope: assign each user to a variant of an experiment or flag, raise traffic from 1 percent to 50 percent without a deploy, evaluate a flag in a client in well under a millisecond, and report a conversion rate per variant with an interval. Out of scope: recommendation and sequential test methods.
+
+Constraints: the render path must never wait on the network, so every flag check is local. Assignment must stay stable for the life of a test, since a user who flips between variants ruins the experience and the measurement. A ruleset change should reach clients in seconds. [Online evals](/ai/docs/evals/online-evals-and-red-teaming) covers model changes; this lesson designs the platform around them.
+
+## Estimates
+All numbers are assumptions.
+
+1. Users: 2,000,000 daily, 20 checks each, so 40,000,000 checks a day.
+2. Rate: 40,000,000 divided by 86,400 is 463 a second, about 1,400 at 3 times peak. Each check is one hash, so the CPU cost is trivial.
+3. Exposures: assume 10 percent of checks are a first look at a variant, so 4,000,000 a day. At 200 bytes, 800 MB a day.
+4. Metric events: 40,000,000 at 200 bytes is 8 GB a day.
+5. Checkout: 200,000 users a day, so a 50 percent ramp puts 50,000 a day in each arm.
+6. Ruleset: 200 live experiments and flags at 1.5 KB each is 300 KB, cached by every SDK.
+7. Aggregates: 200 experiments times 2 arms times 20 metrics times 24 hours is 192,000 rows a day, about 19 MB at 100 bytes.
+
+Event volume, not assignment, is scarce.
+
+## Assignment by hashing
+Hash the user id and a key for the experiment (a fixed string such as `checkout_v2`) into 10,000 buckets: `bucket = hash(user_id + ":" + experiment_key) % 10000`. The same inputs give the same bucket everywhere, so no user to variant table is needed and nothing is written on the read path.
+
+Hash first, then take the remainder. Sequential ids such as 1001 and 1002 have patterns in their last digits, so `id % 10000` alone can pile users into a few buckets. Never change the hash function or the key mid-test, because that reshuffles everyone. Store the function version with the experiment.
+
+A ramp of p percent admits buckets below p times 100: 1 percent is 0 to 99, 50 percent is 0 to 4,999. The arm comes from the lowest bit, even for control and odd for treatment. Growing the ramp adds buckets and leaves earlier users where they were, so a user in bucket 412 is out at 1 percent, and in control at 5 percent and at 50 percent.
+
+## Layers
+Two experiments that change the same button cannot share a user, or neither result can be attributed. A layer is a group of mutually exclusive experiments: a user joins at most one. Compute a separate bucket per layer with `hash(user_id + ":" + layer_id)`, so membership in one layer says nothing about another. Experiments in different layers overlap freely, since they touch different parts of the product.
+
+Google's overlapping design puts each parameter in one layer and lets a request join at most one experiment per layer, with the layer id mixed into the hash. Its launch layers roll a launched feature out to all traffic without disturbing the running experiments.
+
+## Feature flags and the ruleset
+A flag is a rule plus a set of variants. The ruleset lists every flag and experiment with its ramp, its conditions (country, plan, app version) and its variant values. The config service streams the ruleset to SDKs over a long-lived connection, and each client caches the last copy in memory and on disk. If the stream drops, checks keep working from that copy, and the code has a hard-coded default for a cold start. See [external configuration](/sd/docs/cloud-architecture/config-and-consolidation).
+
+Evaluation is local: `getFlag("checkout_v2", user)` hashes, compares the bucket with the ramp, checks conditions and returns the variant. No network call sits on the render path.
+
+## Exposure logging and the metric pipeline
+An exposure is a record that a user saw a variant. Log it where the code renders the variant, not at assignment, because users who never reach the page cannot convert, and counting them dilutes the lift in both arms. The control group logs exposure too, at the same place.
+
+Deduplicate on the platform. Keep one exposure per user and experiment for the test's life in the SDK, and check `user + experiment + day` again in the stream job, so a retried batch cannot count twice.
+
+Events go to an event stream partitioned by user. A stream job joins each exposure with the metric events that follow it (a purchase within 7 days, say), counts exposed users and converters per arm, and writes aggregates. Aggregates are counts and sums, never an average of averages. A stats service turns two counts into a rate, a difference and an interval. Guardrail metrics such as latency and error rate are computed the same way. [Batch and stream processing](/sd/docs/async/batch-and-stream) covers windows and late events.
+
+## High level design
+The SDK does the read path alone. Everything after an event is asynchronous.
+
+```mermaid The SDK hashes in memory and logs exposure on render; the pipeline turns events into per-variant aggregates
+flowchart LR
+  C[Config service] -.->|stream ruleset| S[SDK cache in app]
+  U[User] --> A[App or server]
+  S --> A
+  A -->|exposure and metric events| K[(Event stream)]
+  K --> J[Stream job]
+  J --> G[(Per variant aggregates)]
+  G --> T[Stats and dashboard]
+```
+
+## A worked example: from a hash to a lift
+Invented numbers.
+
+1. User 9032 is hashed with `checkout_v2` and lands in bucket 412.
+2. At 5 percent, buckets 0 to 499 are in. 412 is in and even, so the user joins the control group.
+3. User 2210 lands in bucket 4,987, out at 5 percent. At 50 percent she enters the treatment group, while user 9032 stays in control.
+4. Baseline conversion is 10 percent and we want to detect 1 point, to 0.11. The rule of thumb for 80 percent power at 5 percent significance is n = 16 x p(1-p) / delta squared per arm. Here 16 x 0.10 x 0.90 = 1.44, and 0.01 squared is 0.0001, so 1.44 / 0.0001 = 14,400 per arm.
+5. At 200,000 checkout users a day, a 1 percent ramp holds 1,000 per arm, so the test needs 14.4 days. A 5 percent ramp gives 5,000 per arm, or 2.88 days. At 50 percent, 0.288 day, under 7 hours; we still run a week to cover the weekly cycle.
+6. At 50,000 per arm, control converts 5,000 (10 percent) and treatment 5,500 (11 percent). The standard error is the square root of 0.10 x 0.90 / 50,000 plus 0.11 x 0.89 / 50,000, which is 0.00194, about 0.19 points. The 1 point gap is 0.01 / 0.00194 = 5.2 standard errors. At 14,400 per arm the same gap would be about 2.8 standard errors.
+
+## What goes wrong: sample ratio mismatch
+A test configured 50/50 reaches 100,000 exposures: 52,000 control, 48,000 treatment. The chi-square statistic is (2,000 squared / 50,000) x 2 = 160, and values above about 3.8 happen by chance under 5 percent of the time. A split this far off is a sample ratio mismatch, usually a bug, not luck.
+
+Typical causes: the variant throws before it logs, one platform loses events, a bot with no user id falls in one bucket, or a mid-test ramp change moved a group. Split the counts by day, platform and app version to find it. Fix the cause, discard or restart the affected window, and stop publishing results while the split is off.
+
+## Peeking and the novelty effect
+A test watched daily and stopped at the first significant result is not a 5 percent test. Evan Miller's example: checking after every observation (up to 150, at a 50 percent conversion rate) finds a false winner 26.1 percent of the time, and ten peeks make a reported 1 percent result really 5 percent. Fix the sample size in advance, or use a method built for repeated looks, and keep the dashboard blind until then.
+
+Novelty is an early change caused by the change itself. Users click the new button because it is new, and the lift fades over the following weeks. Plot the effect by week and compare new users with returning ones. If only returning users show the gain, suspect novelty.
+
+## Alternatives considered
+| Option | Strength | Weakness | Fits when |
+| --- | --- | --- | --- |
+| Stored assignment table | Exact, auditable, one user can be forced | A write and a lookup per user, and anonymous users break it | A small, signed-in population |
+| Random choice per request | No state at all | The same user flips between variants | Never for a visible change |
+| Hash into buckets (chosen) | No storage, stable, fast, works offline | Cannot target one user, needs a stable hash | Any web or app test |
+| Third-party service | Fast to start, built-in stats | Data leaves your systems, cost per event | A small team without a data platform |
+
+
+```card Experiment Platform
+Requirements | Assign users to variants without storage, ramp a change from 1 percent to 50 percent without moving earlier users, evaluate flags locally, and measure a 1 point lift in conversion.
+Scale | 2 million daily users, 40 million flag checks and 8 GB of metric events a day, with a 300 KB ruleset cached in each SDK.
+Key decision | Hash the user id and experiment key into 10,000 buckets, pick the arm locally in the SDK, and log exposure only when the variant renders.
+Main risk | A broken assignment or logging path skews the split, and sample ratio mismatch makes every metric from the test untrustworthy.
+```
+
+## Common mistake
+Logging exposure at assignment. Assigned users who never see the page sit in the denominator, so both arms look worse and any real difference is diluted. Log at render, on the same line for control and treatment.
+
+```resources
+paper | Overlapping Experiment Infrastructure: More, Better, Faster Experimentation | https://research.google.com/pubs/archive/36500.pdf | Tang, Agarwal, O'Brien and Meyer, Google | Describes Google's layers, at most one experiment per layer per request, with the layer id mixed into the hash, and launch layers for ramping.
+docs | OpenFeature | https://openfeature.dev/docs/reference/intro | OpenFeature | A vendor-agnostic API for feature flagging, with SDKs for many languages.
+article | How Not To Run an A/B Test | https://www.evanmiller.org/how-not-to-run-an-ab-test.html | Evan Miller | Shows how stopping at the first significant result inflates false positives, with the 26 percent example.
+article | Sample Size Calculator | https://www.evanmiller.org/ab-testing/sample-size.html | Evan Miller | A calculator to check the rule-of-thumb figure in the worked example; expect a similar, not identical, number.
+article | Experiment Platform Architecture | https://bytebytego.com/guides/possible-experiment-platform-architecture | ByteByteGo | A guide to the architecture of an experiment platform.
+```
+
+```quiz
+A test ramps from 1 percent to 5 percent. Which users does the change add? | Users in buckets 100 to 499, while earlier users keep their arm ; All users are reassigned, so the whole split starts over from scratch ; The first 1 percent leaves and a new 5 percent is chosen | 0 | A ramp admits a wider range of buckets. Existing buckets keep the same arm, so earlier users stay in.
+When should an exposure event be written? | At assignment, before the code path even has a chance to run ; When the variant actually renders for the user ; Once a day for every assigned user | 1 | Assignment includes users who never reach the code, which dilutes the rate. Exposure marks a user who really saw the variant.
+A 50/50 test shows 52,000 and 48,000 exposures out of 100,000. What do you do first? | Publish the result, since the difference is large ; Wait a day, the split will even out ; Look for an assignment or logging bug | 2 | A gap this size is a sample ratio mismatch. It usually means a bug, so no metric from the test can be trusted yet.
+```
+
+```story
+A team ships a new checkout button behind a flag and ramps it to 1 percent. The dashboard shows a 2 point lift on day one, so the product manager wants to ship it. The analyst checks the split: treatment lost a third of its exposure events after a crash on one phone model. They fix the crash, restart the test at 5 percent, and the lift settles at half a point.
+```
+
+```interview
+How do you assign users to variants without storing anything | I hash the user id with a fixed key for the experiment and take the remainder modulo 10,000, which gives a bucket from 0 to 9,999. The arm comes from the lowest bit, and the ramp is a threshold on the bucket, so 1 percent is buckets 0 to 99 and 50 percent is 0 to 4,999. Because the hash is deterministic, every server and SDK agrees, and growing the ramp only adds users. I add the layer id to the hash so experiments in different layers stay independent.
+How do you know the test has enough traffic for a 1 point lift | I set the sample size before the test, from the rule of thumb n = 16 p(1-p) / delta squared per arm. With a 10 percent baseline and a 1 point rise that is 16 x 0.10 x 0.90 / 0.0001, which is 14,400 per arm. At 200,000 checkout users a day, 1 percent gives 1,000 per arm and would take 14.4 days, while 50 percent gives 50,000 per arm and takes under 7 hours. I still run a week to cover the weekly cycle.
+The split comes out 52,000 to 48,000. What now | I treat it as a sample ratio mismatch, because chance would rarely produce a chi-square of 160. I look for a variant that crashes before logging exposure, a platform losing events, a bot with no user id, or a mid-test ramp change, and I split the counts by day and platform to find it. I fix the cause, discard or restart the affected window, and stop publishing metrics until the split is back to the configured share.
+```
+
+# collaborative-editing | Design Collaborative Editing | 3 | 15
+
+A collaborative editor lets several people type into one document at once, see each other's changes within a moment, and keep working offline. The hard part is deciding what the text means when two edits arrive together, and storing enough history to restore any past version.
+
+## Use cases and constraints
+
+In scope: text documents with 2 to 50 editors, changes visible within about 200 ms, live cursors, offline editing and version history. Out of scope: comments, permissions, attachments and search.
+
+Constraints: editors who have seen the same operations must hold the same text, and no edit may vanish. Local typing never waits for the network. A laptop can work offline for hours and merge on return. Any past version can be viewed and restored. Cursors never enter history, and stored metadata must not grow forever.
+
+## Estimates
+
+All numbers are assumptions.
+
+1. 1,000,000 daily editors, 20 minutes each: 20,000,000 editor-minutes a day.
+2. 10 operations an active minute, keystrokes batched: 200,000,000 operations a day, or 200,000,000 divided by 86,400, about 2,315 a second.
+3. Peak at 3 times average: 6,945 a second.
+4. One operation holds an id, author, base version, position and payload, about 100 bytes. 200,000,000 times 100 is 20 GB a day, and 20 times 365 is about 7.3 TB a year.
+5. A snapshot every 1,000 operations: 200,000,000 divided by 1,000 is 200,000 snapshots. At 50 KB each, for a 50,000 character document, that is 10 GB a day, and a snapshot costs the space of 500 operations.
+6. At peak 100,000 editors have a document open, and 30% move a cursor 5 times a second. That is 100,000 times 0.3 times 5, so 150,000 messages a second at 40 bytes, about 6 MB a second, none of it stored.
+
+## API and data model
+
+Editors hold one WebSocket, a persistent two way connection, because either side can send at any time. A client joins with the document id and its last version; the owner replies with the operations after it, or a snapshot when the gap is large.
+
+```
+client to owner:  { doc: "d-42", base: 917, op: { id: "c7-31", kind: "insert", pos: 12, text: "Hel" } }
+owner to clients: { doc: "d-42", version: 918, op: { id: "c7-31", kind: "insert", pos: 12, text: "Hel" } }
+```
+
+The broadcast position can differ from the one sent, because the owner transforms first.
+
+Storage is an append only `operations` table keyed by `(doc, version)` and unique on `(doc, client, client_seq)`, plus a `documents` row holding the owner and latest version.
+
+## High level design
+
+One owner server writes each open document. Editors connect to it, and it orders, transforms and broadcasts operations before appending them to the log. A directory maps a document id to its owner through a short lease.
+
+```mermaid One owner server takes every edit for a document; presence fans out through pub sub and never reaches the log
+flowchart TD
+  A[Editor A] --> S[Owner server for one document]
+  B[Editor B] --> S
+  S --> L[(Operation log)]
+  S --> K[(Snapshot store)]
+  S --> P[Presence pub sub]
+  P --> A
+  P --> B
+  class S focus
+  class P good
+```
+
+## Two ways to merge: OT and CRDT
+
+Operational transformation (OT) describes an edit as an operation: insert text at a position, or delete a range. A position is a gap between characters, counted from the version the operation was built on. One server orders operations, numbers them, and transforms each incoming operation against those it has not seen, so the edit lands where the author meant after earlier edits moved the text. Clients apply their own edits at once.
+
+A conflict free replicated data type (CRDT) takes the other route. In a sequence CRDT each character has a unique id, such as a client id and a counter, and an insert names the character it follows (its position identifier) instead of counting gaps. Replicas merge in any order. A delete leaves a tombstone, an invisible slot that keeps the id so a later insert can still anchor to it.
+
+The price is size. At 8 bytes per id, a 50,000 character document carries 400,000 bytes of ids around 50,000 bytes of text, eight times the text. Tombstones add more, and are collected once every replica has seen the delete, which is what the Yjs setting `doc.gc` controls.
+
+## A worked example: two concurrent edits
+
+OT does arithmetic on small documents. Positions are gaps, and both editors start from the same version.
+
+1. The text is AC at version 7: 0 is before A, 1 is between A and C, 2 is after C.
+2. Alice inserts B at position 1. Bob inserts D at position 1 at the same moment.
+3. The server takes Alice first, version 8, and holds ABC. Bob built on version 7, and Alice's insert is one character at his position, so the server shifts him right: 1 plus 1 is 2. D at position 2 in ABC gives ABDC.
+4. Bob's screen held ADC. Alice's insert arrives at position 1 and needs no shift, because the server ordered hers first, so ADC becomes ABDC. Both agree.
+5. Now a delete against an insert. Both hold ABCD at version 20. Alice deletes B at position 1, the range 1 to 2. Bob inserts X at position 3, between C and D.
+6. The server takes the delete first, version 21, and holds ACD. The deleted range ended before 3, so it subtracts its length: 3 minus 1 is 2, and position 2 in ACD gives ACXD. Bob's screen held ABCXD, and Alice's delete at 1 is still before his X, so it removes B and gives ACXD.
+7. When both delete, the second is trimmed. Alice deletes B at position 1 and Bob deletes BC at position 1. After Alice, the server holds ACD, so Bob's delete drops from length 2 to 1 at the same position, deletes C and leaves AD. On Bob's replica, Alice's delete hits a character already gone, so its length drops to 0.
+
+The tie in step 3 must be broken the same way everywhere, so the rule uses the server's order, never local time.
+
+## Presence
+
+A cursor is a position plus a user, and a selection is two positions. Both go stale in seconds, so they never enter the document. The owner broadcasts them over the same socket and through a pub/sub channel for viewers on other servers, and writes nothing to the log. Clients send at most 5 updates a second and interpolate between them. Presence expires after 30 seconds without an update, so a closed tab needs no cleanup.
+
+## Version history and compaction
+
+The log is the history: the text at a version is the snapshot before it plus the operations after it. Retention can be tiered: every operation for 30 days, a snapshot a day for a year, one final snapshot for older documents.
+
+Compaction trades space for restore time. A snapshot is 50 KB and an operation is 100 bytes, so a snapshot costs as much as 500 operations. Every 1,000 operations adds 50%, and every 100 would add five times the log. A restore reads 1,000 operations and a snapshot, 150 KB.
+
+## Sharding and connections
+
+Documents are the unit of sharding, never characters. One document has one owner at a time, so two servers never order its operations. The directory maps a document id to a shard, and a lease picks the process inside it, as with [sharding a database](/sd/docs/data/sharding).
+
+The sockets follow [the chat system](/sd/docs/case-studies/chat-system): persistent connections and a table from user to connection server. A chat message can reach any server holding the recipient; an edit must reach the document's owner.
+
+When the owner dies its lease expires, 10 seconds say, and a new owner loads the latest snapshot and the operations after it. Clients reconnect with their last version and unacknowledged operations. The unique key on `(doc, client, client_seq)` rejects a resend already stored, as in [delivery guarantees](/sd/docs/async/delivery-guarantees).
+
+## What goes wrong: an operation is applied twice
+
+A client loses its connection for 30 seconds during a deploy and resends 40 unacknowledged operations, one of which was already stored. The new owner has no memory of that session, so it appends the operation a second time. Every replica converges on the wrong text: an H inserted at position 0 turns Hello into HHello.
+
+The document agrees with itself but not with its log. Recomputing the text from the log and comparing a hash catches it, as does a duplicate `client_seq` for one client. The fix is the unique key: the second append fails, the owner returns the existing version, and the client clears its buffer. A crashed client forgets what it sent, so the server cannot trust it to avoid the resend.
+
+## Alternatives considered
+
+| Option | Strength | Weakness | Fits when |
+| --- | --- | --- | --- |
+| Upload the whole document per save | One code path | Each save overwrites others | One editor at a time |
+| Last writer wins per property, server order | Small messages, no transform rules | One of two edits survives | Many separate properties |
+| OT with a central order (chosen) | Small operations, exact text merge | Hard rules, server needed | Shared text, editors online |
+| Sequence CRDT | Merges in any order, offline first | Ids and tombstones grow state | Peer to peer, long offline |
+
+We choose OT for text: editors are almost always online, the log is 20 GB a day, and a CRDT state is eight times the visible text. Figma, a design tool, chose differently for its objects: the server orders changes, and a conflict on one property keeps the last value sent, so two people editing the same text value keep one, never a mix. The company says that is fine because Figma is not a text editor.
+
+## Common mistake
+
+Treating a position as an index into the current text. A position only means something against the version the operation was built on. Apply index 3 to text that has since gained two characters and the edit lands in a different place on each replica. Transform against every operation after the client's base version before storing anything.
+
+```card Collaborative Editing
+Requirements | Several editors change one text document at once, see each other's edits within about 200 ms, work offline, and restore any past version, with no lost edits.
+Scale | About 2,315 operations a second on average and 6,945 at peak, 20 GB of log and 10 GB of snapshots a day, and 150,000 presence messages a second.
+Key decision | One owner server per document orders operations with OT and appends them to a log; presence goes through pub/sub, and a snapshot every 1,000 operations bounds each replay.
+Main risk | A duplicated or misordered operation makes every replica agree on the wrong text, so the log key and the transform rules must both be exact.
+```
+
+```resources
+article | How Figma's multiplayer technology works | https://www.figma.com/blog/how-figmas-multiplayer-technology-works/ | Figma (Evan Wallace) | Figma's own account of skipping OT and true CRDTs, with one server process per document, WebSocket sync and last writer wins per property.
+paper | Google Wave Operational Transformation | https://svn.apache.org/repos/asf/incubator/wave/whitepapers/operational-transform/operational-transform.html | Google (Wang, Mah, Lassen) | How Wave's server keeps one ordered history, transforms each incoming operation against it and broadcasts the result.
+paper | A comprehensive study of Convergent and Commutative Replicated Data Types | https://inria.hal.science/inria-00555588/document | Shapiro, Preguiça, Baquero, Zawirski | The CRDT reference report, covering sets, graphs and sequences.
+docs | Y.Doc | https://docs.yjs.dev/api/y.doc | Yjs | The API of a widely used sequence CRDT library: client ids, update messages every replica can apply, and a garbage collection switch for deleted content.
+docs | RFC 6455, The WebSocket Protocol | https://www.rfc-editor.org/rfc/rfc6455 | IETF | The standard for the persistent two way connection that carries edits and presence.
+article | Operational transformation | https://en.wikipedia.org/wiki/Operational_transformation | Wikipedia | An overview of the transform function and the convergence properties the rules have to satisfy.
+```
+
+```quiz
+Why does the server transform a stale operation instead of rejecting it? | To keep the edit at a new position ; To shrink the stored operation log ; To give each character a permanent id | 0 | Rejecting the edit loses work, so OT recomputes the position so the edit lands where the author meant.
+A client inserts at position 3, and the server has already deleted one character at position 1. Where does the insert go? | Position 3, no change ; Position 2, shifted left ; Position 4, shifted right | 1 | The deleted character sat before the insert, so the text moved left by one and the position follows it.
+What does a sequence CRDT keep that OT does not? | A single server that orders operations ; A snapshot after every single edit ; An id per character and tombstones | 2 | Unique ids let replicas merge without an order, and a delete leaves a tombstone so later inserts can still anchor to it.
+```
+
+```story
+Two people edit the same paragraph. One deletes a sentence while the other types a new one inside it. Without a merge rule the new sentence disappears on one screen and survives on the other, and both users keep typing into different documents. The transform rule recomputes the typed sentence's position after the delete, so both screens end with the same paragraph.
+```
+
+```interview
+How would you keep two editors from overwriting each other? | I would send each edit as an operation with the version it was built on, and let one owner server order the operations. The owner transforms an incoming operation against the ones it has not seen, so positions are recomputed before the edit is applied and stored. Clients apply their own edits at once for speed, then replace them with the server's version. That keeps the text converged without locks and without a round trip before each keystroke.
+When would you pick a CRDT instead of OT? | I would pick a sequence CRDT when editors are often offline or when there is no server to order operations, since replicas merge in any order. The price is an id per character and a tombstone per delete, so state grows well beyond the visible text. In my estimate the log for OT is 20 GB a day, while a CRDT state is about eight times the text. For online text editing with a server, OT's smaller state and exact positions win.
+An operation is applied twice after a failover. How do you find and fix it? | I recompute the text from the log and compare its hash with the stored document, and I look for a duplicate or a gap in the client sequence numbers. The fix is a log key unique on the document, client and sequence number, so the second append fails and the owner returns the version already stored. The client then clears that operation from its buffer. The client cannot be trusted to avoid the resend, because a crashed client forgets what it sent.
+```

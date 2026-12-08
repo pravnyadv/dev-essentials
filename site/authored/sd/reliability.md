@@ -860,7 +860,7 @@ ReBAC: 600 memberships, 40 editor tuples (2 per team), 500 folder parents and 4,
 ReBAC stores 8.4 times more rows (5,140 / 612), but storage is cheap and hierarchy becomes data.
 
 ## Where the checks live
-Authenticate at the edge, where the gateway validates the session or token and passes identity inward. Authorize close to the data, in the service that owns the record. The gateway cannot know that order 812 belongs to ann; the orders service can.
+Authenticate at the edge (the [Gatekeeper and Federated Identity patterns](/sd/docs/cloud-architecture/security-patterns) cover this), where the gateway validates the session or token and passes identity inward. Authorize close to the data, in the service that owns the record. The gateway cannot know that order 812 belongs to ann; the orders service can.
 
 A central permission service shares one policy and audit trail, at the cost of a network hop per check. Cache decisions briefly, but the rules from [cache invalidation](/sd/docs/caching/cache-invalidation) apply: a cache that outlives a permission change keeps a dismissed user working. Use [cache-aside](/sd/docs/caching/cache-patterns) with a short TTL and drop entries on change.
 
