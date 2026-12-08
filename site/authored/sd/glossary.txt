@@ -10,7 +10,7 @@ activity ID | A unique ID given to a request at the edge and passed to every ser
 adjacency list [adjacency lists] | A graph stored as, for each node, the list of its neighbors, for example a person and their friend ids.
 alert fatigue | When people get so many pages that they start ignoring them, and a real incident is missed.
 ambassador [ambassadors] | A helper proxy next to a client that sends its network calls and adds retries, TLS and monitoring.
-anti-corruption layer [anti-corruption layers, ACL] | A translation layer that lets a new system talk to an old one without adopting the old system's data model.
+anti-corruption layer [anti-corruption layers] | A translation layer that lets a new system talk to an old one without adopting the old system's data model.
 antipattern [antipatterns] | A common fix or habit that looks sensible but causes problems, especially under heavy load.
 API gateway [API gateways, gateway] | A reverse proxy for APIs that also handles login checks, rate limits, routing and request combining.
 at-least-once | A delivery guarantee: nothing is lost, but a message may arrive more than once.
@@ -370,7 +370,7 @@ fail closed [fail-closed] | When a safety check cannot run, reject the request, 
 fail open [fail-open] | When a safety check cannot run, allow the request, so the system stays up but the rule is off for a while.
 Lua script [Lua scripts, Lua] | A small program that Redis runs on the server as one uninterrupted step, so a read and a write cannot be split by other clients.
 quiet hours | A window in a user's local time, such as 22:00 to 07:00, when non-urgent notifications wait instead of being sent.
-token lease [lease, leases] | A batch of tokens a server takes from a shared limiter and spends locally, so heavy traffic needs far fewer calls to the shared store.
+token lease | A batch of tokens a server takes from a shared limiter and spends locally, so heavy traffic needs far fewer calls to the shared store.
 top-k [top k] | The k highest-ranked items from a larger set, such as the 10 best suggestions for a prefix.
 trie [prefix tree, tries] | A tree with one node per character, so a word is found by walking its letters and all words with the same start share a path.
 anti-entropy | Background work that compares replicas and copies missing or newer data so they converge.
@@ -385,9 +385,8 @@ settlement file | A list from a payment provider of the payments it charged and 
 state machine | A fixed set of states and the allowed moves between them, so an item cannot jump to an illegal state.
 tokenisation [tokenization, payment token] | Replacing a card number with a random token that is useless outside the provider that issued it.
 virtual waiting room [waiting room] | A queue page that lets visitors into a busy shop at a fixed rate, so the system behind it sees steady load.
-access control list [ACL, ACLs] | A list stating which users or groups may read an item, stored with it so a search can skip what the asker may not see.
+access control list [ACLs] | A list stating which users or groups may read an item, stored with it so a search can skip what the asker may not see.
 LLM gateway [gateway for model calls] | One service that sits in front of several model providers and handles keys, limits, routing, caching, logging and cost for every team.
-RAG [retrieval-augmented generation] | Finding relevant passages in your own documents first, then giving them to a language model so it answers from them.
 reranker [reranking] | A second, slower model that reorders the top search results by how well each one answers the question.
 semantic cache [semantic caching] | A cache that returns an earlier answer when a new question means nearly the same thing, judged by embedding similarity.
 time to first token [TTFT] | The wait from sending a request to the first word of the model's reply arriving.

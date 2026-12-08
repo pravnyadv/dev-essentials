@@ -65,3 +65,5 @@
 /dsa/docs/adv-math/math-radian /dsa/docs/background/math-radian 301
 /dsa/docs/applied/cryptography-hill-cipher /dsa/docs/background/cryptography-hill-cipher 301
 /dsa/docs/applied/image-processing-seam-carving /dsa/docs/background/image-processing-seam-carving 301
+/sd/docs/more-designs/llm-rag-system /sd/docs/full-systems/llm-rag-system 301
+/sd/docs/more-designs/llm-gateway /sd/docs/full-systems/llm-gateway 301
