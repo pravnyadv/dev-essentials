@@ -92,7 +92,7 @@ Judging a cache by average latency alone and ignoring the database load and the 
 
 ```resources
 article | System Design Primer: Cache | https://github.com/donnemartin/system-design-primer#cache | Donne Martin | The layers of caching, what to cache, and the update strategies this chapter builds on.
-article | Introduction to Architecting Systems for Scale | http://lethain.com/introduction-to-architecting-systems-for-scale/ | Will Larson | Covers application versus database caching, says LRU is almost always an appropriate strategy, and warns about caches drifting from the source of truth.
+article | Introduction to Architecting Systems for Scale | https://lethain.com/introduction-to-architecting-systems-for-scale/ | Will Larson | Covers application versus database caching, says LRU is almost always an appropriate strategy, and warns about caches drifting from the source of truth.
 article | Caching challenges and strategies | https://builder.aws.com/content/3K9TeXp6strMiJ4vhakpRD7BQWO/caching-challenges-and-strategies | AWS Builder Center | Compares local and external caches and explains cold starts from empty caches.
 article | Caching, Karan Pratap Singh | https://github.com/karanpratapsingh/system-design#caching | Karan Pratap Singh | A short chapter on hits, misses and locality of reference (read for comparison, linked here as a second explainer).
 ```
@@ -218,7 +218,7 @@ Choosing write-behind for speed without writing down what happens to the buffere
 ```resources
 article | System Design Primer: When to update the cache | https://github.com/donnemartin/system-design-primer#when-to-update-the-cache | Donne Martin | Defines cache-aside, write-through, write-behind and refresh-ahead with each one's disadvantages.
 paper | Scaling Memcache at Facebook | https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf | Nishtala et al. (NSDI 2013) | Describes a demand-filled look-aside cache where writes update the database and then delete the cached key.
-article | Introduction to Architecting Systems for Scale | http://lethain.com/introduction-to-architecting-systems-for-scale/ | Will Larson | Prefers write-through to reduce backend stampedes and warns about multiple code paths writing to both stores.
+article | Introduction to Architecting Systems for Scale | https://lethain.com/introduction-to-architecting-systems-for-scale/ | Will Larson | Prefers write-through to reduce backend stampedes and warns about multiple code paths writing to both stores.
 article | Top caching strategies | https://bytebytego.com/guides/top-5-caching-strategies | ByteByteGo | A visual overview of the common strategies. It also uses the names read-through, write-around and write back; write back is the same idea as write-behind here.
 ```
 

@@ -90,7 +90,7 @@ Spending 30 minutes on a perfect diagram of the easy parts and never reaching th
 article | How to approach a system design interview question | https://github.com/donnemartin/system-design-primer#how-to-approach-a-system-design-interview-question | Donne Martin | The four steps this lesson adapts, with the questions to ask in step 1.
 article | Design Docs at Google | https://www.industrialempathy.com/posts/design-docs-at-google/ | Malte Ubl | Explains the usual sections of a design doc, goals versus non-goals, and why 10 to 20 pages is the sweet spot.
 article | How to Ace a Systems Design Interview | https://web.archive.org/web/20210505130322/https://www.palantir.com/2011/10/how-to-rock-a-systems-design-interview/ | Palantir | A hiring team says the thought process matters more than the final design and that you steer the conversation.
-article | Google Pro Tip: Use Back-of-the-Envelope Calculations to Choose the Best Design | http://highscalability.com/blog/2011/1/26/google-pro-tip-use-back-of-the-envelope-calculations-to-choo.html | High Scalability | Shows why estimating before building tells you which design can work.
+article | Google Pro Tip: Use Back-of-the-Envelope Calculations to Choose the Best Design | https://highscalability.com/blog/2011/1/26/google-pro-tip-use-back-of-the-envelope-calculations-to-choo.html | High Scalability | Shows why estimating before building tells you which design can work.
 ```
 
 ```quiz

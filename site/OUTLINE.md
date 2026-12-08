@@ -2,7 +2,7 @@
 
 dsa: 124 lessons, 17 chapters, 72910 words
 ai: 172 lessons, 27 chapters, 132621 words
-sd: 97 lessons, 15 chapters, 126296 words
+sd: 97 lessons, 15 chapters, 126127 words
 
 ## dsa
 
@@ -798,16 +798,6 @@ chat-system | Design a Chat System | L3 | 15m | 1395w | quiz:y | interview:3 | d
 web-crawler | Design a Web Crawler | L3 | 15m | 1617w | quiz:y | interview:3 | demo:- | after:caching,async,reliability | resources:3
   h2: Use cases and constraints; Estimates; Data model and components; The crawl loop; Politeness; Duplicates; Recrawl; A worked example: sizing the Bloom filter and the hosts; What goes wrong: a crawler trap; Scaling the design; Alternatives considered; Practice the follow-ups; Common mistake
 
-### Interview Kit (4 lessons)
-estimation-drills | Estimation Drills | L2 | 20m | 2461w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
-  h2: How the drills work; The twelve drills; A worked example: a click pipeline; What goes wrong: units, peaks and copies; When estimation is the wrong tool; Common mistake
-mock-prompts | Eight Mock Interviews | L3 | 25m | 1168w | quiz:y | interview:8 | demo:- | after:case-studies | resources:6
-  h2: How to use this; Self-score sheet; The eight prompts; A worked example: scoring one candidate answer; What goes wrong: how candidates lose the room; When mock interviews are the wrong tool; Common mistake
-design-follow-ups | Follow-Up Questions for Classic Designs | L3 | 20m | 3546w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
-  h2: How to use this list; URL shortener; News feed; Chat system; Web crawler; Scaling to millions; Query cache; Sales rank; Social graph; Personal finance; Consistent hashing; Rate limiting; A worked example: the lost timeline cache; What goes wrong: restarting the design; When it is the wrong tool; Common mistake
-rubric-and-tradeoffs | Scoring Rubric and Trade-Off Phrases | L3 | 18m | 1701w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
-  h2: What each level is expected to do; Trade-off phrases; Signals interviewers read; A worked example: the 302 answer at three levels; What goes wrong: performing the level; When it is the wrong tool; Common mistake
-
 ### Messaging and Data Patterns (8 lessons)
 competing-consumers | Competing Consumers and Queue-Based Load Leveling | L2 | 12m | 925w | quiz:y | interview:3 | demo:- | after:async | resources:4
   h2: Queue-Based Load Leveling; Competing Consumers; A worked example: a sale-day spike (invented numbers); What goes wrong: the poison message; When a queue is the wrong tool; Common mistake
@@ -850,7 +840,7 @@ social-graph | Design the Data Structures for a Social Graph | L3 | 12m | 1297w 
 personal-finance | Design a Personal Finance App | L3 | 15m | 1462w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
   h2: Try it first; Requirements and estimates; API and data model; The write pipeline; A worked example: sizing the workers; Scaling the design; What goes wrong: double counting; Security of financial data; Alternatives considered; Practice the follow-ups; Common mistake
 
-### More Designs (13 lessons)
+### More Designs (11 lessons)
 notification-system | Design a Notification System | L3 | 15m | 1875w | quiz:y | interview:3 | demo:- | after:case-studies | resources:5
   h2: Use cases and constraints; Estimates; API and data model; High level design; Preferences, quiet hours and templates; Retry, dedupe and failover; A worked example: a login code during a campaign; What goes wrong: a provider degrades and duplicates appear; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
 search-autocomplete | Design Search Autocomplete | L3 | 15m | 1702w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
@@ -863,10 +853,6 @@ ticket-booking | Design Ticket Booking Without Double Sales | L3 | 15m | 1463w |
   h2: Use cases and constraints; Estimates; API and data model; High level design; Three ways to stop a double sale; The double-booking race, step by step; The on-sale spike; Payment timeouts and idempotent confirm; A worked example; What goes wrong: phantom sold-out; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
 key-value-store-and-ids | Design a Key-Value Store and a Unique ID Generator | L3 | 15m | 1654w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
   h2: Use cases and constraints; Estimates; API and data model; High level design; Quorums, sloppy quorums and hinted handoff; Conflicts: vector clocks or last write wins; Repair: read repair, Merkle trees and gossip; A worked example; What goes wrong: a hot key and a slow replica; Scaling the design; Alternatives considered; Part 2: a unique ID generator; Common mistake
-llm-rag-system | Design a RAG Question-Answering System | L3 | 15m | 2020w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
-  h2: Use cases and constraints; Estimates; API and data model; High level design; Ingestion in depth; Query path in depth; Latency budget; A worked example; What goes wrong; Evals and the feedback loop; Multi-tenancy; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
-llm-gateway | Design an LLM Gateway with a Semantic Cache | L3 | 15m | 1998w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
-  h2: Use cases and constraints; Estimates; API and data model; High level design; Rate limits by tokens; The cache; Routing, retries and breakers; Streaming and logging; A worked example; What goes wrong; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
 proximity-service | Design a Proximity Service | L3 | 15m | 1653w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
   h2: Use cases and constraints; Estimates; API and data model; High level design; Choosing the index; Radius search: cells, then distance; Hot cells and sharding; Moving points; A worked example: three cell lengths for one search; What goes wrong: a hot cell expires during an event; Alternatives considered; Common mistake
 video-upload-transcoding | Design Video Upload and Transcoding | L3 | 15m | 1426w | quiz:y | interview:3 | demo:- | after:case-studies | resources:5
@@ -878,11 +864,25 @@ experiment-platform | Design an Experiment Platform | L3 | 15m | 1557w | quiz:y 
 collaborative-editing | Design Collaborative Editing | L3 | 15m | 1586w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
   h2: Use cases and constraints; Estimates; API and data model; High level design; Two ways to merge: OT and CRDT; A worked example: two concurrent edits; Presence; Version history and compaction; Sharding and connections; What goes wrong: an operation is applied twice; Alternatives considered; Common mistake
 
-### Full Systems (2 lessons)
+### Full Systems (4 lessons)
 design-notion | Design Notion: the whole system in one map | L3 | 18m | 1585w | quiz:y | interview:3 | demo:notionmap | after:case-studies,data | resources:6
   h2: Requirements and scope; Estimates: why this lesson has no traffic numbers; The one big idea: everything is a block; The data model in ten lines; The map: five columns; How a page loads; How an edit becomes durable; Real-time updates and offline; Sharding by workspace; Search and permissions; What is derived, and why it is asynchronous; Evidence tags: documented, observed, inferred; A worked example: one sentence typed into a page; What goes wrong: a shard at 90 percent CPU; Alternatives considered; Common mistake; Follow-up pointers
 database-design-interviews | Answering database design questions | L3 | 14m | 1242w | quiz:y | interview:3 | demo:- | after:case-studies,data | resources:5
   h2: The five-step answer; Step 1: entities and relationships; Step 2: access patterns before tables; Step 3: schema; Step 4: indexes and constraints; Step 5: growth; Estimates: the numbers that decide the schema; Worked example: Notion's block model; A short contrast: a ticket booking; What goes wrong: tables before access patterns; Interview traps; Alternatives considered; Common mistake; Follow-up pointers
+llm-rag-system | Design a RAG Question-Answering System | L3 | 15m | 2020w | quiz:y | interview:3 | demo:- | after:case-studies,data | resources:6
+  h2: Use cases and constraints; Estimates; API and data model; High level design; Ingestion in depth; Query path in depth; Latency budget; A worked example; What goes wrong; Evals and the feedback loop; Multi-tenancy; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
+llm-gateway | Design an LLM Gateway with a Semantic Cache | L3 | 15m | 1998w | quiz:y | interview:3 | demo:- | after:case-studies,data | resources:6
+  h2: Use cases and constraints; Estimates; API and data model; High level design; Rate limits by tokens; The cache; Routing, retries and breakers; Streaming and logging; A worked example; What goes wrong; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
+
+### Interview Kit (4 lessons)
+estimation-drills | Estimation Drills | L2 | 20m | 2461w | quiz:y | interview:3 | demo:- | after:case-studies,practice,more-designs,full-systems | resources:4
+  h2: How the drills work; The twelve drills; A worked example: a click pipeline; What goes wrong: units, peaks and copies; When estimation is the wrong tool; Common mistake
+mock-prompts | Eight Mock Interviews | L3 | 25m | 1168w | quiz:y | interview:8 | demo:- | after:case-studies,practice,more-designs,full-systems | resources:6
+  h2: How to use this; Self-score sheet; The eight prompts; A worked example: scoring one candidate answer; What goes wrong: how candidates lose the room; When mock interviews are the wrong tool; Common mistake
+design-follow-ups | Follow-Up Questions for Classic Designs | L3 | 20m | 3546w | quiz:y | interview:3 | demo:- | after:case-studies,practice,more-designs,full-systems | resources:4
+  h2: How to use this list; URL shortener; News feed; Chat system; Web crawler; Scaling to millions; Query cache; Sales rank; Social graph; Personal finance; Consistent hashing; Rate limiting; A worked example: the lost timeline cache; What goes wrong: restarting the design; When it is the wrong tool; Common mistake
+rubric-and-tradeoffs | Scoring Rubric and Trade-Off Phrases | L3 | 18m | 1701w | quiz:y | interview:3 | demo:- | after:case-studies,practice,more-designs,full-systems | resources:4
+  h2: What each level is expected to do; Trade-off phrases; Signals interviewers read; A worked example: the 302 answer at three levels; What goes wrong: performing the level; When it is the wrong tool; Common mistake
 
 ### Architecture and Resilience Patterns (8 lessons)
 gateways-and-bff | Gateway Routing, Gateway Offloading, Gateway Aggregation and Backends for Frontends | L2 | 12m | 1156w | quiz:y | interview:3 | demo:- | after:scaling,reliability | resources:6
@@ -911,13 +911,13 @@ consensus | Consensus and Leader Election | L3 | 15m | 1431w | quiz:y | intervie
   h2: Why agreement is hard; Raft in steps; The majority math; A worked example: a leader dies after a commit; Split brain and fencing tokens; Leader Election; Where it is used; What goes wrong: losing the majority; When consensus is the wrong tool; Common mistake
 clocks-and-ordering | Clocks and Ordering | L3 | 12m | 1304w | quiz:y | interview:3 | demo:clocks | after:data | resources:5
   h2: Two kinds of clock; Last write wins loses data; A worked example: skewed timestamps; Lamport clocks; Vector clocks, briefly; Hybrid clocks and TrueTime; What goes wrong: a timeout that never fires; When logical clocks are the wrong tool; Common mistake
-distributed-transactions | Distributed Transactions: Two-Phase Commit vs Sagas | L3 | 14m | 988w | quiz:y | interview:3 | demo:- | after:data | resources:5
-  h2: Two-phase commit; Why 2PC blocks; When 2PC is acceptable; Sagas; A worked example: an order fails at step 3; Choosing; What goes wrong: a prepared transaction left behind; When a saga is the wrong tool; Common mistake
+distributed-transactions | Distributed Transactions: Two-Phase Commit vs Sagas | L3 | 14m | 819w | quiz:y | interview:3 | demo:- | after:data | resources:5
+  h2: Two-phase commit; Why 2PC blocks; When 2PC is acceptable; Sagas, in brief; A worked example: a coordinator crash; Choosing; When 2PC is the wrong tool; What goes wrong: a prepared transaction left behind; Common mistake
 
 ## Checks
 
 lessons in curation with no authored heading: none
 authored headings not in curation: none
 after ids that do not exist: none
-chapters no other chapter lists in after (orphans): ai/applied-ai, ai/breakthroughs, ai/creative-and-applied, ai/everyday, ai/model-internals, ai/production, ai/prompting-reference, ai/rag-advanced, ai/tooling, sd/antipatterns, sd/cloud-architecture, sd/cloud-messaging, sd/distributed, sd/full-systems, sd/interview-kit, sd/more-designs, sd/practice
+chapters no other chapter lists in after (orphans): ai/applied-ai, ai/breakthroughs, ai/creative-and-applied, ai/everyday, ai/model-internals, ai/production, ai/prompting-reference, ai/rag-advanced, ai/tooling, sd/antipatterns, sd/cloud-architecture, sd/cloud-messaging, sd/distributed, sd/interview-kit
 EXPLAINERS keys with no matching demo name: none

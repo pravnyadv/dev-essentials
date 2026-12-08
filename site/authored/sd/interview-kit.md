@@ -208,7 +208,7 @@ The System Design Primer | https://github.com/donnemartin/system-design-primer |
 ```
 
 # mock-prompts | Eight Mock Interviews | 3 | 25
-Eight full design prompts to practise on, each with a model answer of about two minutes of speech that opens only after you have said your own. A self-score sheet turns the answer into a number, and one worked example shows how to mark it. Six prompts are solved in full in the More Designs chapter. Read a solved lesson after you score yourself, not before.
+Eight full design prompts to practise on, each with a model answer of about two minutes of speech that opens only after you have said your own. A self-score sheet turns the answer into a number, and one worked example shows how to mark it. Six prompts are solved in More Designs or Full Systems. Read a solved lesson after you score yourself, not before.
 
 ## How to use this
 1. Set a 45-minute timer and put every reference away.
@@ -247,7 +247,7 @@ Score each row from 0 to 2. The sheet is out of 14, and a rough pass is 10.
 ## The eight prompts
 The prompts are in Interview practice below, with the model answer folded away. Each line is a full 45-minute design, so say your answer first and open the model only when the timer rings. The subjects are photo sharing, notifications, search autocomplete, ticket booking without a double sale, an API rate limiter, file sync, payments and a chat-with-your-docs assistant.
 
-Six are solved in the More Designs chapter: [notifications](/sd/docs/more-designs/notification-system), [autocomplete](/sd/docs/more-designs/search-autocomplete), [rate limiter](/sd/docs/more-designs/rate-limiter-design), [payments](/sd/docs/more-designs/payment-system), [ticket booking](/sd/docs/more-designs/ticket-booking) and [chat with your docs](/sd/docs/more-designs/llm-rag-system). Photo sharing and file sync are not solved in the track. For the general parts, see [rate limiting](/sd/docs/reliability/rate-limiting) and [caching patterns](/sd/docs/caching/cache-patterns).
+Six are solved in More Designs and Full Systems: [notifications](/sd/docs/more-designs/notification-system), [autocomplete](/sd/docs/more-designs/search-autocomplete), [rate limiter](/sd/docs/more-designs/rate-limiter-design), [payments](/sd/docs/more-designs/payment-system), [ticket booking](/sd/docs/more-designs/ticket-booking) and [chat with your docs](/sd/docs/full-systems/llm-rag-system). Photo sharing and file sync are not solved in the track. For the general parts, see [rate limiting](/sd/docs/reliability/rate-limiting) and [caching patterns](/sd/docs/caching/cache-patterns).
 
 ## A worked example: scoring one candidate answer
 An imagined candidate takes the ticket booking prompt. Here is how the answer scores.

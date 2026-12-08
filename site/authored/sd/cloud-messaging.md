@@ -613,7 +613,7 @@ Azure Architecture Center (Microsoft) | https://learn.microsoft.com/en-us/azure/
 A saga is a business operation that spans several services as a chain of local transactions. When a step fails, the saga runs compensating transactions, which are new actions that undo the business effect of earlier steps.
 
 ## Why a single transaction is not available
-Inside one database, a transaction is all or nothing (see [transactions and isolation](/sd/docs/data/transactions-and-isolation)). If a service owns its own data, as in [microservices](/sd/docs/scaling/microservices), one business action such as "place an order" touches several databases. Chris Richardson's example is an order that must not exceed a customer's credit limit. Orders and customers live in different services, so one local ACID transaction cannot cover both. His page lists a two-phase commit (2PC) across services as not an option, without giving the reason. The usual reason is that 2PC makes every participant hold its locks until a coordinator decides. PostgreSQL's documentation, for example, says a prepared transaction continues to hold its locks, that leaving one prepared for long is unwise, and that the feature is meant for an external transaction manager.
+Inside one database, a transaction is all or nothing (see [transactions and isolation](/sd/docs/data/transactions-and-isolation)). If a service owns its own data, as in [microservices](/sd/docs/scaling/microservices), one business action such as "place an order" touches several databases. Chris Richardson's example is an order that must not exceed a customer's credit limit. Orders and customers live in different services, so one local ACID transaction cannot cover both. The usual reason a two-phase commit (2PC) does not fit is that it makes every participant hold its locks until a coordinator decides.
 
 ## Saga
 
@@ -648,7 +648,9 @@ sequenceDiagram
   O->>O: mark order REJECTED
 ```
 
-Richardson names two ways to coordinate a saga, choreography and orchestration. [Choreography and Scheduler Agent Supervisor](/sd/docs/cloud-messaging/choreography-and-supervision) compares them, so here the point is only that the compensation rules below apply to both.
+Richardson names two ways to coordinate a saga, choreography and orchestration. [Choreography and Scheduler Agent Supervisor](/sd/docs/cloud-messaging/choreography-and-supervision) compares them; the compensation rules below apply to both.
+
+The same saga can fail at shipping: it reserves 2 units, charges 50.00, then finds no carrier, so the refund and stock release run in reverse. The bank statement shows both lines, since a compensation is a new transaction, not an erase.
 
 ## Compensating Transaction: not a rollback
 
@@ -699,7 +701,7 @@ Say every compensation includes one refund call that fails 1 percent of the time
 A saga stops between steps: the payment is taken, the stock service is down, and the saga waits. Customers see a pending order for hours, and their money is held. The symptom is a growing count of orders older than a few minutes in PENDING. Confirm it by querying saga state by age. Give every saga a timeout and a state record, alert on sagas that exceed it, and make the timeout path trigger compensation. A dashboard of saga state is also the first thing you need when debugging choreography.
 
 ## When a saga is the wrong tool
-If both pieces of data can live in one database, use a normal transaction. A saga is a cost you pay for splitting data across services. If the business cannot tolerate even brief visible intermediate states, such as a bank transfer that must never show a missing balance, consider keeping the data together, or using a system that offers distributed transactions inside one product.
+If both pieces of data can live in one database, use a normal transaction. A unique constraint across services is the same case: move both records into one database, or merge the services. If the business cannot tolerate even brief visible intermediate states, such as a bank transfer that must never show a missing balance, consider keeping the data together, or using a system that offers distributed transactions inside one product.
 
 ## Common mistake
 Calling compensation "rollback" and forgetting that other users could already act on the first step's result.
