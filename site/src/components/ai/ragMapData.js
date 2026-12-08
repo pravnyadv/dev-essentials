@@ -3,6 +3,11 @@ import { validateMap } from '../shared/SystemMap.jsx'
 // The RAG map: two pipelines around one store, plus the loop that improves them.
 // Generic example throughout: a bike shop's help-centre bot. Numbers marked "typically" are conventions, not settings.
 export const ragMapData = {
+  everything: {
+    what: 'All the columns at once: a page becomes a stored vector, a question becomes an answer, and wrong answers feed the loop that changes the pipeline.',
+    why: 'Placing one stage inside the whole path shows what runs before it and what its mistakes cost further on.',
+    fails: 'A stage can look right on its own and still be the cause, so start from the earliest stage the evidence points to.',
+  },
   layers: [
     { id: 'index', label: 'Indexing', sub: 'runs when content changes' },
     { id: 'store', label: 'Shared store', sub: 'the only thing both pipelines share' },

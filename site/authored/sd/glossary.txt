@@ -473,3 +473,11 @@ backward compatibility [backward compatible] | A new consumer can read data writ
 forward compatibility [forward compatible] | An old consumer can read data written with the new schema.
 full compatibility [full compatible] | Both backward and forward compatibility hold, so old and new readers and writers can be mixed.
 dual write | Saving to a database and publishing an event in separate calls, where one can succeed while the other fails.
+CRDT [CRDTs, conflict-free replicated data type] | A data type that several clients can edit at once, where every copy merges to the same result without a central lock.
+logical shard [logical shards] | One slice of a database's tables that is routed as a unit, usually a separate schema, so it can be moved to another host without rehashing rows.
+closure table | A table that stores one row for every ancestor and descendant pair in a tree, so a subtree or ancestor query is a single lookup.
+materialized path | Storing a tree node's full route from the root as a string, so a prefix search finds a subtree.
+third normal form [3NF] | A table design where every non-key column depends on the key alone, so each fact is stored once.
+SAML 2.0 [SAML] | An XML-based sign-in standard where a company's identity provider sends an app a signed assertion about the user.
+SCIM | A standard for an identity provider to create, update and disable user accounts in another app automatically.
+just-in-time provisioning [JIT provisioning] | Creating a user's account on their first sign-in instead of setting it up ahead of time.

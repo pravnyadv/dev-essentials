@@ -57,6 +57,9 @@ export const CHAPTERS = [
   { id: 'more-designs', style: 'design', tier: 2, stage: 4, goals: ['interview', 'build'], after: ['case-studies'], title: 'More Designs', blurb: 'A notification system, search autocomplete, a distributed rate limiter, a payment system, ticket booking, a key-value store with unique IDs, a RAG question-answering system and an LLM gateway.',
     outcome: 'Design the systems interviewers ask most after the classics, with the follow-up questions and failure modes for each.',
     story: 'A payment request times out. Did the charge happen? A design that cannot answer that will charge some customers twice and none at all for others. The designs in this chapter are built around that kind of question: what happens at the exact moment something fails.' },
+  { id: 'full-systems', style: 'design', tier: 2, stage: 4, goals: ['interview', 'build'], after: ['case-studies', 'data'], title: 'Full Systems', blurb: 'One real product end to end, then the database questions an interviewer asks about it: the whole of Notion on one map, and a five-step script for schema design.',
+    outcome: 'Trace a whole product from client to background copies, and answer a database design question with entities, access patterns, schema, indexes and growth.',
+    story: 'An interviewer says "design Notion". One candidate starts drawing tables. Another names the block record, its two edges and the five reads that matter, then picks a shard key. The second candidate is answering the database question and the system question at once, which is the job.' },
   { id: 'cloud-architecture', style: 'pattern', tier: 2, stage: 4, goals: ['build', 'interview'], after: ['scaling', 'reliability'], title: 'Architecture and Resilience Patterns', blurb: 'Gateways and BFF, sidecar and ambassador, strangler fig and messaging bridge, resiliency patterns such as bulkheads and health endpoints, deployment stamps, geodes, external config and security patterns.',
     outcome: 'Choose the architecture pattern that fits a migration, a multi-region rollout or a shared-infrastructure problem, and know its cost.',
     story: 'A company must replace a 15-year-old billing system without a big-bang cutover. It routes one feature at a time to the new service behind a facade, and the old system shrinks until it can be switched off. That plan has a name: the strangler fig.' },
@@ -99,4 +102,5 @@ export const EXPLAINERS = {
   'sharding': 'shardkey',
   'clocks-and-ordering': 'clocks',
   'transactions-and-isolation': 'isolation',
+  'design-notion': 'notionmap',
 }

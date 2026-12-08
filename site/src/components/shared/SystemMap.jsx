@@ -97,8 +97,9 @@ function pathOf(a, b, paired) {
   return { d: `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`, mx: (x1 + 2 * cx + x2) / 4, my: (y1 + 2 * cy + y2) / 4, flat: false }
 }
 
-export default function SystemMap({ layers, nodes, edges, flows, title = 'The whole system in one map' }) {
+export default function SystemMap({ layers, nodes, edges, flows, everything, title = 'The whole system in one map' }) {
   validateMap({ layers, nodes, edges, flows })
+  if (!everything?.what || !everything?.why || !everything?.fails) throw new Error('SystemMap needs `everything: { what, why, fails }`, the caption for the all-lit tab')
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const layerAt = new Map(layers.map((l, i) => [l.id, i]))
   const pos = new Map(nodes.map(n => [n.id, { x: xOf(layerAt.get(n.layer)), y: yOf(n.row) }]))
@@ -107,13 +108,7 @@ export default function SystemMap({ layers, nodes, edges, flows, title = 'The wh
   const allFlows = [...flows, {
     id: 'everything',
     label: 'Everything',
-    steps: [{
-      nodes: nodes.map(n => n.id),
-      edges: edges.map((_, i) => i),
-      what: 'All the columns at once: a page becomes a stored vector, a question becomes an answer, and wrong answers feed the loop that changes the pipeline.',
-      why: 'Placing one stage inside the whole path shows what runs before it and what its mistakes cost further on.',
-      fails: 'A stage can look right on its own and still be the cause, so start from the earliest stage the evidence points to.',
-    }],
+    steps: [{ nodes: nodes.map(n => n.id), edges: edges.map((_, i) => i), ...everything }],
   }]
   const [flowId, setFlowId] = useState(flows[0].id)
   const [at, setAt] = useState(0)
