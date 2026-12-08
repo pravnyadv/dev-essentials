@@ -320,6 +320,84 @@ The JSON validates every time but the numbers are wrong. What do you check? | Va
 A recruiting tool reads resumes and fills a database. If the model replies "Sure! The candidate has 5 years of experience", the code that expects a number crashes. If it must reply with JSON that fits a schema, such as {"years_experience": 5}, the code gets a number every time and a malformed answer is caught immediately. A wrong number, such as 5 when the resume says 15, still gets through, which is why you also check samples by hand.
 ```
 
+# prompt-optimization-dspy | Optimizing prompts with data: DSPy | 3 | 20
+Instead of rewording a prompt by hand and hoping, you define a metric and a dev set, and let a program search for better instructions and examples. DSPy is a library built around that idea.
+
+## What it is
+Hand-tweaking does not scale. Each edit is judged on a handful of examples, a fix for one case breaks another, and the work repeats when you change models. Prompt optimization replaces that with three parts: a metric (a function that scores one output), a dev set (examples to score on) and a search that proposes instructions and examples and keeps what scores best. Without an eval set from [Building eval sets from production traces](/ai/docs/evals/eval-sets-from-production), there is nothing to optimize against.
+
+DSPy's docs (as of December 2026) describe three core objects.
+1. Signature: a spec of a module's inputs and outputs, written as a string such as `"question -> answer"`, with optional types (`name: type`). The model reads the field names, so use descriptive ones.
+2. Module: a strategy for executing a signature. `dspy.Predict` calls the model directly. `dspy.ChainOfThought` prompts it to reason first and adds a `reasoning` output field. `dspy.ReAct` handles tool calls. You swap the strategy without changing the signature.
+3. Optimizer: given a program, a metric and examples, it uses a model to generate instruction variations, runs your examples against them, and keeps the highest scoring prompts. The docs' worked page covers `dspy.GEPA`, which also has a reflection model read examples, scores and metric feedback text and rewrite instructions. This lesson covers only GEPA.
+
+```mermaid The optimizer loop: run the program on training examples, score with the metric, propose new instructions, and select on a separate validation set
+flowchart TD
+  P[Program: signature plus module] --> RUN[Run on trainset]
+  RUN --> M[Metric scores each output]
+  M --> RL[Reflection model proposes new instructions]
+  RL --> P
+  M --> V[Candidates scored on valset]
+  V --> BEST[compile returns the best candidate]
+  class V focus
+  class BEST good
+```
+
+## A code sketch
+The names below are from the DSPy docs: `dspy.Predict`, `dspy.LM`, `dspy.Prediction` (with `score` and `feedback`), `dspy.GEPA` and `compile(program, trainset=, valset=)`. The model name and the data lists are placeholders.
+
+```python
+import dspy
+
+def metric(example, prediction, trace=None, pred_name=None, pred_trace=None):
+    ok = prediction.label == example.label
+    return dspy.Prediction(score=float(ok), feedback=None if ok else "Wrong label.")
+
+bot = dspy.Predict("ticket_text -> label")
+optimizer = dspy.GEPA(metric=metric, reflection_lm=dspy.LM("<strong-model>"), auto="light")
+better_bot = optimizer.compile(bot, trainset=train, valset=val)
+```
+
+`auto="light"` is the smallest budget, described as evaluating about six candidate prompts. Check it against the current docs before copying, since the API moves.
+
+## A worked example
+An invented example. You have 200 labeled support tickets: 100 train, 50 val, 50 test. The hand-written prompt scores 72 percent on val and 70 percent on test. The optimizer reaches 84 percent on val. Test is 76 percent. The gain you can claim is the test number: 6 points over 70, not 12 over 72. The 8 point gap between val and test is the search fitting the val set. With 50 test cases, noise is about 6 points (square root of 0.76 x 0.24 / 50 = 0.06), so even 6 points is borderline. Get more test cases before you decide.
+
+## What it can and cannot fix
+It helps with wording, example choice and moving a task to a cheaper model without hand-tuning for each one. The GEPA page lists those uses. It cannot fix a bad metric, since it optimizes exactly what the metric rewards. It cannot add facts the model lacks, repair a retrieval step that returns the wrong documents, or replace a weak dev set.
+
+## What goes wrong
+Overfitting the dev set. The docs advise a separate validation set and a held-out test set that influences neither step. If you omit `valset`, GEPA reuses the training set for selection, which allows overfitting. Confirm by comparing val and test scores, as above. A second problem is metric gaming: a judge-based metric may reward length. Read 20 optimized outputs yourself.
+
+## When to write the prompt by hand
+When you have fewer than a few dozen labeled examples, when the task is a one-off, when no metric captures quality, or when a rule is simple ("answer in French"). Write it by hand, add [examples](/ai/docs/prompting/prompting-techniques) and a [schema](/ai/docs/prompting/structured-output), and measure it. Optimize when the task repeats, you have a trusted metric and data, and you swap models often.
+
+## Common mistake
+Reporting the optimizer's score on the data it searched over.
+
+```resources
+docs | DSPy: GEPA prompt optimization | https://dspy.ai/current/getting-started/gepa-optimization/ | DSPy | Metric, trainset, valset and the compile call, with an example.
+docs | DSPy: Metrics | https://dspy.ai/current/getting-started/metrics/ | DSPy | What a metric is and how to define one.
+docs | DSPy: Signatures | https://dspy.ai/current/getting-started/expanding-signatures/ | DSPy | String signatures, field names and types.
+docs | DSPy: Changing modules | https://dspy.ai/current/getting-started/changing-modules/ | DSPy | Swapping Predict for ChainOfThought without changing the signature.
+```
+
+```quiz
+What does a DSPy signature declare? | Which optimizer runs and for how long ; The inputs and outputs of a module ; Which model hosts the program | 1 | A signature such as "question -> answer" names the fields. A module decides how the model is prompted.
+You optimize on 50 val cases and score 84 percent, then 76 percent on 50 held-out test cases. What do you report? | The 84 percent, since it is the best score ; The average of 84 and 76 percent ; The 76 percent, since test was never searched over | 2 | The val set was used to select the prompt, so its score is optimistic. Only the untouched test set estimates new data.
+When is writing the prompt by hand the better choice? | You have a few labeled examples and no trusted metric ; You swap models every month on a repeating task ; You have thousands of labeled cases and a clear metric | 0 | Optimization needs a metric and enough data to search against, and without them it has nothing to improve.
+```
+
+```interview
+Why not just keep tweaking the prompt by hand? | Each edit gets judged on a few examples, a fix for one case can break another, and the work repeats whenever the model changes. With a metric and a dev set I can let a search propose instructions and examples and keep the best scorer. That only works if the metric is trustworthy, so I build the eval set first.
+What are DSPy's core objects? | A signature declares a module's inputs and outputs, for example "question -> answer", and the model reads the field names. A module is the strategy for running it, such as Predict, ChainOfThought or ReAct. An optimizer takes a program, a metric and examples, and searches for better instructions. GEPA is the one the docs walk through.
+The optimizer reports 84 percent. How do you know the gain is real? | I check val and test separately. The search selected on val, so 84 percent is optimistic, and the test score is the honest one. In my example the test score is 76 against a hand-written 70, a 6 point gain, but with 50 test cases the noise is about 6 points, so I want more test cases. I also read about 20 optimized outputs to check the metric is not being gamed.
+```
+
+```story
+A coach tweaks a swimmer's stroke by feel and times her once. Another coach times every change over many laps, keeps what is faster, and checks the result in a real race the swimmer never trained for. DSPy's optimizers are the second coach, and the held-out race is your test set.
+```
+
 # reasoning-models | Reasoning and thinking models | 2 | 10
 Reasoning models spend extra tokens thinking before they answer. Use them where the problem needs it and pay for it knowingly.
 

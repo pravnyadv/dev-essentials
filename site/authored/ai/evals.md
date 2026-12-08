@@ -222,6 +222,153 @@ After fifty traces your biggest group is other with 20 notes. What do you do fir
 A restaurant owner reads fifty customer comments and groups them: 18 say slow service, 9 say cold food, 4 mention noise. They fix service first. Reading real failures and counting them beats guessing what to improve. AI teams who skip this spend weeks tuning things that were never the problem.
 ```
 
+# eval-sets-from-production | Building eval sets from production traces | 3 | 20
+An eval set is only as good as the cases in it. Build yours from real traces, label them pass or fail with a reason, make sure rare costly cases are in, and keep part of the set untouched so you do not tune to it.
+
+## What it is
+A golden set is a fixed collection of inputs with a known verdict, run after every change. [Error analysis](/ai/docs/evals/error-analysis) tells you which failures exist. This lesson covers turning traces (see [Tracing and observability](/ai/docs/evals/observability)) into a set you can rerun. With no users yet, write realistic inputs yourself. With users, the traces are the better source, because they contain the phrasing and edge cases you would not think of.
+
+```mermaid From production traces to a set you can trust, and back again through new failures
+flowchart TD
+  T[Production traces] --> S[Sample, stratified]
+  S --> L[Label pass or fail plus reason]
+  L --> D[Dev set: you tune against it]
+  L --> H[Held-out set: untouched until a release check]
+  D --> C[Change prompt or model]
+  C --> R[Score on dev set]
+  R --> V[Check on held-out set]
+  V --> P[Ship]
+  P --> T
+  class H focus
+```
+
+## Sampling and stratifying
+A random sample shows the common cases and misses the rare ones. Rare does not mean harmless: a refund request that should escalate to a human may be 1 in 200 traces and the costliest failure you have. So stratify, which means splitting traces into groups and sampling from each group on purpose. Useful groups: intent or topic, input length, language, tool used, a thumbs-down or complaint, and a flag from a cheap code check. Take a fixed number from each group, then add a smaller purely random slice so you still see what you did not think to group.
+
+Stratified sampling changes the meaning of the score. If rare cases are 20 percent of the set but 1 percent of traffic, the set pass rate is not the production pass rate. Report it per group, and weight by traffic share if you need one production estimate.
+
+## Labels: pass or fail, plus a reason
+Label each case with a binary verdict and a one-line reason ("quoted the 2022 return window"). The reason is what lets someone else audit the label and what you turn into a rubric for a [judge](/ai/docs/evals/llm-as-judge). Skip 1 to 5 scales: two people disagree on what a 3 means far more often than on pass or fail.
+
+## Agreement between labelers
+Have two people label the same 100 traces. Raw agreement flatters you when most cases pass. Cohen's kappa corrects for the agreement expected by chance: kappa = (observed agreement - chance agreement) / (1 - chance agreement).
+
+## A worked example: kappa
+An invented example. Two labelers, 100 traces. Both say pass on 70, both say fail on 10, A passes and B fails on 10, A fails and B passes on 10.
+1. Observed agreement: (70 + 10) / 100 = 0.80.
+2. Each labeler passes 80 of 100, so chance of both saying pass is 0.8 x 0.8 = 0.64, and both saying fail is 0.2 x 0.2 = 0.04. Chance agreement is 0.68.
+3. Kappa = (0.80 - 0.68) / (1 - 0.68) = 0.12 / 0.32 = 0.375.
+
+80 percent agreement sounds fine, but kappa of 0.375 says much of it is chance. Read the 20 disagreements together, rewrite the criterion until two people converge, then relabel. Do not treat any kappa threshold as a rule: what matters is that disagreements shrink and the rubric gets sharper.
+
+## Size, refresh and the flywheel
+There is no correct size. Start with 30 to 50 cases (a common starting point, not a rule), then grow until the noise in your score is smaller than the changes you care about (see [Why evals come first](/ai/docs/evals/why-evals) for the arithmetic). Refresh on a schedule, since users, documents and models change: retire cases that no longer match real traffic, and add new traces.
+
+The data flywheel is the loop in the diagram. Each production failure, user complaint or red-team finding becomes a labeled case, the case guards against that failure from then on, and the set grows toward what your users actually do. Also feed the cases to [regression testing](/ai/docs/evals/regression-testing).
+
+## Keeping a held-out set
+Split the labeled cases before you start tuning, for example 70 dev and 30 held-out. Iterate on the dev set only. Look at the held-out score at release checks, and do not read its failures while editing. If you do read them, they are dev cases now: draw fresh held-out cases from newer traces.
+
+## What goes wrong
+Leakage. The same conversation appears in dev and held-out because you split by trace and one user sent five near-identical messages. To confirm, search the held-out inputs for near duplicates of dev inputs, and split by user or session rather than by message.
+
+Stale sets. Invented numbers: 94 percent on the set, with complaints rising. Sample 30 fresh traces, label them, and compare. If fresh traces score 78 percent, the set stopped representing traffic.
+
+## Common mistake
+Labeling only failures. A set with no passing cases cannot show a change that breaks working behaviour.
+
+```resources
+article | A Field Guide to Rapidly Improving AI Products | https://hamel.dev/blog/posts/field-guide/ | Hamel Husain | Error analysis on real conversation logs, with an example of turning a failure into a test.
+article | Demystifying evals for AI agents | https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents | Anthropic | Where tasks come from and how teams build and maintain them.
+```
+
+```quiz
+Rare cases are 20 percent of your set but 1 percent of traffic. What does the set pass rate mean? | It equals the production pass rate on live traffic ; It is not the production rate, so read per group ; It only matters if above 90 percent | 1 | Oversampling rare cases shifts the overall number, so read it per group or weight it by traffic share.
+Two labelers agree on 80 of 100 traces and kappa is 0.375. What should you do? | Treat 80 percent as good enough and move on ; Drop every label they disagreed on and continue ; Read the disagreements and sharpen it | 2 | A low kappa says much of the agreement is chance, so fix the rubric, then relabel.
+When should you look at the failures in your held-out set? | Never while editing, only at release checks ; After every prompt edit, to see what broke next ; Whenever the dev set score stops improving | 0 | Reading them while editing turns them into dev cases, and you lose an unbiased check.
+```
+
+```interview
+How do you build an eval set from production traces? | I sample traces and stratify them, which means taking a fixed number from groups such as intent, input length, language and thumbs-down, plus a smaller random slice. I label each as pass or fail with a one-line reason, then split into dev and held-out before I start tuning. I report the score per group, because oversampling rare cases means the set pass rate is not the production rate.
+Why use Cohen's kappa instead of raw agreement? | Raw agreement is inflated when most cases pass, because labelers agree by chance. Kappa subtracts the chance agreement: in my example 80 percent observed with 68 percent expected by chance gives 0.12 divided by 0.32, which is 0.375. A low kappa tells me the criterion is vague, so I read the disagreements and rewrite it.
+Your set scores 94 percent but complaints are rising. What do you do? | I suspect the set no longer matches traffic. I sample 30 fresh traces, label them with the same rubric and compare. If they score much lower, I refresh the set by adding new cases, retiring stale ones, and making sure failures from complaints become new cases. I also check for leakage between dev and held-out.
+```
+
+```story
+A school gives the same practice exam every year, and teachers coach students on those exact questions. Scores climb while the final results do not. A team that tunes a prompt against one fixed set does the same thing. Keeping a held-out set, and refreshing both from real traces, is the fresh exam.
+```
+
+# online-evals-and-red-teaming | Online evals, A/B tests and red teaming | 3 | 20
+Offline evals tell you a change looks safe on known cases. Online evals measure it on live traffic, and red teaming looks for failures nobody has thought of yet.
+
+## What it is
+An offline eval runs a fixed set before release (see [Regression testing](/ai/docs/evals/regression-testing)). An online eval scores real traffic after or during release. You need both: the offline set cannot contain what users will do next week. Online scoring uses the [traces](/ai/docs/evals/observability) you already store. A cheap code check or a [judge](/ai/docs/evals/llm-as-judge) scores a sample of live runs, and the scores go on a dashboard with alerts.
+
+```mermaid A new version moves from offline eval to shadow mode to a small A/B test to full rollout, with guardrail metrics watched at every step
+flowchart LR
+  O[Offline eval] --> SH[Shadow mode]
+  SH --> AB[A/B test on a slice]
+  AB --> FULL[Full rollout]
+  AB -.->|guardrail breached| RB[Roll back]
+  class AB focus
+  class RB bad
+```
+
+## Feedback signals
+Signals from users are noisy but free. Explicit ones: thumbs up or down, a rating, a written complaint. Implicit ones: the user rephrases the question, copies the answer, abandons the chat, escalates to a human, or edits the draft you gave them. Treat each as a pointer, not a verdict. Few users click thumbs, and the ones who do are not typical, so a thumbs-down is a biased sample (the same warning as in [Error analysis](/ai/docs/evals/error-analysis)). Route flagged traces to a person, label them, and add them to your set (see [Building eval sets from production traces](/ai/docs/evals/eval-sets-from-production)).
+
+## Shadow mode
+Shadow mode runs the new prompt or model on real inputs beside the live one, stores its output, and shows users nothing. You compare the two outputs offline, using a judge or a person on a sample. It costs extra model calls and reveals failures on real traffic at no user risk. It cannot show how users react, since they never see the output.
+
+## A/B tests of prompts or models
+Send a random share of users to version B, the rest to version A, and compare one pre-chosen primary metric: task success rate, escalation rate or a judge pass rate. Randomize by user, not by message, so one person does not see both versions.
+
+The comparison is a difference of two proportions. Its noise (standard error) is the square root of p1(1-p1)/n1 + p2(1-p2)/n2.
+
+## A worked example: is 5 points real?
+An invented example. A passes 70 percent and B passes 75 percent.
+1. With 200 users per arm: 0.7 x 0.3 / 200 = 0.00105 and 0.75 x 0.25 / 200 = 0.0009375. Sum 0.0019875, square root 0.0446, so about 4.5 points.
+2. A 5 point gain is about 1.1 standard errors. Differences under roughly two standard errors (about 9 points here) are easily chance.
+3. With 1,000 users per arm the sum is 0.00021 + 0.0001875 = 0.0003975, square root 0.0199, so about 2 points. Now 5 points is about 2.5 standard errors: much harder to explain as luck.
+
+Roughly, quadrupling the sample halves the noise. Decide the sample size and the metric before you look, and do not stop the test the first time B is ahead, since early peeks find false winners.
+
+## Guardrail metrics
+A guardrail metric is one that must not get worse while you improve the primary one. Examples: cost per request, latency, refusal rate, rate of policy violations and escalations. B can win on success rate while doubling latency. Set a limit for each before the test, and roll back when one is breached. See [Guardrails and human approval](/ai/docs/safety/human-in-the-loop) for runtime checks.
+
+## Red teaming
+Red teaming is deliberate adversarial testing: people try to make the system fail in ways ordinary users would not. Who: engineers who did not write the prompt, security staff, domain experts who know what a harmful answer looks like, and sometimes outside testers. Categories to try can follow OWASP's Top 10 for LLM applications (2025 edition, from the OWASP Gen AI Security Project, as of December 2026): prompt injection, sensitive information disclosure, improper output handling, excessive agency, system prompt leakage, misinformation and unbounded consumption. OWASP's own prompt injection page lists adversarial testing and attack simulation among its mitigations, and says it is unclear whether foolproof prevention exists. So you test, you do not assume. Start from [Prompt injection and the lethal trifecta](/ai/docs/safety/prompt-injection).
+
+Every finding becomes a regression test: record the exact attack input, the unsafe behaviour and the expected safe one, add it to the set with a reason, and rerun it on every change.
+
+## What goes wrong
+Metric gaming: the primary metric rises but real quality does not, for example a judge that rewards longer answers. Confirm by reading 30 B outputs the metric liked best. Peeking: the test is called early. Confirm by checking whether the sample size was fixed beforehand.
+
+## Common mistake
+Shipping on a gain smaller than the noise, or running red teaming once and never turning the findings into tests.
+
+```resources
+docs | OWASP Top 10 for LLM Applications | https://genai.owasp.org/llm-top-10/ | OWASP Gen AI Security Project | The current list of ten risk categories, 2025 edition.
+docs | LLM01:2025 Prompt Injection | https://genai.owasp.org/llmrisk/llm01-prompt-injection/ | OWASP Gen AI Security Project | Description of the risk and mitigations, including adversarial testing.
+article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Hamel Husain | Tracing and looking at live data as part of the eval loop.
+```
+
+```quiz
+A passes 70 percent and B passes 75 percent with 200 users each. Noise is about 4.5 points. What does this say? | B is clearly better, since 5 is above 4.5 ; The 5 point gap is within noise, so collect more data ; B is worse, since the sample is small | 1 | The gap is about 1.1 standard errors, and under roughly two it is easily chance.
+Why set guardrail metrics before an A/B test? | They raise the main metric faster ; They replace the need for a sample size ; Winning on one metric may hurt another | 2 | Guardrails such as latency, cost and violation rate set limits that trigger a rollback.
+What do you do with a successful red-team attack? | Record it as a regression test and rerun ; Patch the prompt once and then move on ; Delete the trace so it cannot leak out | 0 | A finding that is not turned into a test can return unnoticed after the next change.
+```
+
+```interview
+What is the difference between offline and online evals? | Offline evals run a fixed set before release, so they catch regressions on known cases. Online evals score a sample of real traffic, using code checks or a judge, plus feedback such as thumbs-down, rephrasing or escalation. I need both, because the fixed set cannot contain what users will do next week.
+How do you decide if a prompt B beats prompt A in an A/B test? | I pick one primary metric and the sample size before looking. The noise of a difference of two proportions is the square root of p1(1-p1)/n1 plus p2(1-p2)/n2. With 70 and 75 percent at 200 users per arm that is about 4.5 points, so a 5 point gain is not clear, while at 1,000 per arm the noise is about 2 points. I also watch guardrail metrics such as cost and latency.
+How would you red team a support bot before launch? | I get people who did not write the prompt to attack it across categories like prompt injection, sensitive information disclosure, excessive agency and system prompt leakage, from the OWASP list. Each successful attack becomes a regression test with the exact input and the expected safe behaviour. I rerun those on every change, since OWASP itself says foolproof prevention may not exist.
+```
+
+```story
+A bakery tests a new recipe on the staff first, then hands out samples to a few customers, then sells it in one shop before all ten. Meanwhile one employee keeps trying to ruin the recipe on purpose, with wrong oven temperatures and swapped ingredients, to see what breaks. Online evals, shadow mode and red teaming play the same three roles for a model.
+```
+
 # llm-as-judge | LLM as judge | 2 | 12
 A model can grade outputs at scale, but only after you check the grader against human judgments.
 
