@@ -1,5 +1,40 @@
 [
   {
+    "date": "2026-12-02",
+    "title": "GLM-5.4 on Mistral Cloud",
+    "url": "https://mistral.ai/news/glm-5-4/",
+    "why": "Z.ai's coding and agent model, the first on its Loop Transformer design, offered through Mistral's EU endpoints.",
+    "topic": "choosing-a-model"
+  },
+  {
+    "date": "2026-11-17",
+    "title": "GPT-6.2 Astra and Sol",
+    "url": "https://openai.com/index/introducing-gpt-6-2-astra-sol/",
+    "why": "OpenAI's new frontier and everyday tiers, in the API and Codex.",
+    "topic": "choosing-a-model"
+  },
+  {
+    "date": "2026-11-09",
+    "title": "Claude Fable 5.2 and Mythos 5.2",
+    "url": "https://www.anthropic.com/claude-fable-and-mythos-5-2",
+    "why": "Anthropic's top tier, a step above Opus 5.5 on its own evaluations.",
+    "topic": "choosing-a-model"
+  },
+  {
+    "date": "2026-10-29",
+    "title": "Mistral Large 4 open weights",
+    "url": "https://mistral.ai/news/mistral-large-4-oss/",
+    "why": "The 1T-parameter model's weights are out under a modified MIT license.",
+    "topic": "open-models"
+  },
+  {
+    "date": "2026-10-22",
+    "title": "Anthropic donates Agent Skills to the Agentic AI Foundation",
+    "url": "https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation",
+    "why": "Agent Skills moves to neutral foundation ownership.",
+    "topic": "skills-hooks-commands"
+  },
+  {
     "date": "2026-10-17",
     "title": "DeepSeek-V4.1-Flash-1017 update",
     "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017",

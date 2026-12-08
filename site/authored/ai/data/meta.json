@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-10-20",
+  "lastUpdated": "2026-12-08",
   "note": "Bump lastUpdated whenever you refresh models.json or radar.json. The next update starts by looking for anything newer than this date.",
   "watch": [
     {

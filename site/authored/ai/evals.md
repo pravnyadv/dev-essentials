@@ -178,6 +178,29 @@ xychart-beta
   bar [17, 11, 9, 13]
 ```
 
+## The full procedure
+1. Sample. Take about 50 traces. Mix random ones with flagged ones (thumbs-down, a failed code check, an escalation to a human). Say which is which, because flagged traces overstate failure rates. Keep the sample fixed while you label.
+2. Open coding. Read each trace and write one free-text note about the first thing that went wrong. Do not use a category list yet. Pre-made labels make you see what you expected. Traces with no failure get the note "ok".
+3. Group. Read all notes, cluster similar ones and name each cluster for one fixable cause. This is often called axial coding. Rename and split as you go.
+4. Count. Relabel every trace with its final category and tally. The tally must add up to the number of traces.
+5. Rank by frequency times severity. Give each category a severity from 1 (cosmetic) to 3 (wrong action or wrong fact the user may act on), then multiply by the count.
+6. Fix, then repeat on a fresh sample.
+
+## A worked ranking
+Using the fifty traces from the example above, with invented severities:
+
+| Category | Traces | Severity | Count x severity |
+|---|---|---|---|
+| Old policy | 17 | 2 | 34 |
+| Ignored filter | 9 | 3 | 27 |
+| Wrong tool | 11 | 1 | 11 |
+| Other (not yet split) | 13 | not scored | none |
+
+The counts add to 17 + 11 + 9 + 13 = 50. By count alone the order is old policy, other, wrong tool, ignored filter. After weighting, ignored filter moves above wrong tool, because a skipped date filter returns wrong data the user may act on while a wrong tool, in this example, is caught and retried by the agent. Severity is your judgment, so write down why you chose each number.
+
+## How sure are the counts
+Fifty traces is a small sample. If 17 of 50 traces show old policy, the rate is 34%, and the usual 95% interval from the binomial formula is about plus or minus 13 points (1.96 x the square root of 0.34 x 0.66 / 50, which is 0.13). Use the counts to order work, not to promise a fix rate. Re-count after each fix on new traces.
+
 ## Make each category a test
 For every category, add two or three real examples to the test set. Run those tests on every change, and the same mistake is much less likely to return unnoticed.
 
@@ -610,10 +633,45 @@ Two agents both fix a bug and the tests pass. One did it by understanding the pr
 You cannot improve what you cannot see. Record every step of every run you can afford to keep, and redact user data before it is stored.
 
 ## What to capture
-For each run: the inputs, every model call with its prompt and output, every tool call with arguments and result, timing, token counts and cost. Tag runs with the version of the prompt and model. Trace tools show them as a tree you can open and read, and let you search for failures, slow runs and expensive runs.
+Log one record per model call, not only per run. The fields that let you debug it later:
+
+| Field | Why |
+|---|---|
+| Prompt and output | The thing you read in error analysis |
+| Tool calls: name, arguments, result, errors | Most agent failures happen here |
+| Latency per step | Finds the slow span |
+| Input and output tokens | Cost, and the growing-history problem below |
+| Stop or finish reason | Tells a finished answer from a cut-off one |
+| Prompt version, model identifier, retrieval index version | Lets you compare runs across a change |
+| Trace id, user or session id (hashed) | Joins the steps of one run |
+
+Cost per call comes from the token counts and your current rate card, so store tokens and compute cost later instead of freezing a price into the log.
+
+## Trace and span structure
+OpenTelemetry (OTel) is the open standard for traces, and its GenAI semantic conventions define names for these fields. As of December 2026 the inference span page is marked "Development", so names can still change, and the conventions have moved to the `semantic-conventions-genai` repository. What the pages say:
+
+- A model call is a span named `{gen_ai.operation.name} {gen_ai.request.model}`, with span kind `CLIENT` recommended. `gen_ai.operation.name` and `gen_ai.provider.name` are required.
+- Token counts are `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`. The finish reason is `gen_ai.response.finish_reasons` and the model that answered is `gen_ai.response.model`.
+- A tool run is a span named `{gen_ai.operation.name} {gen_ai.tool.name}` with operation `execute_tool`. An agent run uses the operation `invoke_agent`.
+
+So an agent run nests as one `invoke_agent` span holding alternating model-call spans and `execute_tool` spans. That is the tree your trace tool should show. Libraries that do not follow OTel use their own names, but the shape is the same.
+
+## Privacy and redaction
+The OTel page marks message content as opt-in and says input and output messages are "likely to contain sensitive information including user/PII data". Tool call arguments and results are opt-in too and may contain sensitive information. Treat it the same way in your own logs. Redact emails, phone numbers and ids before storage, not at read time, since a stored copy is the risk. Keep content off by default in production, turn it on for a sampled slice, and set a retention period (30 days is an example). Store the version ids and token counts for every run, because they hold no user text.
+
+## Sampling
+Storing full text for every call can be expensive and risky. An example policy: keep every trace that errored, ran slow or cost more than a set amount, and a random 10% of the rest. Flagged-only logs bias error analysis, so the random slice is what you read for the failure rate.
+
+## Alerts worth having
+- Error rate of model calls and tool calls above its normal level.
+- Cost per request or per day above a limit, plus any single run past a token cap.
+- Latency at the 95th percentile above its normal level.
+- Steps per run above the usual maximum, which is the early sign of a repeat spiral.
+- A change in finish reasons, such as more cut-off replies.
+- A change in the model identifier or prompt version that no release explains.
 
 ## What you do with it
-Sample traces for error analysis, set alerts on error rate and cost, replay a failing run with a changed prompt, and turn real failures into eval cases. Be careful with privacy: traces contain user data, so redact and set retention limits. Hosted options include LangSmith and Helicone. PostHog and Arize add product analytics and monitoring. Track cost and latency per request, and alert when production behaviour drifts, for example when error rate, cost per request or latency slowly climbs from its usual level.
+Sample traces for error analysis, set alerts on error rate and cost, replay a failing run with a changed prompt, and turn real failures into eval cases. Hosted options include LangSmith and Helicone. PostHog and Arize add product analytics and monitoring. Track cost and latency per request, and alert when production behaviour drifts, for example when error rate, cost per request or latency slowly climbs from its usual level.
 
 ## A worked example: finding a cost spike
 An invented example: cost per day jumps from $40 to $210. In the trace tool, filter by day and sort by tokens. One conversation made 63 tool calls, each trying to read the same file and getting an error, and the model kept retrying. Every retry re-sent the growing history, which is why one run cost so much. Fix the error message and add a retry cap. Without traces you would have to guess which conversation to look at.
@@ -656,6 +714,9 @@ Symptom: the trace shows a wrong answer but no cause. Often tool errors were cau
 Logging only the final answer. When something goes wrong you need the steps.
 
 ```resources
+docs | GenAI inference spans | https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-inference.md | OpenTelemetry | Span name, attributes and the privacy notes for model calls.
+docs | GenAI agent spans | https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-agent-spans.md | OpenTelemetry | The invoke_agent span.
+docs | GenAI tool spans | https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/execute-tool.md | OpenTelemetry | The execute_tool span and its opt-in arguments and result.
 repo | Langfuse | https://github.com/langfuse/langfuse | Langfuse | Open-source tracing, prompt management and evals.
 repo | Arize Phoenix | https://github.com/Arize-ai/phoenix | Arize | Open-source observability built on OpenTelemetry.
 course | Evaluating AI Agents | https://www.deeplearning.ai/short-courses/evaluating-ai-agents/ | DeepLearning.AI and Arize | Adding tracing, then choosing the right evaluator.
