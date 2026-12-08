@@ -15,13 +15,13 @@ flowchart TD
 ```
 
 ## Measure each one
-Create a set of questions with known source passages. Track recall at k, meaning how often the right passage is in the top k results. Add a technique, rerun, and keep it only if the number improves enough to justify the extra latency and cost.
+Create a set of questions with known source passages and track recall at k: how often the right passage is in the top k results. Add a technique, rerun, and keep it only if the number improves enough to justify the extra latency and cost.
 
 ## A worked example: reranking
-Search fetches 50 candidates quickly. A reranker reads each candidate together with the question and scores relevance more carefully, and the top 5 go to the model. The first stage is cheap and broad, the second is slower and sharper. Think of a recruiter screening 50 resumes by keywords, then interviewing the best five.
+Search fetches 50 candidates. A reranker reads each candidate together with the question and scores relevance more carefully, and the top 5 go to the model. The first stage is cheap and broad, the second slower and sharper.
 
 ## When to consider graph approaches
-Questions like "what are the main themes across all these 500 reports?" need a view of the whole collection, not just the nearest passages. GraphRAG builds a map of entities and relations first. It costs more to build. Use it only when plain retrieval cannot answer such questions.
+Questions like "what are the main themes across 500 reports?" need a view of the whole collection, not the nearest passages. GraphRAG builds a map of entities and relations first, at a higher build cost. Use it only when plain retrieval cannot answer them.
 
 ## Packing and compressing retrieved context
 
@@ -69,7 +69,7 @@ paper | From Local to Global: A GraphRAG Approach | https://arxiv.org/abs/2404.1
 ```
 
 ```quiz
-What does a reranker do? | Builds a fresh embedding for every passage ; Rescores the top results with a closer read ; Splits long documents into small overlapping chunks | 1 | It is slower but more accurate, so it runs on a short list.
+When is a reranker worth adding? | When the right passage is missing from the top 50 ; When every question needs a different embedding model ; When the right passage is in the top 50 but not the top 5 | 2 | A reranker only reorders the candidates it receives, so it lifts a passage from lower in the list, not one never fetched.
 After adding a reranker, answers are still wrong and recall at 50 is 62 percent. Where do you work next? | Swap in a stronger reranker model ; Keep only the top 3 passages ; Improve the first stage, with better chunks or hybrid search | 2 | The reranker only reorders the 50 it receives, so passages missing from them cannot be recovered.
 GraphRAG builds a graph of entities first. When might it help most? | Questions about themes across a collection ; Finding the nearest passage for a short query ; Looking up one exact fact in one document | 0 | Collection-wide questions need a map of the whole set, not just the nearest passages.
 ```
