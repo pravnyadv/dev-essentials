@@ -147,6 +147,7 @@ export const EXPLAINERS = {
   'tooling-map': 'stack',
   'forecasting-and-fraud': 'threshold',
   'chunking': 'chunks',
+  'vector-databases': 'ragmap',
   'quantization-serving': 'quantize',
   'reading-benchmarks': 'gap',
 }
