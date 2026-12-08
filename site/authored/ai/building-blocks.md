@@ -406,7 +406,7 @@ Imagining that each neuron has a clear human meaning. In big networks most neuro
 ```resources
 video | But what is a neural network? | https://www.youtube.com/watch?v=aircAruvnKk | 3Blue1Brown | The standard visual explanation.
 tool | TensorFlow Playground | https://playground.tensorflow.org/ | Google | Train a small network in the browser and watch each neuron.
-course | Neural Networks and Deep Learning | http://neuralnetworksanddeeplearning.com/ | Michael Nielsen | A free online book that builds the idea from scratch.
+course | Neural Networks and Deep Learning | https://neuralnetworksanddeeplearning.com/ | Michael Nielsen | A free online book that builds the idea from scratch.
 ```
 
 ```quiz

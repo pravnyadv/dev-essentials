@@ -7,7 +7,7 @@ Build a set of questions, each with the chunk or document that answers it. Recal
 $$\mathrm{MRR} = \frac{1}{N} \sum_{i=1}^{N} \frac{1}{\mathrm{rank}_i}$$
 
 ## Generation metrics
-Faithfulness: is every claim in the answer supported by the retrieved chunks? Answer relevance: does it address the question? Context relevance: how much of the retrieved text is actually about the question (RAGAS context precision is a related but rank-aware metric; DeepEval has a contextual relevancy metric). These are usually scored by a model judge with a rubric, calibrated against a sample you labeled yourself. RAGAS and DeepEval implement these metrics.
+Faithfulness: is every claim in the answer supported by the retrieved chunks? Answer relevance: does it address the question? Context relevance: how much of the retrieved text is actually about the question (RAGAS context precision is a related but rank-aware metric; DeepEval has a contextual relevancy metric). These are usually scored by a model judge, which you calibrate as [LLM as judge](/ai/docs/evals/llm-as-judge) describes. RAGAS and DeepEval implement these metrics.
 
 ## Retrieval and answer metrics by name
 
@@ -60,12 +60,7 @@ Start with 30 to 50 questions. Take them from real user logs if you have them, a
 Faithfulness checks each claim in an answer against the retrieved chunks. The chunk says "Employees receive 25 days after 12 months." The answer "25 days" has one claim, and it is supported: 1 out of 1. The answer "25 days, plus 5 sick days" has two claims, and only the first is supported: 1 out of 2, a faithfulness of 0.5. The retrieval was fine here. The generation step added something unsupported, so the fix is in the prompt, not the index.
 
 ## What goes wrong
-Small test sets are noisy. With 10 questions, one question is 10 percentage points, so 0.8 against 0.9 may be a single flip. With 50 questions, one is 2 points. Do not celebrate a small gain on a small set.
-
-Tuning on the same questions you score on overfits: you pick settings that suit those questions and nothing else. Keep some questions aside as a final check. A model judge can also be wrong or favor longer answers, so read a sample of its verdicts yourself.
-
-## Trade-offs
-More questions mean more reliable numbers but more labeling work. Model judges are cheap and fast, but need calibration. Human review is slow and trustworthy. A practical split is a model judge on every change and human review on a small sample.
+Small test sets are noisy, and tuning on the questions you score overfits them. [Why evals come first](/ai/docs/evals/why-evals) covers the arithmetic and the held-out set. Two failures are specific to RAG: scoring only the answer hides a bad ranking, and a question the documents cannot answer needs its own pass and fail count.
 
 ## Common mistake
 Changing three things at once. You will not know which one helped.
@@ -73,7 +68,6 @@ Changing three things at once. You will not know which one helped.
 ```resources
 repo | RAGAS | https://github.com/vibrantlabsai/ragas | Vibrant Labs | Metrics for retrieval and generation quality.
 repo | DeepEval | https://github.com/confident-ai/deepeval | Confident AI | Unit-test style evals for LLM apps, including RAG metrics.
-article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Hamel Husain | The look-at-your-data loop that applies to RAG.
 docs | Ragas docs | https://docs.ragas.io/en/stable | Ragas | Metrics for faithfulness, context precision and recall.
 docs | DeepEval docs | https://deepeval.com/docs/introduction | Confident AI | Test-case style evaluation for RAG and agents.
 ```
@@ -98,10 +92,10 @@ A team improves their prompt and the demo answers look better. Two weeks later s
 A golden set is a fixed batch of questions with the passages that answer them. nDCG turns those labels into one number for how well a ranking puts the best passages near the top.
 
 ## Where the questions come from
-Pull real questions from your search logs first. They carry the words users actually type, including misspellings and half-finished follow-ups. Then write questions by hand for the gaps, such as a topic no user has asked about yet. Last, generate questions from your chunks with a model, and have a person read every one. Generated questions are a supplement, not the base. They copy the document's wording, so they test matching more than the way people ask.
+Pull real questions from your search logs first, then write questions by hand for the gaps. [Building eval sets from production traces](/ai/docs/evals/eval-sets-from-production) covers sampling them and keeping a held-out split. Questions generated from your chunks are a supplement, and a person must read every one. They copy the document's wording, so they test matching more than the way people ask.
 
 ## Label and split
-For every question, list the passages that help and grade each one. Grade 2 answers the question directly. Grade 1 is useful background or covers part of the answer. Grade 0 is irrelevant. Write the rule down and use it for every label. When two people label a few questions alone, their disagreements point to a fuzzy rule. Keep questions your documents cannot answer too, with the expected result that the system says so. Then hold back about a quarter of the questions as a held-out set. Tune on the rest and check the held-out part once at the end. If you tune on it as well, it stops measuring anything new.
+For every question, list the passages that help and grade each one. Grade 2 answers the question directly. Grade 1 is useful background or covers part of the answer. Grade 0 is irrelevant. Write the rule down and use it for every label. When two people label a few questions alone, their disagreements point to a fuzzy rule. Keep questions your documents cannot answer too, with the expected result that the system says so. Then hold back about a quarter of the questions as a held-out set, tune on the rest, and check the held-out part once at the end.
 
 ## Scoring a ranking with nDCG
 nDCG at k gives one score for the order of the top k results. Add each grade divided by the log base 2 of its position plus one. That sum is DCG. Do the same for the best possible order of the same grades, which is IDCG. Divide DCG by IDCG, and the score runs from 0 to 1.
@@ -126,7 +120,7 @@ The table works out each position.
 Recall at 4 is 1.0 for both systems above, because both lists contain the two passages that matter. MRR looks only at the first relevant result: 1.0 for A, since P1 is first, and 0.5 for B, since P1 is second. Neither number sees that B also pushed the grade 1 passage to the bottom. nDCG uses the grades and every position, so it separates the two. Recall is still the right tool for one question: is the passage in the candidate list at all? MRR is a quick read on the top result.
 
 ## Calibrating a judge and picking a size
-An LLM judge can grade answers against a rubric, but its grades drift between runs and models. Label 30 to 50 answers yourself, run the judge on the same ones, and read every case where you disagree. Rewrite the rubric where it was vague. If agreement is high on the sample, use the judge on the rest. Start with a few dozen questions that cover your question types, then grow to a few hundred. One question is 2 points out of 50, so a small gain is noise. Rerun the set on every change to prompts, chunks, embeddings, filters or the model.
+A judge must agree with labels you wrote yourself before you trust it, and [LLM as judge](/ai/docs/evals/llm-as-judge) shows how to check. Start with a few dozen questions that cover your question types, then grow to a few hundred. One question is 2 points out of 50, so a small gain is noise. Rerun the set on every change to prompts, chunks, embeddings, filters or the model.
 
 ```mermaid A golden set is built from three sources, labeled, split, and scored on every change
 flowchart TD
@@ -140,7 +134,7 @@ flowchart TD
 ```
 
 ## What goes wrong
-The set drifts away from real use. It holds questions only the team wrote, in the team's words, and the score climbs while users still complain. Refresh it from the logs every few months. A single labeler with a private rule is another quiet failure, because scores cannot be compared across weeks. A third is scoring only the final answer. A strong model can hide a bad ranking by recovering at answer time, and that disguise disappears when you change models.
+The set drifts away from real use, which [Building eval sets from production traces](/ai/docs/evals/eval-sets-from-production) covers. The failure specific to RAG is scoring only the final answer: a strong model can hide a bad ranking by recovering at answer time, and that disguise disappears when you change models.
 
 ## Try it yourself
 Take 20 real questions and label their passages with grades 0, 1 and 2. Build two ranked lists on purpose, one with the best passage first and one with it third. Compute nDCG for both. Check that the first scores higher and that recall at 4 is the same.
@@ -152,7 +146,6 @@ Reporting a score from the questions you tuned on, so every gain is an illusion.
 article | Discounted cumulative gain | https://en.wikipedia.org/wiki/Discounted_cumulative_gain | Wikipedia | The DCG and nDCG formulas with graded relevance.
 article | BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models | https://arxiv.org/abs/2104.08663 | Thakur et al. | How retrieval benchmarks are built and scored across many datasets.
 repo | RAGAS | https://github.com/vibrantlabsai/ragas | Vibrant Labs | Open metrics for retrieval and answer quality, with test-set generators you must still review.
-article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Hamel Husain | Building a test set from real data and looking at the failures.
 ```
 
 ```quiz
@@ -352,7 +345,7 @@ A customer asks whether the Pro plan includes phone support. The documents discu
 Models differ in quality, price and speed on your questions. Fix everything else, and treat a small gap as noise until paired counts say otherwise.
 
 ## What to hold fixed
-A comparison asks: with the same material, which model answers best for the money? Keep the golden set of questions, the chunks, prompt and temperature the same for every model. Save the chunks retrieval returned, with ids and scores, and replay them to every model. The frozen pass runs retrieval once and keeps noise out, so no model wins on retrieval luck.
+A comparison asks: with the same material, which model answers best for the money? Keep the golden set, the prompt and the temperature the same for every model, as [Choosing a model](/ai/docs/building/choosing-a-model) sets out. The part specific to RAG is retrieval: save the chunks it returned, with ids and scores, and replay them to every model, so no model wins on retrieval luck.
 
 ```mermaid Freeze retrieval and the prompt so every model answers the same questions from the same chunks
 flowchart TD
@@ -380,7 +373,7 @@ Score every model the same:
 Record cost per answer (input and output tokens times their prices), time to first token, total time and throughput. Report the median (p50) and 95th percentile (p95), not the average.
 
 ## Judging answers
-Use a rule when one can decide: valid JSON, a required field, a sent citation id, an exact number. For the rest, use an LLM judge with one narrow rubric, such as whether every claim has support in the chunks. Calibrate it on your own labels, as the [LLM as judge](/ai/docs/evals/llm-as-judge) lesson shows.
+Use a rule when one can decide: valid JSON, a required field, a sent citation id, an exact number. For the rest, use an LLM judge with one narrow rubric, such as whether every claim has support in the chunks, calibrated as the [LLM as judge](/ai/docs/evals/llm-as-judge) lesson shows.
 
 Use a judge outside the comparison, since a model tends to favour its own style. Compare each pair in both orders, and count a win only when the judge agrees twice. The rest are ties. This cancels position bias, the pull toward one position.
 
@@ -423,7 +416,7 @@ Judging from one run per question. A model can answer the same question differen
 ```resources
 docs | Model comparison charts | https://artificialanalysis.ai/ | Artificial Analysis | Compares price, speed and quality across hosted models.
 article | Demystifying evals for AI agents | https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents | Anthropic | Task design, graders and handling non-deterministic output.
-article | LLM-as-a-Judge guide | https://hamel.dev/blog/posts/llm-judge/ | Hamel Husain | Binary judgments and calibrating a judge against human labels.
+docs | Ragas docs | https://docs.ragas.io/en/stable | Ragas | Faithfulness and context precision, which compare across models.
 repo | promptfoo | https://github.com/promptfoo/promptfoo | promptfoo | Runs the same test cases across several models and compares the results.
 ```
 
@@ -447,19 +440,7 @@ A team picks a model for a contract assistant. On 100 questions the cheap model 
 A RAG answer is the end of a chain: rewrite, filter, retrieve, prompt, generate. A trace records every step, so a bad answer can be explained without guessing.
 
 ## What one trace records
-A useful trace holds, for one question:
-- the original question and a session id
-- the rewritten query
-- the filters applied
-- every candidate chunk id, its score and its rank
-- the chunks actually sent to the model
-- the prompt token count
-- the model name and version
-- the latency of each stage
-- the cost of the call
-- the answer
-- the confidence score and the decision
-- the user feedback, when it arrives
+A general trace is covered in [Tracing and observability](/ai/docs/evals/observability). For RAG, add the rewritten query, the filters, every candidate chunk id with its score and rank, the chunks actually sent, and the confidence score and decision, because those fields separate a retrieval miss from a prompt miss. Keep the answer and the user feedback beside them.
 
 ## A worked example: one bad answer
 A customer asks: "What is the notice period for contractors in Germany?" The bot answers "30 days". Here is the trace, with invented values.
@@ -488,19 +469,19 @@ flowchart TD
 ```
 
 ## Alerts
-Five alerts earn their place. The median top retrieval score falls week over week. Empty results rise above a set share. The share of questions passed to a person rises. Cost per answer rises. The 95th percentile latency rises. Set each on a rolling window and compare it with the week before. A fixed number is hard to set because score scales differ between embedding models, so watch for a change rather than a level.
+Two alerts catch a retrieval break early: the median top retrieval score falls week over week, and empty results rise above a set share. The share of questions passed to a person and the cost per answer are worth watching too. Set each on a rolling window and compare it with the week before, because a fixed number is hard to set when score scales differ between embedding models. [Tracing and observability](/ai/docs/evals/observability) lists the generic alerts for error rate, cost and latency.
 
 ## The weekly review
 Take the 20 answers with the lowest confidence and read them with their traces. Mark each as a retrieval miss, a generation miss, or a question the documents cannot answer. The three counts tell you what to fix next, and the review catches threshold drift before customers do. Twenty is small enough to finish in an hour and large enough to show a pattern.
 
 ## Sampling and retention
-Keep every trace for questions passed to a person and for low-confidence answers, and sample normal traffic at 5 to 10 percent. Keep raw traces for 30 to 90 days, depending on what you promise customers, then keep the aggregates. Aggregates carry the trends and the cost numbers and weigh far less. Sample at write time, because storing everything and pruning later costs money and creates a copy you must protect.
+Keep every trace for questions passed to a person and for low-confidence answers, and sample normal traffic at 5 to 10 percent. [Tracing and observability](/ai/docs/evals/observability) covers retention and why to sample at write time rather than prune later.
 
 ## Keeping personal data out
-A trace holds the question, the chunks and the answer, which can all contain personal data. Redact emails, phone numbers and account ids before writing, or store a hash of the user id. Restrict who can read traces, because together they form a record of customer conversations. [Personal data and privacy in RAG](/ai/docs/rag-advanced/pii-and-privacy-in-rag) goes further.
+Redact emails, phone numbers and account ids before writing, or store a hash of the user id, and restrict who can read traces, because together they form a record of customer conversations. [Personal data and privacy in RAG](/ai/docs/rag-advanced/pii-and-privacy-in-rag) goes further.
 
 ## What goes wrong
-The common failure is logging only the question and the answer. When a customer says the answer is wrong, you cannot tell whether retrieval missed or the prompt failed. The second is logging without ids: chunk text changes when documents are re-indexed, so a copy of the text is not enough to reproduce the search. Store the chunk id and the index version. The third is a dashboard of averages only, where a rise in empty results hides behind a healthy mean.
+The common failure is logging only the question and the answer, so you cannot tell whether retrieval missed or the prompt failed. The second is logging without ids: chunk text changes when documents are re-indexed, so a copy of the text is not enough to reproduce the search. Store the chunk id and the index version.
 
 ## Common mistake
 Building the dashboard before deciding which fields you need to debug one answer.
@@ -509,18 +490,17 @@ Building the dashboard before deciding which fields you need to debug one answer
 docs | Langfuse docs | https://langfuse.com/docs | Langfuse | Tracing for model calls, retrieval steps and cost.
 docs | OpenTelemetry | https://opentelemetry.io/docs/ | OpenTelemetry | The open standard for traces and metrics.
 repo | Phoenix | https://github.com/Arize-ai/phoenix | Arize | Open-source tracing and evaluation for LLM apps.
-article | Your AI product needs evals | https://hamel.dev/blog/posts/evals/ | Hamel Husain | Reading traces by hand to find failures.
 ```
 
 ```quiz
 A bad answer arrives. What tells you whether retrieval or generation failed? | The answer's length and tone ; The chunks sent and scored ; The model name and its price | 1 | The retrieved chunks show what the model was given, which separates a retrieval miss from a prompt miss.
 Which alert is the best early sign that retrieval broke? | The top retrieval score falls ; The average answer length rises ; The number of new users grows | 0 | A falling top score points at the index or the query step before customers notice.
-Which traces should you keep in full? | A random 1 percent of all traffic ; Only the traces that cost the most ; Every low-confidence answer | 2 | The answers most likely to be wrong deserve a full record, and normal traffic can be sampled.
+Why keep the chunk id and index version in a trace, not just the chunk text? | Because text is too large to store ; Because a re-index changes the text, so the id replays the search ; Because the model needs the id in its prompt | 1 | A stored copy of the text stops matching the index after documents change, so the id and version are what reproduce the search.
 ```
 
 ```interview
 What does a useful trace of one RAG question contain? | It records the chain from question to answer, so a bad answer can be explained without guessing. That means the original question and session id, the rewritten query, the filters, every candidate chunk id with its score and rank, the chunks actually sent, the prompt token count, the model name and version, the latency of each stage, the cost and the answer. I also store the confidence score, the decision and the user feedback when it arrives.
-Why sample normal traffic instead of keeping every trace? | Raw traces are large and can hold personal data, so keeping everything costs money and creates a copy I must protect. I would keep every trace for questions passed to a person and for low-confidence answers, and sample normal traffic at 5 to 10 percent. Keep raw traces for 30 to 90 days, then keep the aggregates, and sample at write time rather than pruning later.
+Which alert is the best early sign that retrieval broke? | I watch the median top retrieval score week over week, because a fall points at the index or the query step before customers complain, and a rise in empty results says the same. I compare each on a rolling window rather than a fixed number, since score scales differ between embedding models. Sampling and retention follow the general tracing rules, keeping every low-confidence answer and a 5 to 10 percent slice of normal traffic.
 A customer says the bot gave the wrong notice period for contractors in Germany. How do you find the cause? | I would open the trace and read the fields together, because that shows which stage failed. In the worked example the rewritten query dropped the word Germany and no country filter applied, and the German chunk c_865 scored 0.58 at rank 7, so it never reached the prompt. The fix is the rewrite and the filter, not the model.
 ```
 
