@@ -1,6 +1,8 @@
 # vector-databases | Vector databases and indexes | 2 | 15
 A vector database stores embeddings and finds the nearest ones to a query fast. The trick is approximate search.
 
+The map above places this stage in the whole system: indexing writes vectors into the shared store, and answering reads them back on every question.
+
 ## The problem
 Exact nearest-neighbor search compares the query with every vector. With a million vectors of 1,536 numbers that is over a billion operations per query. Approximate nearest neighbor (ANN) indexes skip most of the comparisons and return results that are almost always the true nearest.
 
