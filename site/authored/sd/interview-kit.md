@@ -2,13 +2,159 @@
 Twelve short drills that turn daily users into requests per second, storage, bandwidth and servers. Each one states its assumptions, works the arithmetic in numbered steps with the unit on every line, and ends with the design choice the number supports. Read only the Assume line, work the drill on paper, then read the steps.
 
 ## How the drills work
-Round every input to a power of ten and accept an answer within a factor of two. A day is 86,400 seconds. We round it to 100,000 because dividing by it is easy. That rounding is about 16 percent too big, so every per-second rate in this lesson comes out about 14 percent too small, which is inside the factor of two we accept. Multiply an average by a **peak factor** of 2 to 5 before sizing anything, because servers must hold the busiest minute, not the daily mean. Use decimal units throughout (1 KB is 1,000 bytes), since disks and links are sold that way.
+Round every input to a power of ten and accept an answer within a factor of two. A day is 86,400 seconds. We round it to 100,000 because dividing by it is easy. That rounding is about 16 percent too big, so every per-second rate in this lesson comes out about 14 percent too small, which is inside the factor of two we accept. Multiply an average by a **peak factor** of 2 to 5 before sizing anything, because servers must hold the busiest minute, not the daily mean. Use decimal units throughout (1 KB is 1,000 bytes), since disks and links are sold that way; binary units are 2.4 percent larger per step, which never changes a decision at this precision.
 
-The method is four lines: users times actions gives a daily total, the total divided by 100,000 gives an average per second, the average times the peak factor gives the design rate, and the design rate divided by what one machine handles gives a machine count. Storage adds copies, bandwidth converts bits and bytes once, and availability converts nines into minutes. Every assumption below is invented and marked assume. The [back-of-the-envelope lesson](/sd/docs/foundations/back-of-envelope) and the [latency lesson](/sd/docs/foundations/latency-and-throughput) give the method and the numbers this lesson drills.
+The method is four lines: users times actions gives a daily total, the total divided by 100,000 gives an average per second, the average times the peak factor gives the design rate, and the design rate divided by what one machine handles gives a machine count. Storage adds copies, bandwidth converts bits and bytes once, and availability converts nines into minutes. Every assumption below is invented and marked assume. The [back-of-the-envelope lesson](/sd/docs/foundations/back-of-envelope) and the [latency lesson](/sd/docs/foundations/latency-and-throughput) give the method and the numbers this file drills.
 
-Network speed is quoted in bits (Mbit/s, a lowercase b), storage in bytes (MB, a capital B). One byte is 8 bits. Keep this table beside the drills.
+Network speed is quoted in bits (Mbit/s, a lowercase b) and storage in bytes (MB, a capital B). One byte is 8 bits. Keep this table beside the drills. It holds every conversion they need.
 
-Assume a click-tracking pipeline takes 200 million events a day, 400 bytes per event, keeps 90 days, stores 3 copies, and one collector (a server that receives events and writes them to storage) handles 5,000 events a second at target CPU. Assume a peak factor of 4.
+| Quantity | Rounded value | Why |
+| --- | --- | --- |
+| Seconds in a day | 100,000, exact 86,400 | The rounding reads 16 percent high and makes division by hand easy. |
+| Seconds in a month | 2,500,000 | 30 days x 86,400 s is 2.59 million, rounded down to 2.5 million. |
+| Two to the tenth | 1,024, about a thousand | Binary sizes sit 2.4 percent above decimal at each step. |
+| Two to the twentieth | about a million | One MiB is about one MB. |
+| Two to the thirtieth | about a billion | One GiB is about one GB. |
+| Two to the fortieth | about a trillion | One TiB is about one TB. |
+| KB, MB, GB, TB, PB | 1,000, 1,000,000, 1,000,000,000, 1,000,000,000,000, 1,000,000,000,000,000 bytes | Decimal throughout, matching how capacity is sold. |
+| bits to bytes | divide by 8 | A 100 Mbit/s link carries 12.5 MB per second. |
+| bytes to bits | multiply by 8 | A 3.2 MB per second upload needs 25.6 Mbit/s. |
+| Gbit/s to GB/s | divide by 8 | 1 Gbit/s carries 125 MB per second. |
+
+```mermaid The estimate is one chain, and each link is a single multiplication
+flowchart TD
+  U[20 million daily users] --> M[30 messages each per day]
+  M --> R[600 million messages a day]
+  R --> Q[6000 messages per second average]
+  Q --> P[18000 messages per second at peak]
+  P --> S[about 18 servers before headroom]
+  class Q focus
+```
+
+## The twelve drills
+
+**Drill 1. Chat traffic.**
+Assume 20 million daily active users, each sending 30 messages a day, and a peak factor of 3.
+
+1. Messages per day: 20,000,000 users x 30 messages = 600,000,000 messages per day.
+2. Average rate: 600,000,000 messages per day / 100,000 s per day = 6,000 messages per second.
+3. Peak rate: 6,000 messages per second x 3 = 18,000 messages per second.
+
+The conclusion: 18,000 writes a second at peak needs a partitioned log or a sharded store, not one database server.
+
+**Drill 2. Photo storage.**
+Assume 10 million daily active users, 2 uploads each per day, 3 MB per upload once thumbnails are counted, and 3 copies kept.
+
+1. Uploads per day: 10,000,000 users x 2 uploads = 20,000,000 uploads per day.
+2. Bytes per day before copies: 20,000,000 uploads x 3 MB = 60,000,000 MB, which is 60 TB per day.
+3. Per year: 60 TB per day x 365 days = 21,900 TB, about 22 PB per year.
+4. With copies: 22 PB x 3 = 66 PB per year.
+
+The conclusion: 66 PB a year is object storage with lifecycle rules and a CDN, not rows in a database.
+
+**Drill 3. Video egress.**
+Assume 5 million viewers watching at the same moment, 5 Mbit/s per stream, and every byte served from our own servers.
+
+1. Peak egress, the data leaving our servers: 5,000,000 viewers x 5 Mbit/s = 25,000,000 Mbit/s.
+2. In Gbit/s: 25,000,000 Mbit/s / 1,000 = 25,000 Gbit/s.
+3. In Tbit/s: 25,000 Gbit/s / 1,000 = 25 Tbit/s.
+4. Bytes in one hour: 25 Tbit/s x 3,600 s = 90,000 Tbit, and 90,000 Tbit / 8 = 11,250 TB, about 11 PB per hour.
+
+The conclusion: 25 Tbit/s of egress is CDN traffic, and no origin fleet in one place serves it.
+
+**Drill 4. URL shortener reads and cache.**
+Assume 100 million redirects a day, 1 million new links a day, 80 percent of redirects hitting 20 percent of links, links living 30 days on average, and 200 bytes per cache entry with key, target and overhead.
+
+1. Reads: 100,000,000 redirects per day / 100,000 s per day = 1,000 reads per second.
+2. Writes: 1,000,000 links per day / 100,000 s per day = 10 writes per second.
+3. Read to write ratio: 1,000 reads per second / 10 writes per second = 100 reads per write.
+4. Links in 30 days: 1,000,000 links per day x 30 days = 30,000,000 links.
+5. Hot set: 20 percent of 30,000,000 links = 6,000,000 links.
+6. Cache size: 6,000,000 entries x 200 bytes = 1,200,000,000 bytes = 1.2 GB.
+
+The conclusion: a 1.2 GB cache serves 80 percent of reads, so one small in-memory store sits in front of the database.
+
+**Drill 5. Servers from peak traffic.**
+Assume 30,000 requests per second at peak, 1,500 requests per second per server at full CPU, a 50 percent headroom rule, and one spare server for N+1.
+
+1. Servers at target: 30,000 requests per second / 1,500 per second = 20 servers.
+2. Headroom of 50 percent: 20 servers x 2 = 40 servers.
+3. N+1: 40 servers + 1 = 41 servers, rounded to 42 so two zones hold 21 each.
+4. Lose one zone: 21 servers carry 30,000 requests per second, which is 30,000 / 21 = about 1,430 per server, or 95 percent of full CPU. To keep the 50 percent rule through a zone loss you need 40 servers in each zone, 80 in all.
+
+The conclusion: a floor of 42 servers survives losing a server but not a zone at the 50 percent rule. Decide which failure you plan for, then say so; the number is 42 or 80, not the 20 the division gives first.
+
+**Drill 6. Log volume.**
+Assume 2,000 servers, 500 log lines per second per server, 1 KB per line, 7 days kept hot, and 3 copies.
+
+1. One server: 500 lines per second x 1 KB per line = 500 KB per second.
+2. Fleet: 2,000 servers x 500 KB per second = 1,000,000 KB per second = 1 GB per second.
+3. Per day: 1 GB per second x 100,000 s = 100,000 GB = 100 TB per day.
+4. Hot storage: 100 TB per day x 7 days x 3 copies = 2,100 TB, about 2.1 PB.
+
+The conclusion: 100 TB a day means sampling debug logs and sending older days to cheap storage.
+
+**Drill 7. Timeline cache memory.**
+Assume 100 million active users, 300 post ids per timeline, 17 bytes per entry (assume an 8-byte post id plus a score and flags), and 50 percent overhead for the cache's own bookkeeping.
+
+1. One timeline: 300 entries x 17 bytes = 5,100 bytes, about 5 KB.
+2. All timelines: 100,000,000 timelines x 5 KB = 500,000,000 KB = 500 GB.
+3. With overhead: 500 GB x 1.5 = 750 GB.
+
+The conclusion: 750 GB fits a few cache machines, but only if timelines are kept for recently active users.
+
+**Drill 8. Peak against average.**
+Assume 1 billion requests a day, a peak factor of 5, and servers built for the daily average.
+
+1. Average: 1,000,000,000 requests per day / 100,000 s per day = 10,000 requests per second.
+2. Peak: 10,000 requests per second x 5 = 50,000 requests per second.
+3. Shortfall at peak: 50,000 requests per second - 10,000 requests per second = 40,000 requests per second.
+4. Backlog after one minute: 40,000 requests per second x 60 s = 2,400,000 requests waiting.
+
+The conclusion: size capacity for the peak and use the average only for storage and cost.
+
+**Drill 9. The cost of three copies.**
+Assume 40 TB of new data a day, 3 copies, everything kept for a year, and storage costing an invented 0.02 dollars per GB per month.
+
+1. Per day: 40 TB per day x 3 copies = 120 TB per day.
+2. Per year: 120 TB per day x 365 days = 43,800 TB, about 44 PB.
+3. Average stored over the year, since data builds up from zero: 44 PB / 2 = 22 PB.
+4. In GB: 22 PB x 1,000,000 GB per PB = 22,000,000 GB.
+5. Average monthly bill over the year: 22,000,000 GB x 0.02 dollars = 440,000 dollars.
+6. In the last month the full 44 PB is stored, so that month costs 2 x 440,000 = 880,000 dollars.
+
+The conclusion: replication triples the bill, so tiering old copies to cheaper storage saves more than any code change.
+
+**Drill 10. Shards from size.**
+Assume 12 TB today, 4 TB of growth a month, a 2 TB working limit per shard, and 12 months of planning plus 50 percent headroom.
+
+1. Size in 12 months: 12 TB + 4 TB x 12 months = 12 TB + 48 TB = 60 TB.
+2. With headroom: 60 TB x 1.5 = 90 TB.
+3. Shards: 90 TB / 2 TB per shard = 45 shards.
+
+The conclusion: 45 shards makes the shard key a year-one decision, so pick one that spreads writes and plan for 64 before you need them.
+
+**Drill 11. Consumers for a burst.**
+Assume a campaign sends 50 million notifications in 10 minutes, one consumer handles 500 messages a second, and the queue may drain over the 5 minutes after it.
+
+1. Burst rate: 50,000,000 messages / 600 s = 83,333 messages per second.
+2. Consumers to keep up: 83,333 messages per second / 500 per second = 167 consumers (166.67 rounded up).
+3. If the queue absorbs the burst and drains over 15 minutes: 50,000,000 messages / 900 s = 55,556 messages per second, and 55,556 / 500 = 112 consumers.
+
+The conclusion: 112 consumers meet the 15-minute drain. Scale to 167 only if the burst must clear as fast as it arrives.
+
+**Drill 12. Nines and downtime.**
+Assume 365 days a year and no leap day.
+
+1. Seconds per year: 365 days x 86,400 s = 31,536,000 s.
+2. Three nines, 99.9 percent: 31,536,000 s x 0.001 = 31,536 s = 525.6 minutes, about 8.8 hours.
+3. Four nines, 99.99 percent: 31,536,000 s x 0.0001 = 3,154 s, about 53 minutes.
+4. Five nines, 99.999 percent: 31,536,000 s x 0.00001 = 315 s, about 5.3 minutes.
+
+The conclusion: four nines allows 53 minutes a year, so one 30-minute incident spends most of the budget.
+
+## A worked example: a click pipeline
+The click-tracking numbers below use only the table above. Assume a click-tracking pipeline takes 200 million events a day, 400 bytes per event, keeps 90 days, stores 3 copies, and one collector handles 5,000 events a second at target CPU. Assume a peak factor of 4.
 
 1. Average rate: 200,000,000 events per day / 100,000 s per day = 2,000 events per second.
 2. Peak rate: 2,000 events per second x 4 = 8,000 events per second.
@@ -18,20 +164,20 @@ Assume a click-tracking pipeline takes 200 million events a day, 400 bytes per e
 6. Peak bandwidth: 8,000 events per second x 400 bytes = 3,200,000 bytes per second = 3.2 MB per second, and 3.2 MB per second x 8 = 25.6 Mbit/s.
 7. Collectors: 8,000 events per second / 5,000 per second = 1.6, so 2 collectors, plus one spare = 3 collectors.
 
-The numbers say this is a small system: 25.6 Mbit/s in, 22 TB stored and 2 busy collectors. A single replicated log (a log that keeps copies on several servers) with three collectors is enough, and [sharding](/sd/docs/data/sharding) it would be premature.
+The numbers say this is a small system: 25.6 Mbit/s in, 22 TB stored and 2 busy collectors. A single replicated log with three collectors is enough, and [sharding](/sd/docs/data/sharding) it would be premature.
 
 ## What goes wrong: units, peaks and copies
-Units are the first failure. A candidate compares 400 MB per second with a 1 Gbit/s link, sees 400 against 1,000 and decides the link has plenty of room. Converted, 400 MB per second is 3,200 Mbit/s, more than three times the link. The fix is to write the unit on every line and convert once, at the top.
+Units are the first failure. A candidate compares 400 MB per second with a 1 Gbit/s link, sees 400 against 1,000 and decides the link has plenty of room. Converted, 400 MB per second is 3,200 Mbit/s, more than three times the link. The fix is to write the unit on every line and convert bits and bytes exactly once, at the top.
 
-The peak is the second. A design sized from the daily average looks cheap and fails at 7 p.m., when traffic is five times the mean. The fix is to state the peak factor as an assumption, multiply before dividing by per-server capacity, and check the busiest minute against it.
+The peak is the second. A design sized from the daily average looks cheap and fails at 7 p.m., when traffic is five times the mean. The symptom is a dashboard that is green on a daily graph and a queue that grows every evening. The fix is to state the peak factor as an assumption, multiply before dividing by per-server capacity, and check the busiest minute against it.
 
-Copies are the third. An estimate of 5 TB becomes a 15 TB bill and a full disk, because replication, backups and indexes were not counted. The fix is a line at the end of the storage arithmetic that multiplies by every copy, including the backup.
+Copies are the third. An estimate of 5 TB becomes a 15 TB bill and a full disk, because replication, backups and indexes were not counted. The symptom is a cost or capacity surprise a month after launch, not on day one. The fix is a line at the end of the storage arithmetic that multiplies by every copy, including the backup.
 
 ## When estimation is the wrong tool
 Stop when the number cannot change the design. If 10 servers and 30 servers both mean one autoscaling group, the third significant digit is wasted time. Stop when a constraint already decides it: a rule about where data may live, a licensed database, or a latency budget that no extra machine fixes. Stop when the measurement exists; real traffic logs beat a guess every time. And stop when the question is correctness, not volume, because a payment needs a transaction at 50 writes a second just as much as at 5,000.
 
 ## Common mistake
-Reporting one rate with no units and no peak, then designing to it. The fix is to write every rate as a triple (average, peak, unit), say which one the capacity uses, and keep the assumptions beside the arithmetic so the next person can see which guess to change.
+Reporting one rate with no units and no peak, then designing to it. The symptom is a system sized for the average that falls over in the evening, or a bandwidth number off by a factor of eight because bits were compared with bytes. The fix is to write every rate as a triple (average, peak, unit), say which one the capacity uses, and keep the assumptions beside the arithmetic so the next person can see which guess to change.
 
 ```resources
 repo | The System Design Primer: Back-of-the-envelope calculations | https://github.com/donnemartin/system-design-primer#back-of-the-envelope-calculations | Donne Martin | The method and the reference tables of powers of two and latency numbers.
