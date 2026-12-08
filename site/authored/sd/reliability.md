@@ -787,6 +787,120 @@ A start-up pushes a cloud access key to a private repository by accident. A week
 The System Design Primer | https://github.com/donnemartin/system-design-primer | CC BY 4.0
 ```
 
+# authentication-and-authorization | Authentication and Authorization: Sessions, OAuth, Passkeys and Permissions | 3 | 14
+Every request asks who is asking and what may they do. [Security basics](/sd/docs/reliability/security-basics) covers the floor, including sessions against tokens. This lesson goes deeper: what a JWT carries, how delegated login works, and how permission models scale from roles to relationships.
+
+## What a JWT carries
+A JWT is three base64url parts joined by dots: header, payload and signature (RFC 7519). The header names the signing algorithm (`alg`) and token type (`typ`). The payload is a JSON object of claims. The signature covers the first two parts with the issuer's key.
+
+RFC 7519 registers the claims that matter: `iss` the issuer, `sub` the user, `aud` the service it is for, `exp` the moment after which it must not be accepted. `iat` and `jti` add the issue time and a unique id for replay checks.
+
+Base64url is encoding, not encryption. Anyone holding the token can read every claim; only the signature stops changes. Keep secrets out of the payload and no more personal data than a service needs.
+
+## The four JWT mistakes
+RFC 8725 collects the attacks. `alg: none` says the token is unsigned, and an old library may skip the signature. Algorithm confusion is subtler: the token says `HS256`, and the library checks a hash using the issuer's RSA public key as the shared secret. That key is public, so an attacker can sign anything. Fix it by allowlisting algorithms and using each key with one algorithm.
+
+The other two gaps are validation. Checking only the signature accepts a token minted for another service. RFC 8725 says a token carrying `aud` must be rejected unless the receiver is named in it, and `exp` and `iss` must be checked too.
+
+Store tokens with care. `localStorage` is readable by any script, so one cross-site scripting bug leaks the token. An `httpOnly` cookie is unreadable by scripts but sent automatically, so add CSRF protection (another site making the browser send a request the user did not intend), usually `SameSite`. Neither fixes a stolen token; short lifetimes and revocation do.
+
+## Delegated login: OAuth, PKCE and OIDC
+OAuth 2.0 (RFC 6749) has four roles: the resource owner (the user), the client (your app), the authorization server (issues tokens after login), and the resource server (holds the data). OpenID Connect (OIDC) adds identity to OAuth's access.
+
+In the authorization code flow the client sends the browser to the authorization server with its client id, scope, state and redirect URI. The user signs in there, so the app never sees the password. The server returns a short-lived code through the browser, and the client exchanges it at the token endpoint for an access token. The token stays out of the browser, where history and logs expose it.
+
+PKCE (RFC 7636, "pixy") protects public clients such as mobile and single-page apps, which cannot keep a secret and can have their URL scheme hijacked. The client sends a hash of a random verifier with the authorization request and the raw verifier when redeeming the code, so a stolen code fails.
+
+```mermaid Auth code with PKCE: the code rides the browser, the token does not
+sequenceDiagram
+  participant B as Browser
+  participant C as Client
+  participant A as Auth server
+  participant R as Resource API
+  C->>A: redirect with code_challenge
+  B->>A: user signs in
+  A-->>B: redirect with code
+  B->>C: code
+  C->>A: code plus verifier
+  A-->>C: access token
+  C->>R: request with token
+```
+
+The OAuth 2.1 draft drops the implicit flow and the password grant, and makes PKCE the norm; it is still a draft. Client credentials cover service to service: the service authenticates as itself and gets a token with no user.
+
+OIDC adds an ID token, a signed JWT about the user, which the app checks before starting its own session. Single sign-on (SSO) puts many apps behind one identity provider, so the user signs in once. Ending that session does not end app sessions, so plan single logout.
+
+## Passkeys: a key pair per site
+A passkey is a WebAuthn credential: the authenticator creates a key pair bound to the site (the relying party) and keeps the private key, on the device or in a synced key store; the server stores the public key. At login the server sends a challenge and the authenticator signs it after a PIN or biometric check.
+
+The browser only uses a credential for its own site, so a lookalike domain gets nothing. That is why passkeys are phishing resistant: no shared secret goes into the wrong page.
+
+## Permission models
+Role-based access control (RBAC) assigns users to roles and roles to permissions. It is easy to audit while jobs are stable, but coarse for one-off exceptions.
+
+Attribute-based access control (ABAC) decides from attributes: the user's team, the record's owner, its classification, the time. It is expressive but needs fresh attributes, and "who can read this?" means evaluating the policy for everyone.
+
+Relationship-based access control (ReBAC) stores relationships as tuples. Zanzibar, Google's system, stores lines such as `doc:readme#viewer@user:ann` and `doc:readme#parent@folder:A`, and a check walks the graph: direct tuple, group membership, parent folder. Google reports trillions of ACLs, millions of checks per second, and 95th-percentile latency under 10 ms.
+
+## A worked example: one edit request under three models
+Invented numbers: 300 users, 20 teams, 500 folders, 4,000 documents, and two teams per user on average. Ann edits team t1, folder f1 belongs to t1, and document d1 sits in f1.
+
+RBAC: 3 roles times 4 permissions is 12 role-permission rows. Assignments are 300 users times 2 teams, 600 rows. Total 612. A check reads ann's assignment on t1, then the editor permission. A one-off exception needs a role scoped to d1: one exception in a hundred documents is 40 documents, so 40 roles times 4 permission rows adds 160 rows, and the list keeps growing.
+
+ABAC: no grant rows, one policy. A check reads ann's and d1's attributes, then evaluates. Freshness is the catch: with an hour-old directory cache, a role changed 5 minutes ago stays in use for another 55 minutes.
+
+ReBAC: 600 memberships, 40 editor tuples (2 per team), 500 folder parents and 4,000 document parents, so 600 + 40 + 500 + 4,000 = 5,140 tuples. A check for edit(d1, ann) reads d1's parent to f1, f1's parent to t1, then the editor tuple on t1. Three reads, allow. One document share is one tuple, not a new role.
+
+| Model | Stored rows or tuples | Reads per check | Cost of one document exception |
+| --- | --- | --- | --- |
+| RBAC | 612 | 2 | 40 new roles, 160 rows |
+| ABAC | 0 grant rows | 2 attribute reads | one policy edit |
+| ReBAC | 5,140 | 3 tuples | 1 tuple |
+
+ReBAC stores 8.4 times more rows (5,140 / 612), but storage is cheap and hierarchy becomes data.
+
+## Where the checks live
+Authenticate at the edge, where the gateway validates the session or token and passes identity inward. Authorize close to the data, in the service that owns the record. The gateway cannot know that order 812 belongs to ann; the orders service can.
+
+A central permission service shares one policy and audit trail, at the cost of a network hop per check. Cache decisions briefly, but the rules from [cache invalidation](/sd/docs/caching/cache-invalidation) apply: a cache that outlives a permission change keeps a dismissed user working. Use [cache-aside](/sd/docs/caching/cache-patterns) with a short TTL and drop entries on change.
+
+## What goes wrong: the token that was valid somewhere else
+Two services share one issuer. Service A issues tokens for the mobile app with `aud` set to `api-a`. Service B accepts any token from that issuer and checks only the signature. A user sends a token minted for A to B, and B treats it as its own. The same gap appears with `alg: none` and an unchecked `exp`. Confirm it by replaying a token minted for another audience, then allowlist algorithms, pin the issuer's keys, and reject a missing or wrong `aud`, `iss` or `exp`. Log those fields on rejection.
+
+## When a permission model is the wrong tool
+RBAC is wrong when access depends on the record's own data, such as region, owner or classification. ReBAC is wrong for a few fixed job roles with no sharing: a tuple store is another service to run, and RBAC answers with one join. ABAC is wrong when the attributes are stale or disputed, because the policy will be confidently incorrect. None replaces authentication or a maintained library.
+
+## Common mistake
+Hiding a button is not authorization. The API still accepts the request. Check the permission in the service and return 403, not a filtered page.
+
+```resources
+docs | RFC 7519: JSON Web Token (JWT) | https://www.rfc-editor.org/rfc/rfc7519 | IETF | Defines the token format and the iss, sub, aud and exp claims.
+docs | RFC 8725: JSON Web Token Best Current Practices | https://www.rfc-editor.org/rfc/rfc8725 | IETF | The attacks (alg none, algorithm confusion) and the validation rules that stop them.
+docs | RFC 6749: The OAuth 2.0 Authorization Framework | https://www.rfc-editor.org/rfc/rfc6749 | IETF | The four roles and the authorization code grant.
+docs | RFC 7636: Proof Key for Code Exchange | https://www.rfc-editor.org/rfc/rfc7636 | IETF | PKCE for public clients, and the code interception attack it stops.
+docs | The OAuth 2.1 Authorization Framework (draft) | https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/ | IETF | The draft that drops the implicit and password grants and makes PKCE the norm.
+docs | OpenID Connect Core 1.0 | https://openid.net/specs/openid-connect-core-1_0.html | OpenID Foundation | The ID token and the login flow that OIDC adds to OAuth.
+docs | Web Authentication Level 3 | https://www.w3.org/TR/webauthn-3/ | W3C | The standard behind passkeys: public key credentials scoped to a site.
+paper | Zanzibar: Google's Consistent, Global Authorization System | https://www.usenix.org/conference/atc19/presentation/pang | USENIX ATC 2019 | The relation tuple model and the check that follows relationships, at global scale.
+article | OAuth 2.0 Flows | https://bytebytego.com/guides/oauth-20-flows | ByteByteGo | Their illustrated overview of the OAuth 2.0 flows, for a second view.
+```
+
+```quiz
+A service checks only a token's signature, then accepts one minted for another service. Which claim was ignored? | aud, the intended receiver ; sub, the user's identifier ; jti, the token's unique id | 0 | RFC 8725 requires rejecting a token whose aud does not name the receiver.
+In the authorization code flow with PKCE, why does the token skip the browser? | Browsers cannot read JSON tokens ; The client redeems the code over a direct channel ; The code is too long for a URL | 1 | The browser only carries the short-lived code; the client exchanges it with its verifier over TLS.
+Ann edits team t1. Doc d1 is in folder f1, which belongs to t1. What does a ReBAC check read? | The role row for ann, then the role's permission row ; Ann's team attribute compared with the team on d1 ; Parent tuples from d1 to f1 to t1, then her editor tuple | 2 | ReBAC walks relationships instead of reading a role table.
+```
+
+```interview
+Walk me through the authorization code flow with PKCE. | The client sends the browser to the authorization server with its client id, a redirect URI and a hashed random verifier. The user signs in at the server, so the app never sees the password, and the server redirects back with a short-lived code. The browser passes the code to the client, which redeems it at the token endpoint along with the raw verifier, and receives an access token over that direct TLS connection. The split keeps the token out of browser history and logs, and PKCE means an intercepted code is useless without the verifier.
+Which JWT mistakes do you see most often? | The worst is trusting the alg header, because alg none and RS256 to HS256 confusion let an attacker sign their own token when the library is not told which algorithms to allow. The next is checking the signature but skipping aud, so a token minted for another service is accepted. exp and iss get missed the same way, and tokens end up in localStorage where any cross-site scripting bug can read them. I would allowlist algorithms, pin the issuer's keys, validate the claims, and keep lifetimes short.
+How do you choose between RBAC, ABAC and ReBAC? | I start with RBAC when job functions are stable and permissions are coarse, because it is easy to explain and audit. If access depends on record attributes such as region or classification, ABAC expresses it, but only if the attributes are fresh and owned. When sharing and hierarchy dominate, ReBAC is the better fit because a tuple captures one relationship and a check follows the graph, at the cost of another service to run.
+```
+
+```story
+A support agent edits an order URL from /orders/812 to /orders/813 and sees a stranger's address. The app knew she was logged in, so it rendered the page. One ownership check in the service that owns orders would have returned 403, and hiding the link would not have helped.
+```
+
 # multi-region-and-dr | Multi-Region and Disaster Recovery | 3 | 13
 Disaster recovery is the plan for getting a system back after a whole site or region is lost. Two numbers set the plan: how much data you can lose and how long you can be down. Four standard strategies trade cost against those numbers.
 

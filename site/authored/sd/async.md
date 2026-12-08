@@ -640,3 +640,126 @@ What is the difference between event time and processing time? | Event time is w
 How do watermarks and late data trade accuracy against latency? | A watermark says event time has reached some point, so windows ending before it can fire. A longer delay or allowed lateness catches more late events and gives a more accurate count. The cost is memory for window state and a later final result. By default late events are dropped, and I can route them to a side output instead.
 A dashboard from a stream job stopped updating though data is flowing. What do you check? | I would check watermark lag, because windows only fire when the watermark passes them. One idle partition can hold the watermark back, since it is the minimum across inputs. I would look at the per-partition watermark to find the quiet one, and mark idle inputs so they stop blocking. Then the windows fire again.
 ```
+
+# change-data-capture | Change Data Capture and Schema Evolution | 3 | 14
+Change data capture (CDC) reads the change log a database already writes and turns each insert, update and delete into an event. Those events outlive the code that produced them, so the schema describing them has to change without breaking the readers already running.
+
+## What change data capture is
+A database keeps its own history. Before a change is applied, it is appended to a log: the write-ahead log (WAL) in PostgreSQL, the binary log in MySQL. The log lets the database recover after a crash, and lets replicas follow the primary.
+
+CDC reads that log instead of querying tables. PostgreSQL exposes its contents through logical decoding, which turns WAL records into a stream of row changes a client can read. In MySQL the binary log plays the same part. A connector such as Debezium publishes one event per change: table, operation, row key, and the values before and after.
+
+No application code writes these events. The database is the source of truth, and the log is a byproduct it already keeps.
+
+```mermaid The database writes its log; a connector turns log entries into events, and the registry holds the schemas those events use
+flowchart TD
+  D[(Database)] --> L[Change log in WAL or binlog]
+  L --> C[CDC connector]
+  C --> B[Broker topic]
+  R[Schema registry] -.-> C
+  R -.-> B
+  B --> S[Search index]
+  B --> W[Data warehouse]
+  B --> V[Cache and read models]
+```
+
+## Why polling and dual writes fall short
+The usual alternative is a poll: a job runs `SELECT * FROM orders WHERE updated_at > ?` every minute and sends the rows it finds. Four things go wrong.
+- A hard delete leaves no row to find, so the target keeps a record of something that no longer exists.
+- Two updates to one row between polls become one. Only the final value survives.
+- Every poll queries the production database, and a slow poll can overlap the next one, so events arrive out of order.
+- The target is always one interval behind, set by the job rather than by how fast readers want data.
+
+The other alternative is a dual write: the service saves the row and publishes the event in separate calls. One can succeed while the other fails, and the two stores disagree. The [transactional outbox](/sd/docs/async/delivery-guarantees) fixes that by saving the event in the same transaction as the row. CDC can read the outbox table as well, which removes the relay process: the log reader becomes the publisher.
+
+## Snapshot first, then follow the log
+The log is not kept forever, so a new consumer cannot start from the beginning of time. Debezium handles this with an initial snapshot: read the whole table in one consistent transaction, emit one event per row, then continue from the log position where that transaction started. Netflix's DBLog takes a different route so that a dump never stalls the log: it reads the table in chunks and interleaves each chunk with log events, using marker writes (watermarks) in the log to drop rows a later change has already replaced, so the log keeps moving and no table lock is taken.
+
+PostgreSQL tracks that position in a replication slot, a bookmark the server honours: it will not discard log the slot has not read. That is the feature and the hazard.
+
+Ordering is per key. The connector uses the primary key as the message key, and a [log](/sd/docs/async/event-streams) keeps order inside a partition, so two changes to one row arrive in order. Changes to different rows can interleave.
+
+Delivery is at least once (Debezium's wording for crash recovery). PostgreSQL saves the slot position only at checkpoints, so after a crash the connector can republish recent events. The PostgreSQL docs say clients must avoid ill effects from handling the same message twice, so consumers need the same [idempotency](/sd/docs/async/delivery-guarantees) as any other at-least-once pipeline.
+
+## A worked example: 60-second polling against the log
+Invented numbers. A table gets 250 updates per second and 40 deletes per minute. A poll runs every 60 seconds.
+
+Updates per window: 250 x 60 = 15,000. Suppose 4 percent land on a row already updated in the same window. That is 15,000 x 0.04 = 600 changes that never reach the reader, because the poll returns only the last value. The reader receives 15,000 - 600 = 14,400 rows.
+
+Deletes: 40 per minute is 40 x 60 x 24 = 57,600 rows a day the poll cannot see. The search index keeps 57,600 dead documents unless a second job removes them.
+
+Bytes: 14,400 rows x 1.5 KB = 21.6 MB per poll. At 1,440 polls a day that is 21.6 x 1,440 = 31,104 MB, about 30 GB read from the table each day.
+
+CDC sends 250 events per second at about 1.5 KB each, or 375 KB per second, which is 22.5 MB a minute. Similar bytes. What differs is the delay (under a second instead of up to 60), the 600 intermediate changes and 40 deletes per minute that now arrive, and the shape of the load: a steady stream instead of one burst a minute.
+
+## What change events feed
+- Search index: the document for a row updates seconds after the row does.
+- Cache: an entry is dropped as soon as its row changes, then read again on the next request. [Cache invalidation](/sd/docs/caching/cache-invalidation) covers the timing problem.
+- Warehouse: it applies the same events instead of loading a nightly dump, which is the streaming half of [batch and stream processing](/sd/docs/async/batch-and-stream).
+- Read models: a [CQRS](/sd/docs/cloud-messaging/event-sourcing-and-cqrs) projection is built by applying events, and rebuilt by replaying them.
+
+One connector can feed several topics, and each consumer group reads at its own pace.
+
+## A worked example: adding a phone number
+Schema v1 has two fields, id and email. Version 2 adds phone, an optional field whose default is null.
+
+Avro stores the data with the writer's schema, and the reader resolves it against its own. In Confluent's wire format each message starts with a magic byte and a 4-byte schema id, and the consumer fetches the writer schema for that id. The [Avro specification](https://avro.apache.org/docs/1.12.0/specification/) resolves the differences by name:
+- A writer field the reader does not have is ignored.
+- A reader field the writer does not have takes the reader's default, or is an error if it has none.
+- An int can widen to long, float or double. Other type changes are errors.
+
+Now walk the v2 change field by field.
+1. A v2 consumer reads a v1 event. The writer has no phone, so the reader uses the default null. It works.
+2. A v1 consumer reads a v2 event. The reader has no phone field, so the value is ignored. It works.
+
+That change is safe in both directions, which Confluent calls full compatibility. Now rename email to email_address with no default.
+3. A v2 consumer reads a v1 event. The writer has no email_address and the reader has no default, so it fails.
+4. A v1 consumer reads a v2 event. The same failure runs the other way.
+
+| Change | Backward: new reader, old data | Forward: old reader, new data | Full |
+| --- | --- | --- | --- |
+| Add phone, default null | Works | Works | Works |
+| Remove an optional field | Works | Works | Works |
+| Rename email to email_address | Fails | Fails | Fails |
+| Change email from string to int | Fails | Fails | Fails |
+
+The registry checks each new schema against the configured mode when it is registered, and rejects a version that breaks it. Backward means a new reader can read old data, forward means an old reader can read new data, and full means both. Deployment order follows: consumers first for backward, producers first for forward, either order for full. Protobuf works on field numbers rather than names, so a rename is safe there while reusing a number is not.
+
+## What goes wrong: the slot that filled the disk
+Invented numbers. A connector host is offline from Friday to Monday. The replication slot never confirms a new position, so PostgreSQL keeps every log segment written in between. At 12 GB a day the database holds 12 x 3 = 36 GB it cannot delete. On Monday the disk fills during peak traffic and the primary stops accepting writes.
+
+The symptom is a database outage while the application dashboard stays green. Confirm it by comparing the slot's confirmed position with the current log position: the gap is the retained bytes. The fix is an alarm on retained log and slot lag, plus a written decision that a lost connector gets a fresh snapshot from a dropped slot, rather than being paid for with the primary's disk. Debezium's docs make the same point about monitoring slots.
+
+## When CDC is the wrong tool
+- One small table, one consumer and a few minutes of staleness accepted: a query and a cron job are less to run.
+- The target needs a fact the tables do not hold, such as "the order shipped" across three services. Events carry row changes, so a service that derives that fact has to sit in between.
+- The table has no primary key or usable replica identity, so PostgreSQL cannot say which row an update or delete touched. A snapshot can still work, and the stream after it cannot.
+- The need is historical rather than live: a nightly batch over a dump is simpler to test, as [batch and stream processing](/sd/docs/async/batch-and-stream) explains.
+
+## Common mistake
+Treating the stream as a copy of the table. It is a list of changes from the moment the snapshot ended. A new consumer starts empty and needs the snapshot or a full rebuild, a delete event carries only the key, and "what is in this table now" is state the consumer has to build rather than read.
+
+```resources
+docs | PostgreSQL: Logical Decoding Concepts | https://www.postgresql.org/docs/current/logicaldecoding-explanation.html | PostgreSQL Global Development Group | How WAL records become row changes, what a replication slot promises, and that clients must cope with a repeated message.
+docs | Debezium connector for PostgreSQL | https://debezium.io/documentation/reference/stable/connectors/postgresql.html | Debezium | The initial snapshot then streaming, at-least-once delivery during recovery, and monitoring replication slots for disk growth.
+docs | Schema Registry: schema evolution and compatibility | https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html | Confluent | Backward, forward and full compatibility, the allowed-changes table, and the order to upgrade producers and consumers.
+docs | Apache Avro specification | https://avro.apache.org/docs/1.12.0/specification/ | Apache Software Foundation | Writer and reader schemas, defaults for missing fields, ignored extra fields and type promotion.
+paper | DBLog: A Watermark Based Change-Data-Capture Framework | https://arxiv.org/abs/2010.12597 | Netflix (Andreas Andreakis, Ioannis Papapanagiotou) | Interleaves chunked table reads with log events so a snapshot neither stalls the log nor locks tables.
+article | Change Data Capture: Key to Leverage Real-time Data | https://bytebytego.com/guides/change-data-capture-key-to-leverage-real-time-data | ByteByteGo | Their overview of CDC and what it feeds, for a second view.
+```
+
+```quiz
+What does a 60-second poll still miss when it runs on time? | Two updates to one row in a window ; A row whose price changed after the poll ; A row inserted after the poll returned | 0 | The poll returns only the final value, so an intermediate state never reaches the reader.
+A v2 reader with a new optional field reads data from a v1 producer. What fills the missing value? | The registry copies it from the topic config ; The reader uses the field's default ; The producer patches the old record | 1 | Schema resolution uses the reader's default when the writer has no such field.
+A slot's confirmed position has not moved for three days on a busy table. What happens first? | The slot drops its oldest changes at once ; The connector starts a fresh snapshot ; Disk fills with retained log | 2 | The server will not discard log the slot has not read, so the retained bytes grow until the disk is full.
+```
+
+```interview
+What does change data capture read, and why not just poll the table? | It reads the log the database already writes, the WAL in PostgreSQL or the binary log in MySQL, and publishes one event per insert, update and delete. Polling with updated_at misses hard deletes, collapses two updates into one, and reads the production database on every run. It also sets the lag from the job's interval rather than from the reader's need. The log gives every change, in order per key, without a query against the tables.
+How do you add a field to an event without breaking consumers? | I add the field as optional, with a default, and check the change against the compatibility mode the registry enforces. A new reader then fills the default when it reads old data, and an old reader ignores the field when it reads new data, which is full compatibility. A rename or a type change fails both directions, so I would do it as a new field with a migration instead. The deployment order depends on the mode: consumers first for backward, producers first for forward.
+A connector has been down for a day. What is the risk and what do you check? | The replication slot keeps holding log that the database cannot delete, so the risk is a full disk on the primary, which turns a connector problem into a database outage. I would check the slot's confirmed position against the current log position to see how many bytes are retained, and alarm on that number. Then I would decide whether to let it catch up or drop the slot and take a fresh snapshot.
+```
+
+```story
+Picture this: a support team adds a search box for customer records. The index is fed by a nightly dump, so after a customer fixes their address, the old one still shows until the next morning. A CDC connector reading the database log updates the index a second later, and agents stop asking customers to repeat themselves.
+```
