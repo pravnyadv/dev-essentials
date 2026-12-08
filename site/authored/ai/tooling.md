@@ -168,6 +168,87 @@ I changed the base URL and the model name, the app runs, but answers got worse. 
 A small startup builds on one model provider. When that provider has a bad day, so does the startup. Another startup wrapped model calls in one function and keeps a second provider ready. A test run with the other provider takes ten minutes. Portability is cheap insurance.
 ```
 
+# cloud-platforms | Running models on Bedrock, the Gemini platform and Foundry | 2 | 20
+The big clouds resell and host models behind their own identity, billing and network controls. The choice between a cloud platform and the lab's API is mostly about who signs the request, where the data is processed and who owns the quota. Facts here are from each vendor's documentation as of December 2026.
+
+## What it is
+Three platforms, with current names. Amazon Bedrock is AWS's managed model service. Google's platform is called the Gemini platform in its current docs (it was Vertex AI, which is how older material names it). Microsoft's is Microsoft Foundry, which replaces the names Azure AI Studio and Azure AI Foundry. Microsoft's page also tells Azure OpenAI users to upgrade their resource to a Foundry resource while keeping the endpoint and keys.
+
+What each hosts, as its own pages say. Bedrock lists hundreds of models from providers including Amazon, Anthropic, DeepSeek, Moonshot AI, MiniMax, OpenAI and xAI. The Gemini platform serves the Gemini family and has Model Garden for Google, open and partner models. Its Claude page describes Claude as a fully managed, serverless API there. Foundry says its catalog has more than 10,000 models from Microsoft, OpenAI, Anthropic, Meta and others. Which exact model is in which Region changes often, so check the model's page before you design around it. The routes compared in [Model providers and API styles](/ai/docs/tooling/provider-landscape) apply: a cloud adds controls and billing, and features can differ from the lab's API.
+
+```mermaid Two ways to reach the same model: the lab's API with a lab key, or a cloud platform where the cloud's identity system signs the call
+flowchart TD
+  A[Your service] -->|lab API key| L[Lab API]
+  A -->|role or managed identity| C[Cloud platform]
+  C --> B[Bedrock]
+  C --> G[Gemini platform]
+  C --> F[Foundry]
+  class C focus
+```
+
+## Authentication
+Bedrock uses IAM, the same roles and policies as the rest of AWS. The Gemini platform uses Application Default Credentials (ADC), where client libraries find credentials automatically. On Google Cloud its docs prefer the service account attached to the compute resource, and outside Google Cloud they prefer workload identity federation. Its docs say to use an API key for testing and Application Default Credentials for production. Foundry supports Microsoft Entra ID and API keys. Its docs tell production workloads to use Entra ID, with managed identities, and call API keys fit for prototyping because they cannot say which user made a call. Token sign-in on Foundry needs a custom subdomain on the resource.
+
+## A worked example: the AWS path
+A role for a service that calls one model needs two kinds of statement. The first allows inference. Bedrock's docs show the actions `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`, and say that calling `Converse` requires `bedrock:InvokeModel` (and `ConverseStream` requires `bedrock:InvokeModelWithResponseStream`), so those two are the actions to govern.
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+  "Resource": [
+    "arn:aws:bedrock:*::foundation-model/<model-id>",
+    "arn:aws:bedrock:<region>:<account-id>:inference-profile/<profile-id>"
+  ]
+}
+```
+
+The second matters on first use. In commercial Regions most models are enabled on first invocation, and Bedrock starts an AWS Marketplace subscription in the background, so the calling principal needs `aws-marketplace:Subscribe` and `aws-marketplace:ViewSubscriptions` once per account. Anthropic models older than Claude Opus 4.7 also need a first-time use case form, once per account or organization. Denying `aws-marketplace:Subscribe` alone does not block the first call. To block a model, deny `bedrock:InvokeModel` in an IAM policy or an organization service control policy (SCP).
+
+Cross-region inference adds a cost and an SCP rule. An inference profile names a model and the Regions it may be routed to. A geographic profile stays in a geography such as the US or EU. A global profile routes to any supported commercial Region, with approximately 10 percent savings according to the docs. On an invented monthly bill of 100 units, that is about 10 units. The SCP must allow every destination Region of a geographic profile. Take a US profile that routes among us-east-1, us-east-2 and us-west-2 (the docs' example). If the SCP allows only us-east-1, it must grow from 1 allowed Region to 3. A global profile needs the condition `"aws:RequestedRegion": "unspecified"` allowed. Traffic stays on the AWS network, and CloudTrail records the processing Region in `additionalEventData.inferenceRegion` in your source Region.
+
+## Data, Regions and private networking
+"Not used for training" claims differ by platform and by model, so read the page for the model you use. On Bedrock, each model provider's software runs in deployment accounts that AWS operates, and providers have no access to them or to your prompts. Retention is a setting with modes `none`, `default` and `aws_review`, and the docs say Bedrock does not share your content with model providers in any current mode. Some models need `aws_review` to be available, and `none` blocks them. Google says it will not use your data to train or fine-tune models without your permission, and gives a global endpoint that can serve from any region. Microsoft says prompts and completions for Models sold by Azure are not available to the model provider and are not used to train foundation models without your permission. That page covers models sold by Azure, so a partner model's terms need their own check.
+
+For processing location, Foundry lets you pick a deployment type. Global may process in any Azure region, Data Zone keeps processing in the US, EU or APAC zone, and Standard keeps it in the Azure geography. Data at rest stays in your geography either way. For private networking, Bedrock supports interface endpoints (AWS PrivateLink), for example `com.amazonaws.<region>.bedrock-runtime`, with an endpoint policy that limits actions. Foundry lists network isolation with Private Link.
+
+## Quotas
+Bedrock's `bedrock-runtime` endpoint has per-model, per-Region token quotas, and some models also have request quotas. Its guide says a quota is an upper bound and not a guarantee, so bound concurrency and retry with backoff (see [Latency, rate limits and gateways](/ai/docs/production/inference-latency-and-gateways)). Provisioned Throughput reserves capacity. Foundry's standard deployments are pay-per-token with best-effort service, and its provisioned types reserve capacity for lower latency variance.
+
+## Direct API or cloud platform
+Use a cloud platform when identity, billing, network controls or data residency rules already live there. Use the direct API when you need a feature first or want the lab's own limits and tools. Anthropic's docs also list Claude Platform on AWS, a separate route billed through AWS Marketplace. Whichever you pick, keep calls behind one function so the route is config.
+
+## What goes wrong
+`AccessDeniedException` on a model that is in the catalog. Causes the Bedrock docs name: missing Marketplace permissions on the first call, a pending use case form, or an account that needs extra access. Confirm with `GetFoundationModelAvailability` and read `agreementAvailability`.
+
+A model that works in one Region and fails in another. Check the model's Regional availability and the profile ID you pass, then test each Region you will serve.
+
+## Common mistake
+Putting a long-lived API key in config on a platform that offers roles. Use the role or managed identity and the key stops being a secret to leak.
+
+```resources
+docs | Cross-Region inference | https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html | AWS | Geographic and global inference profiles, SCP rules, data residency.
+docs | Data retention | https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html | AWS | Retention modes and what Bedrock shares with model providers.
+docs | Deployment types in Microsoft Foundry Models | https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/deployment-types | Microsoft | Global, data zone and regional processing, provisioned capacity.
+docs | Data governance | https://docs.cloud.google.com/vertex-ai/generative-ai/docs/data-governance | Google Cloud | Training, caching, regions and zero data retention on the Gemini platform.
+```
+
+```quiz
+Your SCP allows only us-east-1. You move to a US geographic profile that routes among us-east-1, us-east-2 and us-west-2. What must the SCP allow? | Only the Region you call from ; The value unspecified for the Region ; All three destination Regions | 2 | A geographic profile routes inside its Regions, and the SCP must allow each destination Region.
+Which Foundry sign-in do the docs recommend for production? | Microsoft Entra ID with a managed identity ; A shared API key kept in the app config ; A personal login copied into the app | 0 | Entra ID gives per-principal audit and conditional access, which keys cannot.
+What does denying only aws-marketplace:Subscribe do on Bedrock? | It blocks every first call to the model ; It does not stop the background subscription ; It deletes the model from the account | 1 | Bedrock starts the subscription on first use, so block with a deny on bedrock:InvokeModel.
+```
+
+```interview
+Why would you call Claude through Bedrock and not Anthropic's API? | I would pick Bedrock when identity, billing and network rules already live in AWS, because calls are signed by an IAM role, not a lab key, and I can use PrivateLink and SCPs. The cost is that features and model availability can differ from the lab's API. I would keep the call behind one function and rerun my eval set on the other route before deciding.
+What do you need in place for a service to call a Bedrock model for the first time? | The role needs an allow on bedrock:InvokeModel and InvokeModelWithResponseStream for the model and inference profile ARNs. In commercial Regions the first call also starts a Marketplace subscription, so the principal needs aws-marketplace:Subscribe and ViewSubscriptions once per account. Anthropic models before Claude Opus 4.7 need a first-time use case form as well.
+A security team asks whether data leaves the EU on Bedrock. What do you check? | I check which inference profile the code uses. A geographic profile routes within its geography, while a global profile can route to any supported commercial Region. The SCP must allow the destination Regions of a geographic profile, and CloudTrail records the processing Region in inferenceRegion. Then I read the retention mode, since none, default and aws_review differ.
+```
+
+```story
+A team builds on Bedrock with a long-lived access key in an environment file. A contractor's laptop is lost. The team has to rotate the key and audit every call it made. Another team on the same platform gave its service an IAM role. Nothing is stored in a file, and removing the role takes one policy change.
+```
+
 # hugging-face | Hugging Face: the hub for open AI | 2 | 12
 Hugging Face is where open models, datasets and demos live, plus the libraries to use them.
 

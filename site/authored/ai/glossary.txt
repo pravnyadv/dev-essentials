@@ -365,3 +365,29 @@ read-only user | A database account allowed to read rows and change nothing.
 statement timeout | A limit on how long one database query may run before the database stops it.
 vision model | A model that can take images as input as well as text, such as a scan of a page or a photo.
 ColPali | A retrieval model that embeds a page image as patch vectors and scores with late interaction, so chart-heavy or scanned pages can be searched without OCR.
+SFT [supervised fine-tuning] | Training a model on pairs of input and ideal output, so it learns to produce the output given the input.
+preference tuning [preference optimization] | Training a model on a prompt plus a preferred and a rejected answer, so it learns to favour the preferred kind.
+JSONL [JSON Lines] | A text file with one complete JSON object on each line, the usual upload format for tuning data.
+deduplication [dedup, near-duplicate, near-duplicates] | Removing repeated examples from a dataset, both exact copies and near copies with small changes.
+contamination [data contamination, contaminated] | Test items leaking into training data, so a test score measures memory instead of ability.
+model collapse | The loss of rare cases that happens when models are trained repeatedly on model-generated data.
+reference model | A frozen copy of the model, usually the supervised-tuned one, that preference tuning compares the trained model against.
+beta | In DPO, the setting that controls how strongly the trained model is held close to the reference model.
+standard error | A rough measure of how much a pass rate would wobble with a different sample of test cases.
+Cohen's kappa [kappa] | A measure of how much two labelers agree beyond what chance alone would produce. It is (observed agreement - chance agreement) / (1 - chance agreement).
+stratified sampling [stratify, stratified] | Splitting cases into groups, such as topic or language, and sampling a fixed number from each so rare groups are included.
+data flywheel | The loop where production failures and feedback become new labeled test cases, which improve the next version, which produces new traces.
+online eval [online evals] | Scoring a sample of live traffic after or during release, as opposed to an offline eval on a fixed set before release.
+guardrail metric [guardrail metrics] | A measure, such as cost, latency or violation rate, that must not get worse while you improve the main metric.
+red teaming [red team, red-teaming] | Deliberate adversarial testing where people try to make a system fail in ways ordinary users would not.
+DSPy | A library that treats an LLM program as typed modules and uses optimizers to search for better prompts against a metric.
+signature [signatures] | In DSPy, a spec of a module's inputs and outputs written like "question -> answer".
+time to first token [TTFT] | How long a user waits, from sending the prompt, before the first token of the answer arrives. It grows with input length.
+jitter | A random extra delay added to a retry wait so that many clients do not retry at the same instant.
+exponential backoff [backoff] | A retry pattern where the wait grows after each failure, for example 0.5 s, then 1 s, then 2 s, up to a cap.
+LLM gateway [AI gateway] | A service that all model calls pass through. It holds provider keys, issues per-team keys with budgets and rate limits, routes and retries calls, and logs usage and spend.
+inference profile | In Amazon Bedrock, a named setting that lists a model and the AWS Regions a request may be routed to. Cross-Region inference works through inference profiles.
+cross-Region inference [CRIS] | A Bedrock feature that routes a request to another AWS Region, either inside a geography (geographic) or to any supported commercial Region (global), to get more capacity.
+service control policy [SCP] | An AWS Organizations policy that sets the most any account in the organization may do, whatever its own IAM policies allow.
+managed identity | An identity that a cloud platform creates and rotates for a service, so the service can sign in without a stored secret. Microsoft Foundry supports it through Microsoft Entra ID.
+PrivateLink [AWS PrivateLink, interface endpoint] | An AWS feature that gives a service such as Bedrock a private address inside your network, so calls need no internet gateway.
