@@ -20,7 +20,7 @@ export const tracks = [
     art: 'network',
     title: 'AI Engineering',
     blurb: 'History, math, LLMs, agents, retrieval, evals and tooling. Built to be updated.',
-    stats: [[Object.keys(ai.topics).length, 'lessons'], [hours(ai.topics), 'to finish'], ['0', 'prior experience']],
+    stats: [[Object.keys(ai.topics).length, 'lessons'], [hours(ai.topics), 'with projects'], ['0', 'prior experience']],
     ids: Object.keys(ai.topics),
   },
   {

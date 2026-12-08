@@ -160,14 +160,12 @@ A coffee shop gives every new barista a one-page guide: be friendly, keep answer
 # prompting-techniques | Zero-shot, few-shot and chain-of-thought | 1 | 15
 Three basic techniques cover most prompting. Each trades more tokens for more reliability.
 
-## Zero-shot
-You describe the task and give no examples. Modern models are good at this: "Classify the sentiment of this review as positive, negative or neutral." Use it first. If the output format or the edge cases go wrong, move to few-shot.
+## The three techniques
+Zero-shot describes the task and gives no examples. Use it first, because modern models are good at it: "Classify the sentiment of this review as positive, negative or neutral." [Zero-shot prompting](/ai/docs/prompting-reference/zeroshot) has worked examples.
 
-## Few-shot
-You show a few input and output pairs before the real input. The model infers the pattern. Choose examples that cover the varied cases, including a hard one, and keep their format identical. Three to five is typical. Examples also fix formatting better than a long description.
+Few-shot shows a few input and output pairs before the real input, and the model infers the pattern. Three to five is typical. Choose examples that cover the varied cases, including a hard one, and keep their format identical, because examples fix formatting better than a long description. [Few-shot prompting](/ai/docs/prompting-reference/fewshot) has worked examples.
 
-## Chain-of-thought
-You ask the model to reason step by step before answering, or you show worked reasoning in the examples. It helps on arithmetic, logic and multi-step questions. For reasoning models that already think before answering, you usually do not need to ask for steps. Their own thinking does the job, and extra step-by-step instructions can add cost or get in the way. Test both on your own questions. For simple lookups it only adds tokens.
+Chain-of-thought asks the model to reason step by step before answering, or shows worked reasoning in the examples. It helps on arithmetic, logic and multi-step questions. For reasoning models that already think before answering, you usually do not need to ask for steps, since their own thinking does the job and extra instructions can add cost or get in the way. For simple lookups it only adds tokens. [Chain-of-thought prompting](/ai/docs/prompting-reference/cot) has worked examples.
 
 ```mermaid Start with zero-shot. When a test fails, pick the fix that matches the failure.
 flowchart TD
@@ -184,16 +182,12 @@ flowchart TD
 ```
 
 ## Related techniques
-Self-consistency samples several reasoning paths and takes the majority answer. Prompt chaining splits a task into prompts whose outputs feed the next. ReAct interleaves reasoning with tool calls. Tree of thoughts explores several branches. Each has its own page in the reference chapter later in this path, with worked examples.
+Self-consistency samples several reasoning paths and takes the majority answer. Prompt chaining splits a task into prompts whose outputs feed the next. ReAct interleaves reasoning with tool calls. Tree of thoughts explores several branches. Each has its own page with worked examples: [self-consistency](/ai/docs/prompting-reference/consistency), [prompt chaining](/ai/docs/prompting-reference/prompt-chaining), [ReAct](/ai/docs/prompting-reference/react), [tree of thoughts](/ai/docs/prompting-reference/tot) and [reflexion](/ai/docs/prompting-reference/reflexion).
 
-## A worked example: zero-shot, then few-shot
-Zero-shot: "Classify this review: 'The battery died in two days.'" The model answers "Negative." Fine. Now you need labels like "battery", "shipping", "price". Few-shot: give three examples ("Arrived late" gives shipping, "Too expensive" gives price, "Won't hold a charge" gives battery) and then the new review. The output follows your labels exactly.
+## A worked example: one task, three techniques
+Task: label a review as "battery", "shipping" or "price". Zero-shot on "The battery died in two days" may answer "Negative", which is the wrong label set. Few-shot fixes it: show "Arrived late" gives shipping, "Too expensive" gives price and "Won't hold a charge" gives battery, then the new review, and the output follows your labels exactly.
 
-## A worked example: chain of thought
-Question: "A shop sells pens at 3 for $2. How much do 12 pens cost?" A model might blurt "$12". Asking it to "work step by step" gives: 12 pens is 4 groups of 3; 4 × $2 = $8. Writing the steps gave a checkable answer. Across test sets of arithmetic and logic questions, asking for steps has been shown to raise accuracy (see the Kojima et al. paper below), though any single answer can still be wrong.
-
-## Why each technique works
-Few-shot works because the examples become part of the text the model continues. It predicts what comes next in the pattern you set up. Chain-of-thought works for a different reason. The model produces one token at a time, and each token is computed from all the text before it. Writing the steps down puts intermediate results on the page where later tokens can use them. Zero-shot relies only on what training taught.
+The reasoning case is different. Asked "A shop sells pens at 3 for $2. How much do 12 pens cost?", a model might blurt "$12". Asked to work step by step, it finds 12 pens is 4 groups of 3, and 4 × $2 = $8. Writing the steps gives a checkable answer. Across test sets of arithmetic and logic questions, asking for steps has been shown to raise accuracy (see the Kojima et al. paper below), though any single answer can still be wrong.
 
 ## The cost of each
 Each technique spends tokens. Invented numbers: three examples of 40 tokens each add 3 × 40 = 120 tokens to every call, which is 1,200,000 extra tokens over 10,000 calls. Chain-of-thought changes the output side: a reply of 5 tokens may become 120. The two costs are different in kind: examples add input tokens to every call, while steps add output tokens, which most providers price higher per token, so compare the two with your own price list. Pick the technique that matches the failure you see.
@@ -209,15 +203,10 @@ The table puts the three techniques side by side, with the invented costs from a
 ## What goes wrong
 With few-shot, the model may copy surface details. If your last example is "negative", it may lean toward "negative". To check, shuffle the examples. If results change a lot, the prompt is fragile. With chain-of-thought, fluent steps can still be wrong, and the written steps are not a reliable record of how the model really got its answer. Check the final answer independently rather than trusting a convincing explanation.
 
-## Try it yourself: zero-shot against few-shot
-Write 10 short reviews and decide the right label for each. Run them zero-shot and count the correct labels. Then add three examples and run the same ten. Expect the biggest gain on labels and format, and little change on clearly positive or negative reviews. If there is no gain, the first prompt was already enough, and the examples only added cost.
-
 ## Common mistakes
 Adding step-by-step instructions to reasoning models that already think, which can add cost or get in the way. Using examples that all look the same, so the model copies the pattern without learning the range.
 
 ```resources
-docs | Reference: Zero-shot prompting | /ai/docs/prompting-reference/zeroshot | This site | Worked examples, imported from the DAIR.AI guide.
-docs | Reference: Chain-of-thought prompting | /ai/docs/prompting-reference/cot | This site | The odd-numbers example and zero-shot CoT.
 paper | Large Language Models are Zero-Shot Reasoners | https://arxiv.org/abs/2205.11916 | Kojima et al. | Showed "Let's think step by step" works with no examples.
 course | Prompt Engineering Interactive Tutorial | https://github.com/anthropics/prompt-eng-interactive-tutorial | Anthropic | Hands-on exercises for each technique.
 ```

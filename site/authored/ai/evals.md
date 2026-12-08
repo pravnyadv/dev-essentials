@@ -2,7 +2,7 @@
 An eval is a repeatable test for AI output. Without one, you are judging each change by a few examples you happened to try, and a demo only shows the cases that worked.
 
 ## What it is
-You collect example inputs, decide what a good output looks like, and score the system's outputs automatically or with a rubric. Run it before and after every change to a prompt, model or tool. Anthropic's guide to agent evals says the same from experience: without evals, teams get stuck catching problems in production, where fixing one failure creates others. A demo shows the system can work once. An eval shows how often it works.
+You collect example inputs, decide what a good output looks like, and score the system's outputs automatically or with a rubric. Run it before and after every change to a prompt, model or tool. Anthropic's guide to agent evals reports the same: without evals, teams get stuck fixing production failures, where one fix creates others.
 
 ```mermaid The eval loop: score a fixed set of examples, change one thing, then score the same set again
 flowchart TD
@@ -24,7 +24,7 @@ Ten to fifty real examples, including the failures you have already seen, are en
 Collect 30 real or realistic questions. For each, write what a good answer must contain (the refund window is 30 days) and what it must not (a promise of free shipping). Run the bot. Score each answer pass or fail. You now have a number: 22 of 30, 73 percent. Change the prompt, rerun, and see if it moved. That is the whole loop.
 
 ## Where evals pay off
-Choosing between models, changing a prompt without fear, catching regressions when a provider updates a model, and persuading others with data instead of opinions.
+Choosing between models, changing a prompt without fear, catching regressions when a provider updates a model, and persuading others with data instead of opinions. For retrieval, [Evaluating RAG](/ai/docs/rag-quality/rag-evaluation) scores retrieval and generation apart.
 
 ## How to read a small change
 Say 22 of 30 cases pass before your edit and 24 of 30 pass after. That is 73 percent against 80 percent. It looks like progress, but one case flipping moves the score 3.3 points. With only 30 cases, the score can easily wobble by about 8 points just from which cases you happened to pick (statisticians call this the standard error). Run-to-run variation in a non-deterministic system, one that can give a different answer to the same input, comes on top of that. A 7 point gain is inside that noise.
@@ -246,10 +246,10 @@ A restaurant owner reads fifty customer comments and groups them: 18 say slow se
 ```
 
 # eval-sets-from-production | Building eval sets from production traces | 3 | 20
-An eval set is only as good as the cases in it. Build yours from real traces, label them pass or fail with a reason, make sure rare costly cases are in, and keep part of the set untouched so you do not tune to it.
+An eval set is only as good as the cases in it. Build yours from real traces, label them pass or fail with a reason, include rare costly cases, and keep part of the set untouched so you do not tune to it.
 
 ## What it is
-A golden set is a fixed collection of inputs with a known verdict, run after every change. [Error analysis](/ai/docs/evals/error-analysis) tells you which failures exist. This lesson covers turning traces (see [Tracing and observability](/ai/docs/evals/observability)) into a set you can rerun. With no users yet, write realistic inputs yourself. With users, the traces are the better source, because they contain the phrasing and edge cases you would not think of.
+A golden set is a fixed collection of inputs with a known verdict, run after every change. For a passage ranking, grade each one and score nDCG, as [nDCG and golden sets](/ai/docs/rag-quality/ndcg-and-golden-sets) shows. [Error analysis](/ai/docs/evals/error-analysis) tells you which failures exist. This lesson covers turning traces (see [Tracing and observability](/ai/docs/evals/observability)) into a set you can rerun. With no users yet, write realistic inputs yourself. With users, the traces are the better source: they hold phrasing and edge cases you would not think of.
 
 ```mermaid From production traces to a set you can trust, and back again through new failures
 flowchart TD
@@ -282,12 +282,12 @@ An invented example. Two labelers, 100 traces. Both say pass on 70, both say fai
 2. Each labeler passes 80 of 100, so chance of both saying pass is 0.8 x 0.8 = 0.64, and both saying fail is 0.2 x 0.2 = 0.04. Chance agreement is 0.68.
 3. Kappa = (0.80 - 0.68) / (1 - 0.68) = 0.12 / 0.32 = 0.375.
 
-80 percent agreement sounds fine, but kappa of 0.375 says much of it is chance. Read the 20 disagreements together, rewrite the criterion until two people converge, then relabel. Do not treat any kappa threshold as a rule: what matters is that disagreements shrink and the rubric gets sharper.
+80 percent agreement sounds fine, but kappa of 0.375 says much of it is chance. Read the 20 disagreements, rewrite the criterion until two people converge, then relabel. Do not treat a kappa threshold as a rule: what matters is that disagreements shrink and the rubric sharpens.
 
 ## Size, refresh and the flywheel
-There is no correct size. Start with 30 to 50 cases (a common starting point, not a rule), then grow until the noise in your score is smaller than the changes you care about (see [Why evals come first](/ai/docs/evals/why-evals) for the arithmetic). Refresh on a schedule, since users, documents and models change: retire cases that no longer match real traffic, and add new traces.
+There is no correct size. Start with 30 to 50 cases (not a rule), then grow until the noise in your score is smaller than the changes you care about (see [Why evals come first](/ai/docs/evals/why-evals) for the arithmetic). Refresh on a schedule, since users, documents and models change: retire cases that no longer match traffic, and add new traces.
 
-The data flywheel is the loop in the diagram. Each production failure, user complaint or red-team finding becomes a labeled case, the case guards against that failure from then on, and the set grows toward what your users actually do. Also feed the cases to [regression testing](/ai/docs/evals/regression-testing).
+The data flywheel is the loop in the diagram. Each production failure, complaint or red-team finding becomes a labeled case that guards against it from then on, and the set grows toward what your users actually do. Also feed the cases to [regression testing](/ai/docs/evals/regression-testing).
 
 ## Keeping a held-out set
 Split the labeled cases before you start tuning, for example 70 dev and 30 held-out. Iterate on the dev set only. Look at the held-out score at release checks, and do not read its failures while editing. If you do read them, they are dev cases now: draw fresh held-out cases from newer traces.
@@ -295,7 +295,7 @@ Split the labeled cases before you start tuning, for example 70 dev and 30 held-
 ## What goes wrong
 Leakage. The same conversation appears in dev and held-out because you split by trace and one user sent five near-identical messages. To confirm, search the held-out inputs for near duplicates of dev inputs, and split by user or session rather than by message.
 
-Stale sets. Invented numbers: 94 percent on the set, with complaints rising. Sample 30 fresh traces, label them, and compare. If fresh traces score 78 percent, the set stopped representing traffic.
+Stale sets. Invented numbers: 94 percent on the set, with complaints rising. Sample 30 fresh traces, label them, and compare; if they score 78 percent, the set stopped representing traffic.
 
 ## Common mistake
 Labeling only failures. A set with no passing cases cannot show a change that breaks working behaviour.
@@ -399,7 +399,7 @@ A model can grade outputs at scale, but only after you check the grader against 
 You prompt a model with the input, the output and a rubric, and ask for a verdict. It is useful for questions code cannot answer, such as whether a summary is faithful to its source. Prefer a binary pass or fail on one narrow criterion over a one to ten score, since scores are noisy and hard to act on.
 
 ## Make it trustworthy
-Calibrating a judge means checking its verdicts against your own labels and adjusting the rubric until they match. Label a sample yourself. Run the judge on the same sample. Measure agreement, and also how many of the bad cases the judge caught, and look at the cases where they differ, then fix the rubric. Use a separate model or prompt from the one that generated the output. Judges often favor answers that look like their own, though studies disagree on how strong this is, so it is cheap to avoid. Keep checking agreement over time, because the system and the data drift.
+Calibrating a judge means checking its verdicts against your own labels and adjusting the rubric until they match. Label a sample, run the judge on it, measure agreement and how many bad cases it caught, then fix the rubric where you differ. Use a separate model or prompt from the one that generated the output. Judges often favor answers that look like their own, though studies disagree on how strong this is, so it is cheap to avoid. Keep checking agreement over time, because the system and the data drift.
 
 ```mermaid Calibrating a judge: compare its verdicts with your own labels, read the disagreements, fix the rubric, and run it again
 flowchart TD
@@ -415,7 +415,7 @@ flowchart TD
 Question for the judge: "Does the answer contain any claim that is not supported by the source text? Reply PASS or FAIL and quote the unsupported claim if any." Run it on fifty answers you have already labeled. If it agrees on 46 of 50, look at the four disagreements and adjust the rubric. Check that those 50 include enough bad answers (at least 10 or so), or 46 of 50 tells you little. Then run it on thousands.
 
 ## Biases to watch
-Judges prefer longer answers, often favor their own style, and can be swayed by confident tone. Use a different model than the one that wrote the answer, compare two answers in both orders, and keep spot-checking.
+Judges prefer longer answers, often favor their own style, and can be swayed by confident tone. Use a different model than the one that wrote the answer, compare pairs in both orders, and keep spot-checking.
 
 ## Agreement can fool you
 Suppose you label 50 answers and 45 are good, 5 are bad. A judge that always says PASS agrees with you on 45 of 50, which is 90 percent. It catches nothing.
@@ -429,7 +429,7 @@ The table lays out the judge that always says PASS. Agreement looks high, yet th
 
 Agreement: 45 + 0 = 45 of 50, 90 percent. Bad answers caught: 0 of 5.
 
-So also count the cases that matter. Of the 5 bad answers, how many did the judge mark FAIL? If it caught 2, it found 40 percent of the failures, however high the overall agreement looks. Check both numbers.
+So also count the cases that matter. Of the 5 bad answers, how many did the judge mark FAIL? If it caught 2, it found 40 percent of the failures, however high the agreement looks. Check both numbers.
 
 ## Testing for order bias
 When a judge compares two answers, the position can sway it. To measure this, run each pair twice with the order swapped. Invented numbers: of 20 pairs, the judge picks the same answer both ways in 12. The other 8 flipped with order, so 40 percent of its verdicts are partly noise.
@@ -437,10 +437,10 @@ When a judge compares two answers, the position can sway it. To measure this, ru
 Fixes: count a pair as a win only when the judge picks the same answer in both orders, and call the rest ties.
 
 ## When a judge is the wrong tool
-A judge cannot check facts it cannot see. Asked "is this answer correct?" with no source, it guesses from its own memory. Give it the source text or a reference answer, or use a code check if the answer is exact, such as a date or a number.
+A judge cannot check facts it cannot see. Asked "is this answer correct?" with no source, it guesses from its own memory. Give it the source text or a reference answer, or use a code check when the answer is exact, like a date or a number. On a RAG app it also checks grounding and citations, as [Comparing models on a RAG app](/ai/docs/rag-quality/comparing-models-on-rag) shows.
 
 ## Common mistake
-Scores from 1 to 10. They are noisy and hard to act on. Pass or fail on one criterion is clearer.
+Scores from 1 to 10 are noisy and hard to act on; pass or fail on one criterion.
 
 ```resources
 article | Using LLM-as-a-Judge For Evaluation: A Complete Guide | https://hamel.dev/blog/posts/llm-judge/ | Hamel Husain | Binary judgments and calibrating against a domain expert.
@@ -647,6 +647,8 @@ Log one record per model call, not only per run. The fields that let you debug i
 
 Cost per call comes from the token counts and your current rate card, so store tokens and compute cost later instead of freezing a price into the log.
 
+A retrieval step adds its own fields, covered in [Observing a RAG system](/ai/docs/rag-quality/rag-observability).
+
 ## Trace and span structure
 OpenTelemetry (OTel) is the open standard for traces, and its GenAI semantic conventions define names for these fields. As of December 2026 the inference span page is marked "Development", so names can still change, and the conventions have moved to the `semantic-conventions-genai` repository. What the pages say:
 
@@ -671,7 +673,7 @@ Storing full text for every call can be expensive and risky. An example policy: 
 - A change in the model identifier or prompt version that no release explains.
 
 ## What you do with it
-Sample traces for error analysis, set alerts on error rate and cost, replay a failing run with a changed prompt, and turn real failures into eval cases. Hosted options include LangSmith and Helicone. PostHog and Arize add product analytics and monitoring. Track cost and latency per request, and alert when production behaviour drifts, for example when error rate, cost per request or latency slowly climbs from its usual level.
+Sample traces for error analysis, replay a failing run with a changed prompt, and turn real failures into eval cases. Hosted options include LangSmith and Helicone. PostHog and Arize add product analytics and monitoring. Track cost and latency per request, and alert when production behaviour drifts.
 
 ## A worked example: finding a cost spike
 An invented example: cost per day jumps from $40 to $210. In the trace tool, filter by day and sort by tokens. One conversation made 63 tool calls, each trying to read the same file and getting an error, and the model kept retrying. Every retry re-sent the growing history, which is why one run cost so much. Fix the error message and add a retry cap. Without traces you would have to guess which conversation to look at.

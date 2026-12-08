@@ -26,7 +26,7 @@ sampling | Picking the next token at random according to the model's probabiliti
 inference | Running a trained model to produce output, as opposed to training it.
 training | Adjusting a model's parameters on data so its predictions improve.
 pretraining | The first, large training stage: predict the next token across a huge amount of text.
-fine-tuning [fine-tune, SFT] | Further training on a smaller, targeted set of examples to change behavior or style.
+fine-tuning [fine-tune, SFT, supervised fine-tuning] | Further training on a smaller, targeted set of examples to change behavior or style. Supervised fine-tuning trains on pairs of input and ideal output.
 RLHF | Reinforcement learning from human feedback: tune a model toward answers that people rate higher.
 reinforcement learning [RL] | Learning by trial and error: take actions, get rewards, and favor what earned reward.
 reward | A number that says how good an outcome was. RL tries to maximize it.
@@ -91,7 +91,7 @@ reranker [reranking] | A second model that rescores a short list of search resul
 eval [evals, evaluation] | A repeatable test of AI output quality, run before and after every change.
 trace [traces, tracing] | The full record of one run: inputs, model calls, tool calls, outputs, timing and cost.
 observability | Being able to see what your system did, through logs, traces and metrics.
-LLM-as-judge [LLM as judge] | Using a model to grade another model's output against a rubric.
+LLM-as-judge [LLM as judge, LLM judge, judge, calibrated judge] | Using a model to grade another model's output against a rubric. Calibrated means you checked its grades against your own on a sample.
 trajectory | The sequence of steps and tool calls an agent took, not just its final answer.
 rubric | A written list of criteria used to grade an output.
 CI [CI/CD] | Continuous integration: automatically running tests on every code change. CD deploys passing changes.
@@ -150,7 +150,7 @@ sim-to-real | The gap between a robot trained in simulation and the same robot i
 data drift | Real-world inputs slowly changing from what a system was tested on, so quality falls with no code change.
 ROI | Return on investment: what a project gains compared with what it costs.
 baseline | A simple method, such as "same as last week", that any model must beat to be worth its cost. In regression testing, the baseline is the pass rate and saved outputs of the last version you accepted, which every change is compared against.
-shadow mode | Running a new system beside people on real cases without acting on its output, so you can compare it with their decisions at no risk.
+shadow rollout [shadow mode] | Running a new version or model on real requests without acting on its output, so you can compare it with the live version or with people at no user risk.
 A/B test | Showing two versions to different groups of real users and comparing a measured result, such as clicks or sales.
 object detection | A vision task that finds each object in an image and draws a box around it.
 segmentation | A vision task that labels every pixel by which object it belongs to.
@@ -166,7 +166,6 @@ vocabulary | The full list of pieces (tokens) a model knows how to read and writ
 stop token | A special marker the model writes to say its answer is finished.
 diff | The list of lines a change added and removed, shown against the old version.
 deterministic | Giving the same output every time for the same input.
-LLM judge [judge, calibrated judge] | A second model prompt that grades an answer against a rubric. Calibrated means you checked its grades against your own on a sample.
 smoke test | A few quick checks right after a deploy that prove the app starts and answers.
 SQL injection [injection] | An attack where a value pasted into a database command is treated as part of the command and runs, instead of being treated as plain data.
 parameterized query [parameterized queries] | A database command sent separately from its values, so the values are only ever treated as data and can never change the command.
@@ -293,7 +292,7 @@ extractive compression | Cutting retrieved text down to the sentences that match
 abstractive compression | Rewriting retrieved text as a shorter summary, which saves space but can drop facts the answer needs.
 RAPTOR | A retrieval method that clusters chunks, summarises each cluster and indexes the summaries, so broad questions can match a summary.
 HyPE | A retrieval method that generates the questions each chunk could answer and embeds those questions beside the chunk.
-time to first token [TTFT] | The time from sending a request to receiving the first token of the answer. Users feel it more than the total time.
+time to first token [TTFT] | The time from sending a request to receiving the first token of the answer. Users feel it more than the total time, and it grows with input length.
 p95 latency [p50, p95] | A latency percentile: p95 is the time within which 95 percent of requests finish, so it shows the slow tail that an average hides.
 learned sparse retrieval [SPLADE] | A keyword-style index whose terms a model expands, so related words match without storing a dense vector per passage.
 late interaction [ColBERT] | A search method that keeps a vector per token and compares question and passage tokens at query time, a middle ground between keyword and single-vector search.
@@ -365,7 +364,6 @@ read-only user | A database account allowed to read rows and change nothing.
 statement timeout | A limit on how long one database query may run before the database stops it.
 vision model | A model that can take images as input as well as text, such as a scan of a page or a photo.
 ColPali | A retrieval model that embeds a page image as patch vectors and scores with late interaction, so chart-heavy or scanned pages can be searched without OCR.
-SFT [supervised fine-tuning] | Training a model on pairs of input and ideal output, so it learns to produce the output given the input.
 preference tuning [preference optimization] | Training a model on a prompt plus a preferred and a rejected answer, so it learns to favour the preferred kind.
 JSONL [JSON Lines] | A text file with one complete JSON object on each line, the usual upload format for tuning data.
 deduplication [dedup, near-duplicate, near-duplicates] | Removing repeated examples from a dataset, both exact copies and near copies with small changes.
@@ -382,8 +380,6 @@ guardrail metric [guardrail metrics] | A measure, such as cost, latency or viola
 red teaming [red team, red-teaming] | Deliberate adversarial testing where people try to make a system fail in ways ordinary users would not.
 DSPy | A library that treats an LLM program as typed modules and uses optimizers to search for better prompts against a metric.
 signature [signatures] | In DSPy, a spec of a module's inputs and outputs written like "question -> answer".
-time to first token [TTFT] | How long a user waits, from sending the prompt, before the first token of the answer arrives. It grows with input length.
-jitter | A random extra delay added to a retry wait so that many clients do not retry at the same instant.
 exponential backoff [backoff] | A retry pattern where the wait grows after each failure, for example 0.5 s, then 1 s, then 2 s, up to a cap.
 LLM gateway [AI gateway] | A service that all model calls pass through. It holds provider keys, issues per-team keys with budgets and rate limits, routes and retries calls, and logs usage and spend.
 inference profile | In Amazon Bedrock, a named setting that lists a model and the AWS Regions a request may be routed to. Cross-Region inference works through inference profiles.
@@ -393,6 +389,5 @@ managed identity | An identity that a cloud platform creates and rotates for a s
 PrivateLink [AWS PrivateLink, interface endpoint] | An AWS feature that gives a service such as Bedrock a private address inside your network, so calls need no internet gateway.
 open coding | Reading each trace and writing a free-text note about what went wrong before any category list exists, so the categories come from the data.
 canary release [canary] | Serving a new version to a small share of real traffic first, and comparing it with the old version before ramping up.
-shadow rollout [shadow mode] | Sending real requests to a new version too, but logging its answers instead of returning them to users.
 span | One timed step inside a trace, such as a model call or a tool run.
 handoff | One agent passing control of the conversation to another agent, which then continues it.
