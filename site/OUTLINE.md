@@ -2,7 +2,7 @@
 
 dsa: 124 lessons, 17 chapters, 72910 words
 ai: 172 lessons, 27 chapters, 133077 words
-sd: 94 lessons, 15 chapters, 120079 words
+sd: 94 lessons, 15 chapters, 120143 words
 
 ## dsa
 
@@ -875,9 +875,9 @@ collaborative-editing | Design Collaborative Editing | L3 | 15m | 1586w | quiz:y
   h2: Use cases and constraints; Estimates; API and data model; High level design; Two ways to merge: OT and CRDT; A worked example: two concurrent edits; Presence; Version history and compaction; Sharding and connections; What goes wrong: an operation is applied twice; Alternatives considered; Common mistake
 
 ### Full Systems (2 lessons)
-design-notion | Design Notion: the whole system in one map | L3 | 18m | 1567w | quiz:y | interview:3 | demo:notionmap | after:case-studies,data | resources:6
+design-notion | Design Notion: the whole system in one map | L3 | 18m | 1585w | quiz:y | interview:3 | demo:notionmap | after:case-studies,data | resources:6
   h2: Requirements and scope; Estimates: why this lesson has no traffic numbers; The one big idea: everything is a block; The data model in ten lines; The map: five columns; How a page loads; How an edit becomes durable; Real-time updates and offline; Sharding by workspace; Search and permissions; What is derived, and why it is asynchronous; Evidence tags: documented, observed, inferred; A worked example: one sentence typed into a page; What goes wrong: a shard at 90 percent CPU; Alternatives considered; Common mistake; Follow-up pointers
-database-design-interviews | Answering database design questions | L3 | 14m | 1196w | quiz:y | interview:3 | demo:- | after:case-studies,data | resources:5
+database-design-interviews | Answering database design questions | L3 | 14m | 1242w | quiz:y | interview:3 | demo:- | after:case-studies,data | resources:5
   h2: The five-step answer; Step 1: entities and relationships; Step 2: access patterns before tables; Step 3: schema; Step 4: indexes and constraints; Step 5: growth; Estimates: the numbers that decide the schema; Worked example: Notion's block model; A short contrast: a ticket booking; What goes wrong: tables before access patterns; Interview traps; Alternatives considered; Common mistake; Follow-up pointers
 
 ### Architecture and Resilience Patterns (7 lessons)

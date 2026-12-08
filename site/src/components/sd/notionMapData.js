@@ -17,7 +17,7 @@ export const notionMapData = {
   ],
   nodes: [
     { id: 'web', layer: 'clients', row: 0, title: 'Web app', sub: 'blocks in memory' },
-    { id: 'apps', layer: 'clients', row: 2, title: 'Desktop and mobile', sub: 'local SQLite cache' },
+    { id: 'apps', layer: 'clients', row: 3, title: 'Desktop and mobile', sub: 'local SQLite cache' },
     { id: 'integ', layer: 'clients', row: 4, title: 'Integrations', sub: 'API tokens' },
 
     { id: 'cdn', layer: 'edge', row: 0, title: 'CDN and edge', sub: 'cached assets' },
@@ -74,7 +74,7 @@ export const notionMapData = {
       steps: [
         {
           nodes: ['web', 'apps'],
-          what: 'A page opens on blocks the client already holds: in memory in the web app, or in a local SQLite database on desktop and mobile.',
+          what: 'A page opens on blocks the client already holds: in memory in the web app, or in a local SQLite cache on desktop and mobile.',
           why: 'Content appears before the network answers, which is most of the perceived speed.',
           fails: 'A first visit has no local copy, so the whole page waits on the server.',
           tag: 'doc',
@@ -141,8 +141,8 @@ export const notionMapData = {
         },
         {
           nodes: ['api', 'pg'],
-          what: 'A deleted block is kept as a tombstone, so a late operation cannot bring it back.',
-          why: 'The delete survives long enough to beat a competing write.',
+          what: 'A deleted character is kept as a tombstone, so in-flight or offline operations that refer to it can still find their place.',
+          why: 'A tombstone preserves a reference point for operations that have not arrived yet.',
           fails: 'Tombstones that are never cleaned up keep the table growing.',
           tag: 'doc',
         },
@@ -177,7 +177,7 @@ export const notionMapData = {
         {
           nodes: ['rt', 'apps'],
           edges: ['rt>apps'],
-          what: 'Offline clients subscribe to the channels of the pages they care about, so a page can change while nobody has it open.',
+          what: 'Offline clients subscribe a channel for each offline page, so a page can change while nobody has it open.',
           why: 'The next open starts from a newer local copy.',
           fails: 'Too many subscriptions per client cost memory on both sides.',
           tag: 'doc',
@@ -192,10 +192,10 @@ export const notionMapData = {
         },
         {
           nodes: ['apps', 'web'],
-          what: 'The client applies the pushed change to its local copy and rerenders the block in place.',
+          what: 'A typical design has the client apply the pushed change to its local copy and rerender the block in place. Notion does not document how a client handles a pushed message.',
           why: 'The screen agrees with the server without a full refresh.',
           fails: 'A pushed change that meets an unsent local edit must be merged, not simply overwritten.',
-          tag: 'doc',
+          tag: 'inf',
         },
       ],
     },
@@ -212,16 +212,16 @@ export const notionMapData = {
         },
         {
           nodes: ['web'],
-          what: 'A typical web client would use IndexedDB for the same job. Notion has not documented which store its browser uses.',
+          what: 'Notion\'s 2021 post names IndexedDB or SQLite as the stores under the client cache. Which one the web client uses today is not stated.',
           why: 'A reload should not throw away work that was not yet sent.',
           fails: 'Two tabs writing one local store can corrupt a naive implementation.',
-          tag: 'inf',
+          tag: 'doc',
         },
         {
           nodes: ['apps'],
-          what: 'Each pending change is a row naming the page it came from and the page it affects, so the app can say why a page is offline.',
+          what: 'One offline_action row records each reason a page is available offline: where it came from, the page it affects and the action type. Pending edits are not described in that table.',
           why: 'A failed sync is shown per page instead of as a blank app.',
-          fails: 'A page stays offline while any queued action still refers to it.',
+          fails: 'A page stays offline while any reason row still refers to it.',
           tag: 'doc',
         },
         {
@@ -235,10 +235,10 @@ export const notionMapData = {
         {
           nodes: ['api', 'pg'],
           edges: ['api>pg'],
-          what: 'The server returns the records that moved. Conflicting edits are merged by the CRDT rather than by arrival time.',
+          what: 'The server returns the records that moved. Offline pages use the CRDT model, where copies merge deterministically. The post does not describe the offline sync and merge, so this step is a typical design.',
           why: 'Offline work does not overwrite someone else\'s work.',
           fails: 'A very old change can still merge into a page that has moved on.',
-          tag: 'doc',
+          tag: 'inf',
         },
       ],
     },
@@ -257,7 +257,7 @@ export const notionMapData = {
         {
           nodes: ['idp', 'auth'],
           edges: ['idp>auth'],
-          what: 'The identity provider posts a signed SAML assertion to the auth service. SAML 2.0 needs a Business or Enterprise plan.',
+          what: 'The identity provider sends the app a signed SAML assertion. SAML 2.0 needs a Business or Enterprise plan.',
           why: 'The app trusts a signed statement instead of a password.',
           fails: 'A guest account cannot use SAML and needs another way in.',
           tag: 'doc',
@@ -265,10 +265,10 @@ export const notionMapData = {
         {
           nodes: ['auth', 'ident'],
           edges: ['auth>ident'],
-          what: 'The identity service checks that the domain is verified for this workspace. A domain can belong to one organisation only.',
+          what: 'A typical sign-in flow checks that the domain is verified for this workspace (the identity service is the lesson\'s name, not Notion\'s). Notion documents that a domain can belong to one organisation only.',
           why: 'Two companies cannot both claim the same domain.',
           fails: 'A domain verified by mistake locks its real owner out.',
-          tag: 'doc',
+          tag: 'inf',
         },
         {
           nodes: ['ident'],
@@ -288,7 +288,7 @@ export const notionMapData = {
           nodes: ['auth', 'web'],
           what: 'The session is live. Just-in-time provisioning can create the account on the first sign-in, and Notion advises against combining it with SCIM.',
           why: 'The first visit needs no administrator step.',
-          fails: 'JIT and SCIM together can leave duplicate accounts.',
+          fails: 'JIT and SCIM together can leave Notion and the identity provider disagreeing about who is a member.',
           tag: 'doc',
         },
       ],
@@ -322,8 +322,8 @@ export const notionMapData = {
         },
         {
           nodes: ['idx'],
-          what: 'Permissions are resolved for each document when the index document is generated, and the snapshot writer routes by workspace id.',
-          why: 'One shard holds a workspace and can answer without visiting others.',
+          what: 'Permissions are resolved for each document when the index document is generated, and each document is routed by workspace id.',
+          why: 'The routing key is the workspace id, so a document lands on its workspace\'s shard. That one shard answers every query is inferred.',
           fails: 'A permission fixed at build time is out of date until the document is rebuilt.',
           tag: 'doc',
         },
@@ -349,10 +349,10 @@ export const notionMapData = {
       steps: [
         {
           nodes: ['api'],
-          what: 'The editor asks the API for an upload target, which fixes the size limit and the workspace that owns the file.',
+          what: 'A typical design has the editor ask the API for an upload target, which fixes the size limit and the workspace that owns the file. Notion documents only its public upload API, not this internal path.',
           why: 'The server decides what may be stored before any bytes arrive.',
           fails: 'A file over the limit is rejected only after the whole upload.',
-          tag: 'doc',
+          tag: 'inf',
         },
         {
           nodes: ['web', 'files'],
@@ -364,10 +364,18 @@ export const notionMapData = {
         {
           nodes: ['api', 'files'],
           edges: ['api>files'],
-          what: 'The API records the file and ties it to the block that uses it. A direct API upload is multipart and up to 20 MB, with multi-part for larger files.',
+          what: 'A direct API upload is multipart and up to 20 MB, with multi-part upload for larger files. Notion documents these limits.',
+          why: 'A caller knows the ceiling before it sends bytes.',
+          fails: 'A file over the limit is rejected only after the upload.',
+          tag: 'doc',
+        },
+        {
+          nodes: ['api', 'files'],
+          edges: ['api>files'],
+          what: 'A typical design records the file and ties it to the block that uses it. Notion does not document this internal step.',
           why: 'The block stores a reference while the bytes live in object storage.',
           fails: 'A file row with no block reference becomes unreachable storage.',
-          tag: 'doc',
+          tag: 'inf',
         },
         {
           nodes: ['files'],

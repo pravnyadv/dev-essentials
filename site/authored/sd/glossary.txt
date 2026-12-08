@@ -69,7 +69,9 @@ cursor pagination [cursor, cursors] | Paging by asking for items after a marker,
 data warehouse [warehouse] | A database built for large analytical queries over lots of history, such as AWS Redshift or Google BigQuery.
 database [databases] | A system that stores data so it survives restarts and can be searched.
 dead-letter queue [dead-letter queues, DLQ] | A separate queue for messages that failed all their retries.
+Debezium | A change data capture tool that reads a database's log and publishes each row change as an event.
 degrees of separation | The number of steps along friendship links between two people.
+Delta Lake | A table format on object storage that adds transactions and schema history to a folder of files.
 denormalization [denormalized, denormalize] | Storing redundant copies of data in several places so reads need fewer joins.
 deployment stamp [stamp, stamps, deployment stamps, cell, cells] | One independent, complete copy of an application and its data that serves a fixed group of tenants.
 design doc [design docs, design document] | A short written proposal of a system, with goals, the design, alternatives and trade-offs, reviewed before building.
@@ -77,7 +79,9 @@ design pattern [design patterns, pattern, patterns] | A named, proven solution t
 DNS | Domain Name System, the worldwide phonebook that turns names into IP addresses.
 document store [document database] | A database that stores JSON-like documents and can query inside them.
 doubly linked list | A list where each node points to both its next and previous node, so a node can be moved or removed in constant time.
+DynamoDB | A managed key-value and document database from AWS, designed to spread traffic across partitions.
 eager loading | Asking the ORM to fetch related records in the same query instead of one query per record.
+Elasticsearch | A search engine that keeps an index of documents and ranks matches for a text query.
 election timeout | How long a Raft follower waits without hearing from a leader before it starts an election.
 embedding | A list of numbers that places a piece of text near other texts with a similar meaning, so a search can compare them by distance.
 envelope encryption | Encrypting data with a data key and then encrypting that data key with a separate key encryption key that is stored elsewhere.
@@ -87,7 +91,9 @@ event sourcing | Storing every change to an entity as an immutable event and reb
 event store | A database designed to append events in order and read them back per entity.
 eventual consistency [eventually consistent, eventual] | The promise that all copies of the data agree after a short delay if no new writes arrive.
 eviction [evict, evicted] | Removing an entry from a full cache to make room for a new one.
+expand and contract [expand-contract] | A schema change done in safe steps: add the new structure, fill it, read both, switch writes, then remove the old one, so old and new code both work during the move.
 exponential backoff [backoff] | Waiting longer after each failed attempt, often doubling the delay.
+expression index [functional index] | An index built on the result of an expression, such as a lowercased column or a field pulled out of JSON, so queries that use that expression can use the index.
 external configuration store [configuration store, config store] | A central place that holds settings for many apps so they can change without a redeploy.
 Extraneous Fetching | An antipattern of retrieving more data than the operation needs, then throwing the rest away.
 failover [fail-over] | Switching work from a failed part to a standby, such as promoting a follower database to leader or sending traffic to a spare server.
@@ -100,6 +106,7 @@ follower [replica, replicas, slave, read replica, read replicas] | A database co
 full table scan [table scan, sequential scan] | Reading every row of a table to find matches.
 functional requirement [functional requirements] | A statement of what a system does, such as letting users upload a photo.
 geode [geodes] | One of several identical regional deployments that can each serve any user, forming an active-active design.
+GIN index [GIN] | A PostgreSQL index for values that hold many items, such as arrays or JSON, so a query can find the rows containing a given item.
 goodput | The part of the traffic that is answered correctly and fast enough to be useful.
 graph database [graph] | A database that stores nodes and the relationships between them, good for networks like friends of friends.
 GraphQL | An API style where the client sends a query naming exactly the fields it wants.
@@ -116,17 +123,23 @@ hot key [hot keys] | A key that gets far more traffic than others, which overloa
 hot spot [hotspot, hot shard] | A shard or key that gets far more traffic than the others.
 HTTP | Hypertext Transfer Protocol, the request and response language used between browsers and web servers.
 HTTP 429 [429, Retry-After] | The status code for Too Many Requests. A Retry-After header says how long to wait.
+Hudi [Apache Hudi] | A table format on object storage that handles frequent updates and deletes, often fed by a change stream.
+Iceberg [Apache Iceberg] | A table format on object storage that tracks files and snapshots so several engines can read and write the same tables.
 idempotency key [idempotency keys] | A unique id sent with a request so the server can recognize a retry and not repeat the work.
 idempotent [idempotency] | Safe to repeat: running the operation twice has the same effect as running it once.
 identity provider [IdP, IdPs] | A trusted service that signs users in and hands apps a signed token about who they are.
 Improper Instantiation | An antipattern of creating a new shareable client or connection object for every request instead of reusing one.
 index [indexes, indices] | An extra sorted structure that lets a database find rows without scanning the whole table.
 index table [index tables, secondary index, secondary indexes] | A separate table keyed by another field so a store without suitable indexes can search by that field.
+IndexedDB | A browser database that stores structured data and files on the user's device, used for offline web apps.
 instrumentation | Code added to a system so it reports metrics and trace records about itself.
+IOPS [input/output operations per second] | The number of disk reads and writes a storage device completes in one second.
 isolation level [isolation levels, isolation] | A setting that decides what concurrent transactions can see of each other.
 jitter | A small random amount added to a timing value, such as a TTL, so many items do not act at the same moment.
 join [joins] | A query step that combines rows from two tables using a shared key.
+JSONB | PostgreSQL's stored form of JSON that can be indexed, queried and constrained by the fields inside it.
 JWT [JSON Web Token, signed token, signed tokens, JWTs] | A compact signed token that carries claims such as a user id, so servers can check it without a lookup.
+Kafka [Apache Kafka] | A distributed message log that keeps events in order per topic and lets several consumers read them.
 key-value store [key-value] | A database that works like a giant hash table: you save and fetch a value by its key.
 Lamport clock [Lamport clocks, logical clock, logical clocks] | A counter that each process increments and passes along with messages so that causally ordered events get increasing numbers.
 last write wins [LWW] | A conflict rule that keeps the write with the largest timestamp and drops the others.
@@ -187,9 +200,12 @@ origin | Your own server, where the original copy of a file lives, behind a CDN 
 ORM [ORMs, object-relational mapper] | A library that maps database rows to objects in code, and sometimes hides the queries it runs.
 outbox pattern [transactional outbox, outbox] | Saving an event in a database table in the same transaction as the change, then a relay publishes it.
 pagination [paginate] | Returning a long list in small pages instead of all at once.
+partial unique index [partial index] | A unique index that applies only to rows matching a condition, so a value can repeat among rows the condition excludes.
 partition [partitions] | One slice of a larger dataset or log, stored and served on its own. A database shard is a partition, and so is one ordered piece of a Kafka topic.
 peak factor | The number you multiply average traffic by to reach the busiest period, usually 2 to 5 for a daily pattern.
 percentile [percentiles, p50, p95, p99, 99th percentile] | The latency that a given share of requests come in at or under. The p95 is the time that 95 percent of requests meet or beat, so at most 1 in 20 is slower.
+Peritext | A method for rich-text editing that wraps formatting marks around text so they survive concurrent inserts and deletes.
+PgBouncer | A connection pooler that sits in front of PostgreSQL and shares a small set of server connections among many clients.
 pipes and filters [filter, filters, pipe, pipes] | A design that splits a job into small independent steps (filters) joined by channels (pipes) such as queues.
 poison message [poison messages] | A message that always makes the consumer fail, so it keeps returning to the queue unless a retry limit removes it.
 polling [poll, polls] | Asking again and again, at intervals, whether something has finished, instead of waiting to be told.
@@ -222,6 +238,7 @@ retry [retries] | Sending the same request again after a failure, hoping it work
 Retry Storm | An antipattern where many clients retry a failing service so often that it cannot recover.
 reverse index [inverted index] | A map from each word to the pages that contain it, used to answer searches.
 reverse proxy [reverse proxies] | A server in front of your servers that receives client requests, forwards them and returns the responses.
+RGA [replicated growable array] | A sequence CRDT that gives each inserted character an id, so concurrent inserts keep a consistent order.
 robots.txt | A file on a website that tells crawlers which paths they may or may not fetch.
 round robin | A balancing rule where servers take turns receiving requests in a fixed order.
 round trip [round trips, RTT, round-trip time, round-trip] | One message out and one reply back, and the time that takes.
@@ -249,7 +266,8 @@ SLO [SLOs, SLI, SLIs, error budget, error budgets] | A target for a measured qua
 sloppy quorum [sloppy quorums] | A quorum that accepts stand-in nodes outside the usual replica set when some are unreachable, which keeps writes flowing but weakens guarantees.
 snapshot [snapshots] | A saved copy of an entity's state at some point, so replay can start there instead of at the first event.
 Snowflake id [Snowflake, Snowflake ids] | A unique id built from a timestamp, a machine number and a counter, so ids sort by time.
-span [spans, trace, traces, trace ID] | One timed step in a request. A trace is the set of spans for one request, tied together by a trace ID.
+span [spans, trace, traces, trace ID] | A short passage of text that is embedded and searched as one unit; in tracing, one timed step in a request. A trace is the set of spans for one request.
+Spark [Apache Spark] | A batch processing engine that runs a job across many machines.
 split brain | A fault where two nodes both believe they are the leader.
 SQL injection | An attack that gets a database to run commands hidden in user input.
 stale data [stale] | A cached copy that no longer matches the source of truth.
@@ -278,11 +296,13 @@ TLS termination [SSL termination] | Decrypting HTTPS traffic at the proxy or bal
 token bucket | A rate limit method where a bucket of tokens refills at a steady rate and each request spends one.
 topic [topics] | A named stream of events that producers write to and consumers read from.
 transaction [transactions] | A group of database changes treated as one unit that either all happen or none do.
+transaction ID wraparound | The point where PostgreSQL's 32-bit transaction counter runs out of numbers and old rows look newer than new ones, which forces a costly cleanup.
 TrueTime | Google Spanner's clock API, which returns a time interval guaranteed to contain the true time.
 TTL [time to live, time-to-live, TTLs] | The number of seconds a cache may keep a record before asking again.
 UDP | User Datagram Protocol, which sends packets with no handshake, ordering or resending, so it is faster but lossy.
 URL frontier [frontier] | The crawler's list of URLs waiting to be fetched, organized by priority and by host.
-valet key [presigned url, presigned urls] | A token giving a client limited access to one resource for a short time, such as an upload link to a storage bucket.
+VACUUM [vacuum] | PostgreSQL's routine that marks dead row versions as reusable space and keeps the table and its indexes healthy.
+valet key [presigned url, presigned urls, pre-signed URL, pre-signed upload] | A token giving a client limited access to one resource for a short time, such as an upload link to a storage bucket.
 vector clock [vector clocks] | A list with one counter per process that shows whether one event came before another or the two were concurrent.
 vertical scaling [scaling up, scale up] | Making one machine more powerful by adding CPU, memory or faster disks.
 virtual node [virtual nodes, vnodes, tokens] | One of many positions a physical server takes on a hash ring so load evens out.

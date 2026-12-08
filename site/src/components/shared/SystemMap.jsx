@@ -140,7 +140,7 @@ export default function SystemMap({ layers, nodes, edges, flows, everything, tit
         </div>
 
         <div className="overflow-x-auto">
-          <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full min-w-[680px]" role="img" aria-label="Layered diagram of the system">
+          <svg viewBox={`0 0 ${width} ${height}`} style={{ minWidth: Math.ceil((width * 11) / 12) }} className="h-auto w-full" role="img" aria-label="Layered diagram of the system">
             <defs>
               {['idle', 'lit'].map(kind => (
                 <marker key={kind} id={`${uid}-${kind}`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -205,12 +205,12 @@ export default function SystemMap({ layers, nodes, edges, flows, everything, tit
           </svg>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pb-2">
           <div className="flex gap-2">
             <button type="button" className={buttonClass('outline', 'sm', 'rounded-full px-3 disabled:opacity-40')} onClick={() => setAt(Math.max(0, at - 1))} disabled={at === 0}>← Previous</button>
             <button type="button" className={buttonClass('outline', 'sm', 'rounded-full px-3 disabled:opacity-40')} onClick={() => setAt(Math.min(flow.steps.length - 1, at + 1))} disabled={at === flow.steps.length - 1}>Next →</button>
           </div>
-          <p className="text-xs tabular-nums text-fd-muted-foreground">Step {Math.min(at, flow.steps.length - 1) + 1} of {flow.steps.length}</p>
+          <p className="pr-2 text-xs tabular-nums text-fd-muted-foreground">Step {Math.min(at, flow.steps.length - 1) + 1} of {flow.steps.length}</p>
         </div>
 
         <div className="mt-3 grid rounded-lg border p-4" aria-live="polite">
@@ -238,7 +238,7 @@ export default function SystemMap({ layers, nodes, edges, flows, everything, tit
             )
           }))}
         </div>
-        <p className="mt-2 text-center text-xs text-fd-muted-foreground">Use ← and → to step through the flow.</p>
+        <p className="mt-2 pb-2 text-center text-xs text-fd-muted-foreground">Use ← and → to step through the flow.</p>
       </div>
     </Box>
   )
