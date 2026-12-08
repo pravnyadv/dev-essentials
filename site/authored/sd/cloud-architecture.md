@@ -283,6 +283,164 @@ A platform team must add encrypted service-to-service calls to forty services wr
 Azure Architecture Center (Microsoft) | https://learn.microsoft.com/en-us/azure/architecture/patterns/ | CC BY 4.0
 ```
 
+# domain-driven-design | Domain-Driven Design Basics | 2 | 12
+Domain-driven design puts the business model at the centre and splits a large system into bounded contexts, each with its own language, model and database. Inside a context, aggregates set the consistency boundary, and domain events carry change to the other contexts.
+
+## Ubiquitous language
+A ubiquitous language is the shared vocabulary that developers and domain experts use in conversation, documents and code. Eric Evans made it a core practice of domain-driven design (DDD): inside one context, a concept has one name, and the code uses that name too.
+
+Without it, the business says "cancelled order", the database says `status = 'X'`, and every conversation needs a translation. Bugs grow in those gaps. With it, a class, a table column and a sentence in a meeting all say the same thing.
+
+The language is local, not global. Billing calls the party who pays the "customer", and cares about tax ID and credit limit. Shipping calls the party who receives the parcel the "customer", and cares about address and route. Both are right inside their own boundary. Trying to make one word serve both is where the confusion starts.
+
+## Bounded context
+A bounded context is the boundary inside which one model and one ubiquitous language apply. Evans' conclusion, quoted by Martin Fowler, is that "total unification of the domain model for a large system will not be feasible or cost-effective". A model has to be internally consistent to be useful, and a single model of a whole company cannot stay consistent.
+
+So each context owns its model and its database. No other context reads its tables. If shipping needs to know that an order was paid, it listens for an event or calls an API; it does not join against billing's `customer` table. That rule is what makes the boundary real. A shared table with columns for both teams means every change is negotiated twice, and neither model can evolve alone.
+
+Fowler recalls an electricity utility where "meter" meant the physical device, the connection between grid and location, or the connection between grid and customer. Each meaning was clear to the people using it, and each would have broken the others' model. "Customer" and "product" cause the same trouble in most companies.
+
+```mermaid One word, two contexts: each side keeps its own model and its own database
+flowchart TD
+  B[Billing] --> BC[Customer: tax ID, credit limit]
+  BC --> BD[(Billing database)]
+  S[Shipping] --> SC[Customer: address, route]
+  SC --> SD[(Shipping database)]
+  BD -.->|CustomerPaid| SD
+```
+
+## Entities and value objects
+Two kinds of object live inside a context.
+
+An entity has an identity and a life cycle. An order is the same order after its address changes, so it gets an ID and its attributes can change over time.
+
+A value object has no identity of its own. It is compared by its values and replaced when it changes: an amount of money with a currency, a postcode, a delivery address. Two addresses are equal when every field matches, and there is no "address number 7" to look up. Value objects are usually immutable, which also makes them safe to share between threads.
+
+## Aggregates and aggregate roots
+An aggregate is a cluster of objects that changes as one unit, and the aggregate root is the one object outside code may hold. Fowler's example is an order with its line items: separate objects, treated as one.
+
+The root is the only door. Calls to add a line, change a quantity or apply a discount go to the order, and the order checks its own rules before it changes. References from outside go by ID: an invoice stores the order ID, not a pointer into the order's line items. Loading and saving work on the whole aggregate, and one transaction changes one aggregate. Fowler puts it plainly: transactions should not cross aggregate boundaries.
+
+The reason is the invariant, a rule that must hold after every change. For an order, the total must stay within the customer's credit limit. If any code could edit a line item directly, the total could drift past the limit with no single place to stop it. The root also decides what belongs inside. Keep the cluster small, because every load and save touches all of it.
+
+Consistency between aggregates is eventual. Placing an order reserves stock in the inventory aggregate by sending an event, not by writing inventory rows in the same transaction. If the two writes must both succeed or both fail, that is a sign the boundary is wrong, or a job for a compensating transaction (see [compensating transactions](/sd/docs/cloud-messaging/compensating-transactions)).
+
+```mermaid An order aggregate: outside code reaches the root by ID, and the root guards its lines
+flowchart TD
+  I[Invoice] -->|order ID| O[Order root]
+  O --> L[Line items]
+  O --> A[Delivery address]
+  O --> P[Product, by ID]
+  class O focus
+```
+
+## Domain events between contexts
+A domain event is a record that something happened in the domain, named in the past tense: OrderPlaced, PaymentCaptured, ShipmentDispatched. The context that owns the aggregate publishes the event after its transaction commits.
+
+Other contexts subscribe and update their own models. Billing hears OrderPlaced and opens an invoice; shipping hears PaymentCaptured and schedules a pickup. Neither reads the other's database, so each keeps its own meaning of "customer".
+
+Delivery is usually at-least-once, so a handler may see the same event twice and must be idempotent (see [delivery guarantees](/sd/docs/async/delivery-guarantees)). Keep the event about the fact, not about your table shape. An event that mirrors internal columns couples every consumer to your next migration.
+
+## Context map and anti-corruption layer
+A context map is the drawing of the contexts and the relationships between them. Microsoft's guide lists the common relationships: customer-supplier, where an upstream context provides data and the two teams agree a contract; open host service with a published language, where the upstream publishes a stable API and format; anti-corruption layer; and separate ways, where two contexts do not integrate at all.
+
+An anti-corruption layer (ACL) is the translation boundary. The downstream context speaks its own model, and the layer turns each call into the upstream form and each reply back. A legacy `CUST_STAT = 'X'` becomes `status: "closed"` before your code sees it. The [strangler fig lesson](/sd/docs/cloud-architecture/strangler-fig) covers how the layer works and what it costs, so this lesson only places it on the map.
+
+## Bounded contexts and microservice boundaries
+A bounded context is a model boundary. A microservice is a deployable unit. They often line up one to one, and that is the useful default, but they are not the same thing. A context can start as a module inside a monolith and become a service when its team or its load needs one. Two contexts can share a service for a while if the split is not worth the network calls yet.
+
+The wrong method is to derive services from nouns or tables. One service per entity gives you services that cannot complete a single business operation without calling three others, which is the chatty design described in [microservices](/sd/docs/scaling/microservices). Derive the boundary from a context and a business capability, then decide how to deploy it. Microsoft adds the team angle: align ownership with the contexts, or a context that spans many teams will keep changing its model to satisfy all of them.
+
+## Event storming to find the boundaries
+Event storming, a workshop format from Alberto Brandolini, finds contexts before anyone writes code. The room holds domain experts and developers, and a long roll of paper becomes a timeline.
+
+1. Everyone writes domain events in the past tense on orange notes and sticks them in time order: OrderPlaced, PaymentFailed, OrderShipped.
+2. The group adds the commands that cause each event (blue), the people or systems that issue them (yellow), the policies that react to an event (purple) and the screens that read the result (green).
+3. Disagreements and unknowns go on red notes as hotspots.
+4. Clusters of events that share vocabulary, data and rules become candidate bounded contexts. The same word with two meanings in two clusters is a boundary signal, not a naming problem.
+
+A session of two to four hours on one business flow is enough to draw a first map. The output is a shared picture and a list of questions, not a schema.
+
+## A worked example: two writers, one credit limit
+Invented numbers. Order O-4471 has a credit limit of 1,000, a current total of 900 and version 12, so it has 100 of headroom. Two requests arrive at the same moment, each adding a line item of 80. Both read the order before either writes.
+
+1. Request A reads version 12, total 900. It adds 80, gets 980, checks 980 against the limit of 1,000 and passes.
+2. Request B reads the same version 12 and the same total 900. It also computes 980 and passes.
+3. Without a version check, both write. The stored lines now hold 900 + 80 + 80 = 1,060, which is 60 over the limit, and no request saw a violation.
+
+With one transaction per aggregate and an optimistic version check, the write carries the version it read: `UPDATE orders SET total = 980, version = 13 WHERE id = 'O-4471' AND version = 12`.
+
+| Step | Request A | Request B |
+| --- | --- | --- |
+| Read | version 12, total 900 | version 12, total 900 |
+| Check | 900 + 80 = 980, under 1,000 | 900 + 80 = 980, under 1,000 |
+| Write | 1 row changed, now version 13 | 0 rows changed, the version moved |
+| Retry | none | re-reads version 13, total 980 |
+| Result | line accepted | 980 + 80 = 1,060, so the line is rejected |
+
+A wins, B re-checks against fresh data and fails by the same 60. The final total is 980 with 20 of headroom, and the invariant held. The version column is the same optimistic check used for a single row in [transactions and isolation](/sd/docs/data/transactions-and-isolation); the aggregate is what makes it cover the total and its lines together.
+
+```mermaid Two writers, one aggregate: the version check lets one in and sends the other back to re-check
+sequenceDiagram
+  participant A as Request A
+  participant B as Request B
+  participant O as Order store
+  A->>O: read O-4471, version 12, total 900
+  B->>O: read O-4471, version 12, total 900
+  A->>O: write total 980 where version 12
+  O-->>A: 1 row, now version 13
+  B->>O: write total 980 where version 12
+  O-->>B: 0 rows, stale read
+  B->>O: read again, version 13, total 980
+  O-->>B: 980 plus 80 is 1,060
+  Note over B: over the limit, reject the line
+```
+
+## What goes wrong: the aggregate that swallows the company
+The common failure is an aggregate that grows until it covers everything a checkout touches: the order, the customer's credit balance, stock levels and the invoice. Every checkout now locks the same customer row, so unrelated orders queue behind each other. Under load the symptom is rising lock wait time and transaction timeouts, while CPU looks idle. Confirm it by looking at the rows and tables one transaction touches, and at lock waits on the hottest row.
+
+The fix is to keep the invariant inside the aggregate that owns it, and to coordinate across aggregates with events and a compensating action. A distributed transaction across services does not fix this; it spreads the same lock over a network.
+
+## When DDD is the wrong tool
+DDD earns its cost where the rules are complex, they change often, and the people who know them talk a different language from the people who write the code. Insurance pricing, logistics routing and billing fit. A form over a table usually does not.
+
+For simple create, read, update and delete screens, a plain CRUD service with a schema is cheaper to build and easier to read. Tactical DDD brings repositories, factories, events and a mapping layer, and none of it pays for itself when the only rule is "store this field". Microsoft calls these generic subdomains, problems the industry has already solved, such as user accounts or a call centre, and suggests using an existing product or standard solution rather than building one.
+
+Start with the language and the boundaries. Add aggregates and events where a real invariant or a real integration needs them, not on every table.
+
+## Common mistake
+Using "bounded context" as another word for a microservice, a team or a database schema, and then building one canonical customer model that every context must reuse. That recreates the single big model the boundary was meant to remove.
+
+```resources
+docs | DDD Reference | https://www.domainlanguage.com/ddd/reference/ | Eric Evans | Evans' own short summary of every DDD pattern and definition, free under CC BY, including bounded context, entity, value object, aggregate and domain event.
+article | Bounded Context | https://martinfowler.com/bliki/BoundedContext.html | Martin Fowler | Explains why a large domain needs several models, with the meter and customer examples, and introduces the context map.
+article | DDD_Aggregate | https://martinfowler.com/bliki/DDD_Aggregate.html | Martin Fowler | Defines an aggregate as a cluster with one root, loaded and saved whole, with transactions that do not cross its boundary.
+docs | Using domain analysis to model microservices | https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis | Azure Architecture Center | Walks from domain analysis to bounded contexts and a context map, with the drone delivery example and the relationship patterns.
+article | Key Terms in Domain-Driven Design | https://bytebytego.com/guides/key-terms-in-domain-driven-design/ | ByteByteGo | A one-page summary of entity, value object, aggregate, repository, factory, domain service and domain event.
+article | Event Storming | https://www.eventstorming.com/ | Alberto Brandolini | The origin site for the workshop, describing the timeline of domain events and how a group finds boundaries together.
+```
+
+```quiz
+Billing and shipping both say "customer", but one means the party who pays and the other the party who receives the parcel. What does DDD say to do? | Build one shared customer model with every field both teams need ; Let each context keep its own customer model and database ; Rename the word in one team so only one meaning survives | 1 | Each bounded context keeps a model that is consistent inside its own language, and integrates through an API or events.
+An order has total 900, version 12 and a credit limit of 1,000. Two requests each add a line of 80 and both read version 12 first. With one transaction per aggregate and a version check, what happens? | Both commit and the total becomes 1,060 ; One commits at 980 and the other re-reads and is rejected ; Both retry until the total settles at 980 | 1 | The second write matches no row, so it re-reads 980 and its 1,060 fails the limit; the limit holds.
+A team plans one microservice for each database table. Why is that a poor source of boundaries? | Tables change less often than the services that read them ; A business operation then spans many services and their data ; Microservices are not allowed to own database tables | 1 | Boundaries come from a context and a business capability; splitting by table produces chatty services that cannot finish one operation alone.
+```
+
+```interview
+How would you explain a bounded context and why a company needs several? | A bounded context is the boundary inside which one model and one ubiquitous language apply, and it owns its model and its database. A large company cannot keep one model consistent, because words like customer, product and meter mean different things to different teams, and Evans says total unification of the model is not feasible or cost effective. So billing keeps a customer with a tax ID and a credit limit, shipping keeps a customer with an address and a route, and they integrate through an API or domain events instead of a shared table. The test is the language: when the meaning of a core word changes, the model should change with it.
+What is an aggregate, and why should one transaction change only one? | An aggregate is a cluster of objects treated as one unit, with one aggregate root as the only door from outside, and outside references go by ID. The root enforces the invariant, for example that an order total stays within the credit limit, so if any code could edit a line item directly the total could drift past the limit. Loading and saving work on the whole aggregate, and Fowler says transactions should not cross aggregate boundaries, because a transaction over several aggregates locks rows other teams and requests need. Consistency between aggregates is eventual, through domain events or a compensating transaction.
+Two checkout requests read the same order at version 12, total 900, and each adds 80 against a limit of 1,000. How do you keep the limit? | I would make the order the aggregate root and write with the version I read: update the total to 980 and the version to 13 where the version is still 12. The first request changes one row, so it wins. The second changes zero rows, which tells it the data moved, so it re-reads version 13 at 980 and computes 1,060. That is over the limit, so it rejects the line instead of committing. Without the version check both writes pass their own check against 900, and the stored total reaches 1,060, 60 over the limit.
+```
+
+```story
+A shop's billing team and shipping team each build a "customer". The shared table grows to sixty columns, half of them null for either team, and a two-week release waits on the other team's approval. They split the table, give each side its own model and database, and let a paid event cross the gap. The release train separates, and the arguments about what "customer" means stop being arguments.
+```
+
+```adapted
+DDD Reference (Eric Evans) | https://www.domainlanguage.com/ddd/reference/ | CC BY 4.0
+Azure Architecture Center (Microsoft) | https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis | CC BY 4.0
+```
+
 # strangler-fig | Strangler Fig, Anti-Corruption Layer and Messaging Bridge | 2 | 14
 The Strangler Fig pattern replaces an old system a slice at a time instead of all at once. The Anti-Corruption Layer keeps the old design from leaking into the new one, and the Messaging Bridge joins old and new messaging systems while both run.
 

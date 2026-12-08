@@ -282,6 +282,20 @@ Because of lag, a user may not see their own write. Read-your-writes consistency
 ## Failover
 Failover means promoting a follower to leader when the old one fails. The steps are to detect the failure, choose the most up-to-date follower, point clients to it, and make the old leader rejoin as a follower. Hazards: with asynchronous replication, the chosen follower may be missing the last writes. And if the old leader comes back believing it is still the leader, you get two leaders, a split brain. Replication adds hardware and complexity, as the Primer puts it. Failover is the part that goes wrong most often, so rehearse it before you need it.
 
+## Erasure coding
+Three copies of every byte is simple and expensive: 1 TB costs 3 TB of disk, and that cost follows every large object you keep for years. Erasure coding trades some CPU and repair work for much less space.
+
+An erasure code cuts an object into k data shards (equal-size pieces) and computes m parity shards from them with a scheme such as Reed-Solomon. The k + m shards go on separate disks, hosts or racks. Any k of them rebuild the object, so the system survives the loss of up to m shards. Backblaze stores each file in its Vaults as 17 data pieces plus 3 parity, 20 in total, and rebuilds it from any 17.
+
+Worked numbers per 100 TB of logical data. Three copies need 300 TB and survive 2 lost copies. A 10+4 code stores 14 shards for every 10 of data, so 100 TB becomes 140 TB, and it survives 4 losses. That is 160 TB fewer, about 53 percent less disk, and more failure tolerance. The price is repair.
+
+When a shard is lost, the system rebuilds it by reading k surviving shards over the network and computing the missing one. Ten reads to rebuild one shard, against one read to copy a replica. Facebook's f4 paper calls rebuilding a heavyweight process that puts significant I/O and network load on the storage nodes, and its rebuilder nodes throttle themselves so user requests are not hurt.
+
+A toy version: three data bytes and one parity byte, the parity being their XOR. 0x6E ^ 0x2B = 0x45, then 0x45 ^ 0x93 = 0xD6. Lose 0x6E and XOR the rest: 0x2B ^ 0x93 = 0xB8, then 0xB8 ^ 0xD6 = 0x6E. Any one lost byte returns, which is k = 3, m = 1.
+
+This fits cold, large, write-once objects: backups, media, archives. Hot small data fits badly. Every degraded read costs k reads, the CPU per byte is high on small objects, and changing one byte means recomputing parity, so a database rewriting rows in place pays the overhead without the saving. Large files read rarely pay only the storage win. Local reconstruction codes (LRC) soften repair by grouping shards, each group with local parity, so one lost shard is rebuilt from its few neighbours instead of all k.
+
+
 ## A worked example: a user edits a profile and reads a stale replica
 Invented setup: one leader, two followers. Writes go to the leader. Reads go to a random follower. Replication lag is 800 milliseconds right now.
 
@@ -320,6 +334,9 @@ article | System Design Primer: Master-slave replication | https://github.com/do
 article | System Design Primer: Master-master replication | https://github.com/donnemartin/system-design-primer#master-master-replication | Donne Martin | Lists the downsides of multi-leader: routing, loose consistency and conflict resolution.
 docs | PostgreSQL manual: Log-Shipping Standby Servers | https://www.postgresql.org/docs/current/warm-standby.html | PostgreSQL Global Development Group | Says streaming replication is asynchronous by default and that data loss at failover is proportional to the delay.
 article | Scalability, availability, stability, patterns | http://www.slideshare.net/jboner/scalability-availability-stability-patterns/ | Jonas Boner | The slide deck the Primer takes its replication diagrams from.
+article | Backblaze Vault architecture | https://www.backblaze.com/blog/vault-cloud-storage-architecture/ | Brian Beach, Backblaze | Source for the 17 data plus 3 parity layout across 20 Storage Pods.
+docs | f4: Facebook's Warm BLOB Storage System | https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-muralidhar.pdf | Muralidhar et al., OSDI 2014 | Describes Reed-Solomon coding for warm blobs and the rebuilder nodes that throttle themselves.
+article | Erasure Coding | https://bytebytego.com/guides/erasure-coding | ByteByteGo | A short guide to erasure coding and how it compares with replication.
 ```
 
 ```quiz

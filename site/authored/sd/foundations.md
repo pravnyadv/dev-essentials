@@ -562,6 +562,114 @@ A search page calls 80 back-end shards for every query and shows results when al
 The System Design Primer | https://github.com/donnemartin/system-design-primer | CC BY 4.0
 ```
 
+# concurrency-and-gc-pauses | Concurrency, Parallelism and Pauses | 2 | 12
+Concurrency is many tasks in progress at once, with the machine switching between them. Parallelism is several tasks running at the same instant on different cores. The first uses waiting time; the second needs hardware. A garbage collector adds pauses that show up in the tail of a latency graph long before they move the average.
+
+## Two ideas that get mixed up
+Rob Pike's summary is the one to remember: "Concurrency is about dealing with lots of things at once. Parallelism is about doing lots of things at once." A browser with ten open tabs is concurrent on a single-core laptop. It runs one tab for a few milliseconds, switches to another, and gives each a turn. No two tabs execute at the same instant, but all of them make progress. On an eight-core machine, eight tabs can also run in parallel.
+
+Concurrency is a property of how the program is built: independent tasks that can be interleaved. Parallelism is a property of how the work runs: two instructions retiring on two cores in the same clock cycle. A concurrent program can run on one core. A parallel program needs more than one core. Mixing the words hides the useful part, which is that waiting is what concurrency is for.
+
+```mermaid One core makes progress by switching at waits; four cores can also make progress at the same instant
+flowchart TD
+  subgraph one[One core, concurrent]
+    A1[Task A runs] --> A2[Task A waits on network]
+    A2 --> B1[Task B runs]
+    B1 --> A3[Task A resumes]
+  end
+  subgraph four[Four cores, parallel]
+    C1[Task A on core 1]
+    C2[Task B on core 2]
+    C3[Task C on core 3]
+    C4[Task D on core 4]
+  end
+```
+
+## Threads, event loops and processes
+A **thread** is one path of execution inside a process. The operating system schedules it, gives it a stack, and switches to another thread when it blocks on a network read or a lock. A **thread pool** caps how many run at once. The cost is a stack per thread and a **context switch** each time the core changes task.
+
+An **event loop** runs on one thread. It takes the next task that is ready, starts it, and moves on when the task waits for I/O. The loop itself never parks to wait for a socket. One loop uses one core, and a long CPU-bound task or a synchronous call stalls every task behind it. Run several loops, one per core, or a pool of processes, to use more cores.
+
+A **process** has its own memory space and its own copy of the runtime. Processes run in parallel on several cores, cannot read each other's variables, and survive each other's crashes. They talk over sockets, pipes or shared memory, which costs more than reading a variable. Python's **GIL** (global interpreter lock) stops threads from running Python bytecode in parallel, which is why `multiprocessing` exists for CPU-heavy work.
+
+The choice follows the workload. Many connections that mostly wait fit an event loop. A few CPU-heavy jobs fit processes. Shared state inside one process fits threads, as long as you guard it.
+
+## A worked example: one core, two services
+Assume a service handles 2,000 requests per second, and each request takes 0.05 seconds on average (invented). In steady state, concurrency equals throughput times latency, so $2{,}000 \times 0.05 = 100$ requests are in flight. That is Little's law, with the derivation in [latency and throughput](/sd/docs/foundations/latency-and-throughput).
+
+Most of those 100 requests are waiting on a database or another service, not using the CPU. One core can hold all of them: a thread per request parks 100 threads, or one event loop holds 100 pending callbacks and runs whichever is ready. Both keep the core busy only when there is actual work. This is how a single Node process or a single asyncio loop serves thousands of slow connections without a thread each.
+
+Now change the workload. A different service needs 25 ms of CPU per request and almost no waiting. One core can do $1 / 0.025 = 40$ requests per second. Eight cores can do $8 / 0.025 = 320$ requests per second. Concurrency does not create cores. Extra threads on the same eight cores add context switches and make the number worse, not better.
+
+## Locks and the cost of contention
+Threads in one process share memory. A **lock** lets one thread at a time change shared data, so two requests cannot both decrement the last item in stock. Everyone else waits, and that waiting is **contention**. A lock around a whole request handler turns a parallel service into a queue. A lock around one counter is cheap until millions of requests per second all want the same counter.
+
+Adding cores helps only the part of the work that can run at once. **Amdahl's law** makes the limit exact:
+
+$$S(N) = \frac{1}{s + \frac{1-s}{N}}$$
+
+Here $s$ is the share that must run serially and $N$ is the number of workers. Suppose 10 percent of each request is serial, perhaps one write to a shared ledger, and the other 90 percent parallelizes perfectly. With unlimited cores the speedup stops at $1/0.1 = 10$. With eight cores it is $1/(0.1 + 0.9/8) = 4.7$. At that point the 10 percent serial part is almost half the total runtime. More cores cannot fix it; shrinking the serial part can.
+
+```mermaid With 10 percent of the work serial, speedup flattens far below the core count
+xychart-beta
+  x-axis "cores" [1, 2, 4, 8, 16, 32]
+  y-axis "speedup" 0 --> 11
+  line "actual speedup" [1, 1.8, 3.1, 4.7, 6.4, 7.8]
+  line "10x ceiling" [10, 10, 10, 10, 10, 10]
+```
+
+## Garbage collection pauses
+Languages with automatic memory management run a garbage collector. It finds objects the program can no longer reach and returns their memory. Some collectors stop every application thread while they work, a **stop-the-world pause**. During that pause, a request in flight makes no progress, so its latency includes the pause.
+
+Even a short pause is invisible in the average and obvious in the tail. A 100 ms pause once every two minutes takes 0.1 seconds out of 120, about 0.08 percent of the time. The mean barely moves. But at 2,000 requests per second, about 200 requests arrive during that pause, and every one of them waits. If the pause lands on a request that fans out to 50 services, the whole page waits. This is why a [p99](/sd/docs/foundations/latency-and-throughput) graph can spike every GC cycle while a p50 graph looks flat.
+
+The Go collector does most of its work alongside the program, not in one long stop-the-world phase. It still takes CPU and still pauses briefly at phase changes, and those costs grow with the amount of live memory it must scan. Discord's Read States service showed exactly this: latency and CPU spikes roughly every two minutes, because Go forces a collection at least that often, and each collection scanned a large in-memory cache. Raising the collection frequency did not help, because the service allocated too slowly to trigger smaller, more frequent cycles. Shrinking the cache reduced the spikes but sent more reads to the database and raised p99. Rewriting the service in Rust removed the collector and the spikes.
+
+## What goes wrong: a green average and a spiky tail
+A team runs a payments service with a 12 GB heap and a 200 ms pause target (invented). The dashboard shows p50 of 8 ms, a mean of 12 ms and CPU at 40 percent, all green. Every 90 seconds, p99 jumps to 900 ms and a few requests time out. Support hears about it from the users who happened to arrive during the pause.
+
+The pattern is the clue: periodic, not random; flat average, spiky tail; CPU not saturated. To confirm it, read the **GC log**. In Go, `GODEBUG=gctrace=1` prints one line per cycle with pause times. In Java, `-Xlog:gc*` prints pause times and heap sizes. Export the longest pause time as a metric and compare its timestamps with the p99 spikes. If they line up, the collector is the cause. If they do not, look for the same shape from a slow dependency, a noisy neighbour or a host-level stall, and leave the collector alone.
+
+## Softening the pauses
+Five fixes, cheapest first.
+
+1. Allocate less and keep the live heap smaller. Less live data means less to scan. A smaller cache is the direct lever, and Discord's trade-off shows the cost: more cache misses and more database reads.
+2. Change the collector. **G1** works in stop-the-world pauses and aims at a pause target of a few hundred milliseconds. **ZGC** and **Shenandoah** do most of their work concurrently; ZGC pauses are typically under about 1 ms, even on heaps of many terabytes. The cost is throughput and CPU, and a newer runtime.
+3. Move large data off-heap. A native cache, the OS page cache, a memory-mapped file or a separate cache server is not scanned by the collector. The cost is manual memory management or a network hop.
+4. Hedge the request. Send a second copy to another replica after the p95 time and take the first answer. A paused node no longer sets the user's latency. The cost is a small share of extra load.
+5. Take the node out of rotation. A readiness probe with a short timeout, or a load balancer health check, can stop new requests reaching a paused instance. It is unreliable if the process is too paused to answer the probe, so the check should come from outside the process. The cost is lost capacity and flapping.
+
+## When more concurrency is the wrong tool
+If the CPU is already the limit, more threads add context switches and contention, not throughput. The eight-core example stays at 320 requests per second no matter how many threads wait for those cores. If a shared database or a single leader serializes the work, parallelism in the application only moves the queue. If a downstream service is slow, more concurrent calls increase its load and can start a retry storm; fix the timeout and the limit first. If the runtime has no garbage collector, such as Rust or C++, GC pauses are not the cause of the tail, though manual memory management has its own failure modes.
+
+## Common mistake
+Adding threads to a CPU-bound service on a fixed number of cores and expecting throughput to rise. The cores are the limit, so the extra threads only add context switches and lock contention. Measure CPU time per request first, divide the cores by it, and compare that ceiling with the traffic.
+
+```resources
+article | Why Discord is switching from Go to Rust | https://discord.com/blog/why-discord-is-switching-from-go-to-rust | Jesse Howarth, Discord | The Read States service had latency and CPU spikes every couple of minutes from Go's garbage collector, and the Rust rewrite removed them.
+docs | A Guide to the Go Garbage Collector | https://go.dev/doc/gc-guide | The Go project | Explains the mark and sweep cycle, why Go's collector runs alongside the program, and the brief pauses and CPU cost that remain.
+docs | JEP 439: Generational ZGC | https://openjdk.org/jeps/439 | OpenJDK | States that ZGC pauses are typically shorter than one millisecond while supporting heaps from hundreds of megabytes to many terabytes.
+docs | Garbage-First (G1) Garbage Collector | https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html | Oracle | Describes G1's stop-the-world pauses and its pause-time goal of a few hundred milliseconds.
+article | Concurrency is not parallelism | https://go.dev/blog/waza-talk | Andrew Gerrand, Go blog | Summarises Rob Pike's talk and the framing used here: concurrency is dealing with many things at once, parallelism is doing many at once.
+article | Concurrency vs Parallelism | https://bytebytego.com/guides/concurrency-is-not-parallelism | ByteByteGo | A visual explainer of the same distinction, useful as a second pass (linked, not copied).
+```
+
+```quiz
+A service handles 1,500 requests per second and each request takes 0.04 seconds, mostly waiting on a database. How many requests are in flight on average? | About 6 ; About 600 ; About 60 | 2 | Little's law gives 1,500 x 0.04 = 60 requests in flight.
+Eight cores each need 25 ms of CPU per request and there is no waiting. What is the most throughput they can reach? | About 32 requests per second ; About 320 requests per second ; About 3,200 requests per second | 1 | Eight cores divided by 0.025 seconds of CPU per request gives 320 requests per second.
+p50 is flat at 8 ms but p99 spikes to 800 ms every two minutes, and GC logs show 700 ms pauses at the same times. What is the best first fix? | Reduce the live heap or use a pause-targeted collector ; Add more application threads ; Increase the client timeout | 0 | The pause times match the spikes, so cut the collector's work or use a collector with shorter pauses.
+```
+
+```interview
+Explain concurrency and parallelism, and why a service can be concurrent on one core | Concurrency is dealing with many things at once, so a program interleaves independent tasks and makes progress on each. Parallelism is doing many things at once, which needs several cores. A service that waits on a database can be concurrent on one core because a thread parks while it waits, or an event loop switches to another task. With 2,000 requests per second at 0.05 seconds each, 100 requests are in flight, and one core can hold all 100 because almost none of that time is CPU work.
+A service is CPU-bound on eight cores at 25 ms per request. How much can it do, and why does adding threads not help | Eight cores divided by 0.025 seconds gives 320 requests per second, and that is the ceiling. The work needs CPU, so extra threads only queue for the same eight cores and add context switches and lock contention. Adding cores helps until a serial part dominates, which Amdahl's law captures: with 10 percent serial, eight cores give about 4.7 times, and unlimited cores stop at 10 times. The fix is less CPU per request, not more threads.
+p99 spikes every two minutes while the average is flat. How do you find out whether GC is the cause, and what do you do | I would read the GC log and compare pause timestamps with the p99 spikes, and export the longest pause time as a metric. If they line up, the collector is the cause; if not, I look at a slow dependency or a host-level stall. When it is the collector, I reduce the live heap or allocation rate, or switch to a pause-targeted collector such as G1, ZGC or Shenandoah. I can also move large data off-heap and hedge slow requests so one paused node does not set the user's latency.
+```
+
+```story
+A chat service's dashboard is green: p50 of 8 ms, CPU at 40 percent, no errors. Every two minutes a handful of users see a two-second freeze, and support tickets arrive like clockwork. The GC log shows the collector scanning a cache of 40 million entries on each cycle. Shrinking the cache cuts the pause but sends more reads to the database, so the team moves the cache out of the heap instead.
+```
+
 # back-of-envelope | Back-of-the-Envelope Estimates | 2 | 12
 A back-of-the-envelope estimate is a quick calculation with rounded numbers that tells you the size of the problem before you design anything. It decides whether you need one server or a hundred.
 

@@ -2,7 +2,7 @@
 
 dsa: 124 lessons, 17 chapters, 72910 words
 ai: 172 lessons, 27 chapters, 133077 words
-sd: 94 lessons, 15 chapters, 120143 words
+sd: 97 lessons, 15 chapters, 125920 words
 
 ## dsa
 
@@ -690,7 +690,7 @@ reading-benchmarks | How to read benchmarks and leaderboards | L2 | 12m | 660w |
 
 ## sd
 
-### How Systems Talk (6 lessons)
+### How Systems Talk (7 lessons)
 what-is-system-design | What System Design Is | L1 | 8m | 1065w | quiz:y | interview:3 | demo:- | after:- | resources:3
   h2: The job; Two kinds of requirements; Performance and scalability; Trade-offs are the core skill; The interview and the real job; A worked example: turning "fast and reliable" into numbers; What goes wrong: designing for a scale you do not have; When heavy architecture is the wrong tool; Common mistake
 client-server-http | Clients, Servers and HTTP | L1 | 10m | 1048w | quiz:y | interview:3 | demo:- | after:- | resources:5
@@ -701,6 +701,8 @@ api-design | Designing APIs: REST, RPC and GraphQL | L2 | 12m | 1292w | quiz:y |
   h2: Three styles; Choosing between them; Versioning; Pagination; Idempotency keys; A worked example: why offset breaks; What goes wrong: a retried payment; When each style is the wrong tool; Common mistake
 latency-and-throughput | Latency, Throughput and Percentiles | L2 | 10m | 1028w | quiz:y | interview:3 | demo:percentiles | after:- | resources:4
   h2: Two measurements; Why averages lie; Tail latency at fan-out; Little's law; The numbers worth memorizing; A worked example: one slow request in a hundred; What goes wrong: a healthy average with angry users; When averages and single numbers are the wrong tool; Common mistake
+concurrency-and-gc-pauses | Concurrency, Parallelism and Pauses | L2 | 12m | 1647w | quiz:y | interview:3 | demo:- | after:- | resources:6
+  h2: Two ideas that get mixed up; Threads, event loops and processes; A worked example: one core, two services; Locks and the cost of contention; Garbage collection pauses; What goes wrong: a green average and a spiky tail; Softening the pauses; When more concurrency is the wrong tool; Common mistake
 back-of-envelope | Back-of-the-Envelope Estimates | L2 | 12m | 877w | quiz:y | interview:3 | demo:- | after:- | resources:3
   h2: Why estimate; Tools of the trade; The method; A worked example: an invented photo app; What goes wrong: forgetting the peak; When estimating is the wrong tool; Common mistake
 
@@ -723,8 +725,8 @@ sql-vs-nosql | Relational vs NoSQL | L1 | 12m | 1181w | quiz:y | interview:3 | d
   h2: The relational model; The four NoSQL families; Reasons to pick each; A worked example: a shopping cart both ways; What goes wrong: a join-heavy report on a store with no joins; When NoSQL is the wrong tool; Common mistake
 indexes | Indexes | L2 | 10m | 1144w | quiz:y | interview:3 | demo:- | after:foundations | resources:5
   h2: What an index is; How a B-tree lookup works; Composite indexes and column order; Covering indexes; The write cost; A worked example: 10 million rows; What goes wrong: the index that is never used; When an index is the wrong tool; Common mistake
-replication | Replication | L2 | 12m | 1036w | quiz:y | interview:3 | demo:- | after:foundations | resources:4
-  h2: Leader and followers; Multi-leader; Synchronous or asynchronous; Replication lag and read-your-writes; Failover; A worked example: a user edits a profile and reads a stale replica; What goes wrong: lag grows without anyone noticing; When replication is the wrong tool; Common mistake
+replication | Replication | L2 | 12m | 1421w | quiz:y | interview:3 | demo:- | after:foundations | resources:7
+  h2: Leader and followers; Multi-leader; Synchronous or asynchronous; Replication lag and read-your-writes; Failover; Erasure coding; A worked example: a user edits a profile and reads a stale replica; What goes wrong: lag grows without anyone noticing; When replication is the wrong tool; Common mistake
 sharding | Sharding, Federation and Denormalization | L2 | 12m | 1033w | quiz:y | interview:3 | demo:shardkey | after:foundations | resources:5
   h2: Federation; Sharding; Choosing a shard key; Hot spots; Cross-shard queries and resharding; Denormalization; A worked example: sizing shard count; What goes wrong: a hot shard that range sharding created; When sharding is the wrong tool; Common mistake
 consistent-hashing | Consistent Hashing | L3 | 10m | 1043w | quiz:y | interview:3 | demo:ring | after:foundations | resources:5
@@ -760,7 +762,7 @@ batch-and-stream | Batch and Stream Processing | L3 | 14m | 1325w | quiz:y | int
 change-data-capture | Change Data Capture and Schema Evolution | L3 | 14m | 1567w | quiz:y | interview:3 | demo:- | after:scaling,data | resources:6
   h2: What change data capture is; Why polling and dual writes fall short; Snapshot first, then follow the log; A worked example: 60-second polling against the log; What change events feed; A worked example: adding a phone number; What goes wrong: the slot that filled the disk; When CDC is the wrong tool; Common mistake
 
-### Reliability and Security (10 lessons)
+### Reliability and Security (11 lessons)
 availability-and-redundancy | Availability, Nines and Failover | L1 | 12m | 1049w | quiz:y | interview:3 | demo:availability | after:scaling | resources:3
   h2: Availability in numbers; Components in sequence and in parallel; Failover patterns; Zones and regions; A worked example: three nines or four; What goes wrong: the standby that never worked; When more redundancy is the wrong tool; Common mistake
 timeouts-and-retries | Timeouts, Retries and Backoff | L2 | 12m | 1064w | quiz:y | interview:3 | demo:retries | after:scaling | resources:3
@@ -773,10 +775,12 @@ observability | Logs, Metrics, Traces and SLOs | L2 | 12m | 1027w | quiz:y | int
   h2: The three signals; Golden signals; SLIs, SLOs and error budgets; Alerting and tracing across services; A worked example: spending the budget; What goes wrong: the dashboard that says all is well; When heavy observability is the wrong tool; Common mistake
 monitoring-and-alerts | Monitoring Types, Instrumentation and Alerts | L2 | 12m | 1443w | quiz:y | interview:3 | demo:- | after:scaling | resources:3
   h2: Five kinds of monitoring; Health Monitoring and Availability Monitoring; Performance Monitoring; Security Monitoring; Usage Monitoring; Instrumentation; Visualization and Alerts; A worked example: alerting on burn rate; What goes wrong: alert fatigue; When more monitoring is the wrong tool; Common mistake
-security-basics | Security Basics for System Design | L2 | 10m | 1015w | quiz:y | interview:3 | demo:- | after:scaling | resources:4
-  h2: The basics; Who are you and what may you do; Secrets and TLS; OWASP Top 10 as a checklist; A worked example: a token that cannot be revoked; What goes wrong: the key in the repository; When these basics are the wrong tool; Common mistake
+security-basics | Security Basics for System Design | L2 | 10m | 1334w | quiz:y | interview:3 | demo:- | after:scaling | resources:5
+  h2: The basics; Who are you and what may you do; A VPC and network layout; Secrets and TLS; OWASP Top 10 as a checklist; A worked example: a token that cannot be revoked; What goes wrong: the key in the repository; When these basics are the wrong tool; Common mistake
 authentication-and-authorization | Authentication and Authorization: Sessions, OAuth, Passkeys and Permissions | L3 | 14m | 1374w | quiz:y | interview:3 | demo:- | after:scaling | resources:9
   h2: What a JWT carries; The four JWT mistakes; Delegated login: OAuth, PKCE and OIDC; Passkeys: a key pair per site; Permission models; A worked example: one edit request under three models; Where the checks live; What goes wrong: the token that was valid somewhere else; When a permission model is the wrong tool; Common mistake
+deployment-and-release | Deployment and Release | L2 | 14m | 1530w | quiz:y | interview:3 | demo:- | after:scaling | resources:9
+  h2: One build, promoted through the pipeline; Containers: one image for every environment; The Kubernetes objects a design needs; Rollouts: rolling and recreate; A worked example: ten pods and a 5 percent canary; Feature flags: shipping code without turning it on; Database migrations: expand and contract; Rollback or roll forward; Config in the environment, stateless processes, logs as streams; What goes wrong: a liveness probe that restarts the fleet; When this pipeline is the wrong tool; Common mistake
 multi-region-and-dr | Multi-Region and Disaster Recovery | L3 | 13m | 1277w | quiz:y | interview:3 | demo:- | after:scaling | resources:5
   h2: RPO and RTO; Four strategies; Replication across regions; Active-active and conflicts; Moving traffic; Drills and failback; Split brain; A worked example: pick a strategy; What goes wrong; When it is the wrong tool; Common mistake
 cost-and-capacity | Cost and Capacity Planning | L2 | 12m | 1196w | quiz:y | interview:3 | demo:- | after:scaling | resources:2
@@ -880,11 +884,13 @@ design-notion | Design Notion: the whole system in one map | L3 | 18m | 1585w | 
 database-design-interviews | Answering database design questions | L3 | 14m | 1242w | quiz:y | interview:3 | demo:- | after:case-studies,data | resources:5
   h2: The five-step answer; Step 1: entities and relationships; Step 2: access patterns before tables; Step 3: schema; Step 4: indexes and constraints; Step 5: growth; Estimates: the numbers that decide the schema; Worked example: Notion's block model; A short contrast: a ticket booking; What goes wrong: tables before access patterns; Interview traps; Alternatives considered; Common mistake; Follow-up pointers
 
-### Architecture and Resilience Patterns (7 lessons)
+### Architecture and Resilience Patterns (8 lessons)
 gateways-and-bff | Gateway Routing, Gateway Offloading, Gateway Aggregation and Backends for Frontends | L2 | 12m | 1156w | quiz:y | interview:3 | demo:- | after:scaling,reliability | resources:6
   h2: Gateway Routing; Gateway Offloading; Gateway Aggregation; Backends for Frontends; A worked example: the home screen; What goes wrong: the slowest upstream sets your speed; When a gateway layer is the wrong tool; Common mistake
 sidecar-and-ambassador | Sidecar and Ambassador | L2 | 10m | 967w | quiz:y | interview:3 | demo:- | after:scaling,reliability | resources:4
   h2: The Sidecar pattern; The Ambassador pattern; Service mesh in one paragraph; A worked example: 40 services, 3 languages; What goes wrong: the sidecar that starves its app; When sidecars are the wrong tool; Common mistake
+domain-driven-design | Domain-Driven Design Basics | L2 | 12m | 1896w | quiz:y | interview:3 | demo:- | after:scaling,reliability | resources:6
+  h2: Ubiquitous language; Bounded context; Entities and value objects; Aggregates and aggregate roots; Domain events between contexts; Context map and anti-corruption layer; Bounded contexts and microservice boundaries; Event storming to find the boundaries; A worked example: two writers, one credit limit; What goes wrong: the aggregate that swallows the company; When DDD is the wrong tool; Common mistake
 strangler-fig | Strangler Fig, Anti-Corruption Layer and Messaging Bridge | L2 | 14m | 1435w | quiz:y | interview:3 | demo:- | after:scaling,reliability | resources:4
   h2: Strangler Fig; Data is the hard part; Anti-Corruption Layer; Messaging Bridge; A worked example: 10 slices, 20 months; What goes wrong: the migration that never ends; When Strangler Fig is the wrong tool; Common mistake
 bulkhead-throttling-health | Bulkhead, Throttling and Health Endpoint Monitoring | L2 | 12m | 1078w | quiz:y | interview:3 | demo:- | after:scaling,reliability | resources:5
