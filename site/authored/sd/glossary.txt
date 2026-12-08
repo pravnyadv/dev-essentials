@@ -438,3 +438,38 @@ nudge | A small signal to a client that something changed, so it fetches the new
 degraded mode | The reduced service you keep running while a part is down, such as showing a stale feed instead of an error.
 signpost [signposts, signposting] | To say the plan of your answer aloud, for example "first numbers, then the design, then failures".
 sampling | Keeping only a fraction of the data, such as 1 debug log line in every 100.
+access token | A short-lived token a client sends with each API request, carrying the access that was granted.
+authorization code | A short-lived, single-use code the authorization server returns through the browser, which the client trades for tokens.
+PKCE [Proof Key for Code Exchange] | An extension where the client sends a hash of a random verifier with the login request and the raw verifier when redeeming the code, so a stolen code is useless.
+client credentials | An OAuth grant where a service authenticates as itself, with no user, to get a token for its own identity.
+single sign-on [SSO] | One identity provider session shared by many apps, so the user signs in once and each app gets its own token or session.
+passkey | A login credential where a key pair is made for one site, the private key stays with the authenticator, and the site stores only the public key.
+WebAuthn [Web Authentication] | The W3C standard behind passkeys, defining an API for public key credentials scoped to a site.
+relying party | The site or app that asks a WebAuthn authenticator to create or use a credential for it.
+authenticator | The hardware or software that holds a passkey's private key and signs a challenge after a PIN or biometric check.
+RBAC [role-based access control] | A permission model where users are assigned roles and roles carry permissions.
+ABAC [attribute-based access control] | A permission model where a policy decides from attributes of the user, the record, the action and the context.
+ReBAC [relationship-based access control] | A permission model where access comes from relationships between objects and users, stored as tuples and followed as a graph.
+relation tuple [relation tuples] | A line such as doc:readme#viewer@user:ann, saying that ann has the viewer relation on doc readme.
+authorization server | The service that signs users in and issues access tokens to clients.
+resource server | The API or service that holds protected data and accepts access tokens.
+audience claim [aud] | A JWT claim naming the service the token is intended for, which that service must check.
+scope | The set of permissions a client asks for in an OAuth request.
+ID token | A signed JWT from OpenID Connect that describes the signed-in user.
+algorithm confusion | An attack where a token names a different signing algorithm than the key expects, so the verifier can be tricked into trusting a forged signature.
+CSRF [cross-site request forgery] | An attack where another site makes the user's browser send a request the user did not intend.
+HttpOnly cookie [HttpOnly cookies] | A cookie that page scripts cannot read, which keeps a session or token out of reach of cross-site scripting.
+role | A named set of permissions that users or services are assigned to.
+permission | A specific action a user or service may take on a resource, such as reading or editing one record.
+change data capture [CDC] | Reading the log a database already writes and publishing each insert, update and delete as an event.
+logical decoding | PostgreSQL's feature that turns write-ahead log records into a readable stream of row changes for a client.
+binary log [binlog] | MySQL's log of every change to data, used for crash recovery and for replicas to follow the primary.
+replication slot | A PostgreSQL bookmark that stops the server discarding log a consumer has not read yet.
+initial snapshot [consistent snapshot] | A full read of a table at one point, taken before the change stream starts, so a consumer has a starting state.
+schema registry | A service that stores event schemas by id and rejects a new version that breaks the compatibility rule it enforces.
+writer schema | The schema that was used to encode the data, stored or sent alongside it.
+reader schema | The schema the consumer expects, used to resolve differences with the writer schema.
+backward compatibility [backward compatible] | A new consumer can read data written with the old schema.
+forward compatibility [forward compatible] | An old consumer can read data written with the new schema.
+full compatibility [full compatible] | Both backward and forward compatibility hold, so old and new readers and writers can be mixed.
+dual write | Saving to a database and publishing an event in separate calls, where one can succeed while the other fails.
