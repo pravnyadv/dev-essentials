@@ -409,3 +409,32 @@ RTO | Recovery Time Objective: the longest outage you accept before service is r
 unit cost | Total cost divided by what the service delivers, such as cost per million requests or per active user.
 utilization target | The share of a machine's capacity you plan to use at peak, such as 60 percent, so spikes and failures have room.
 warm standby | A recovery strategy that keeps a scaled-down but fully working copy of the system running in a second region.
+conditional update | A write that only applies if the row is still in the state you expect, for example UPDATE ... WHERE state = 'QUEUED'. If it changes 0 rows, someone else got there first.
+unique constraint [unique key, UNIQUE] | A database rule that rejects a second row with the same value in a column, so a duplicate fails at insert time instead of being caught by application code.
+chunk [chunks, chunking] | A passage of a document, often a few hundred tokens, that is embedded and searched on its own.
+golden set | A fixed list of test questions, each with the chunk that should answer it, run after every change to catch quality drops.
+recall at k [recall at 5] | The share of test questions whose correct chunk appears in the top k search results.
+upsert | Write a row, replacing the existing row with the same id if there is one.
+sibling [siblings] | One of several versions of a key kept side by side because neither write knew about the other. The client merges them.
+temperature | A model setting for how random its replies are. 0 gives nearly the same reply to the same input.
+max_tokens | A request setting that caps how many tokens the model may write in its reply.
+context window | The most text, counted in tokens, a model can read in one call.
+int8 [float32] | Ways to store one number in a vector: float32 uses 4 bytes, int8 uses 1 byte, so int8 is 4 times smaller with a small loss of accuracy.
+row-level security [RLS] | A database feature that hides rows from a query unless a policy allows the current user to see them.
+checkpoint [checkpoints] | In stream processing, a saved copy of a job's state plus the position it had reached in the input. After a crash the job restarts from the last checkpoint.
+sink [sinks] | Where a stream job writes its results, such as a database or a topic. A sink must be transactional or idempotent for exactly-once output.
+anycast | One IP address announced from several regions, so the network sends each user to the nearest healthy one with no cached DNS answer to wait out.
+control plane [data plane] | The part of a cloud that creates and changes resources (launch an instance, edit a DNS record). The data plane serves requests with what already exists and is built to higher availability.
+tombstone [tombstones] | A marker an LSM-tree writes for a delete. It hides the old value until compaction removes both.
+XA | A standard interface that lets a transaction manager run two-phase commit across databases and queues from different vendors.
+Paxos group [Paxos groups, Paxos] | A small set of replicas that agree on every write using Paxos, a consensus protocol related to Raft. Spanner stores data in them.
+hot set | The small share of items that gets most of the reads, such as the busiest 20 percent of links taking 80 percent of redirects.
+collector [collectors] | A server that receives events from many sources and writes them to storage.
+eval set [eval sets] | A fixed list of questions with known good answers that you run after every change to see whether quality moved.
+recall | The share of the relevant items that a search actually returns.
+content hash [content hashes] | A short fingerprint computed from a file's bytes, so identical content always gets the same name.
+namespace [namespaces] | A separate area, such as one user's folder tree, that has its own names and its own change log.
+nudge | A small signal to a client that something changed, so it fetches the new data itself.
+degraded mode | The reduced service you keep running while a part is down, such as showing a stale feed instead of an error.
+signpost [signposts, signposting] | To say the plan of your answer aloud, for example "first numbers, then the design, then failures".
+sampling | Keeping only a fraction of the data, such as 1 debug log line in every 100.
