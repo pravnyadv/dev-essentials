@@ -16,6 +16,7 @@ Everything runs in the browser. Progress is saved in `localStorage`. There is no
 cd site
 npm install
 npm run dev        # http://localhost:3000, regenerates content first
+npm run outline    # regenerate site/OUTLINE.md, the one-file index of every lesson; read it before opening lesson files
 npm run verify     # content, integrity checks, UI checks, lesson lint, production build
 npm start          # serve the static build from site/out
 ```
