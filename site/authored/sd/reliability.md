@@ -344,6 +344,9 @@ A new limiter reads counters from Redis on every request. Redis slows down and e
 ## When rate limiting is the wrong tool
 A limiter treats each client by its own rate, so it cannot see overall health. If the whole system is overloaded, you need [load shedding](/sd/docs/reliability/circuit-breakers) that looks at server state. A per-client limiter does little for traffic that cannot be spread out, such as a flash sale where every customer arrives at once. A token bucket with a larger capacity absorbs a short burst, but a sustained surge needs more capacity or a queue. A per-client limit also does not stop a large distributed attack where each source stays under the limit, so you add a limit on total load for the endpoint.
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#rate-limiting) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Limiting by IP address only, which blocks a whole office behind one shared address while a bot with thousands of addresses sails through. Key the limit on who is calling (an API key or user id) when you know it, and fall back to the IP address only for anonymous traffic.
 
@@ -802,7 +805,7 @@ The pillar's REL13-BP02 lists four strategies "in increasing order of cost and c
 | Warm standby | seconds | minutes | A scaled-down but working copy, always running |
 | Active-active | near zero | potentially zero | The full workload, serving traffic in several regions |
 
-The same page notes that point-in-time backups can bring backup-and-restore RPO down to about 5 minutes in some cases. The difference between pilot light and warm standby is that pilot light cannot take traffic until you take action, while warm standby handles traffic at reduced capacity at once.
+The same page notes that point-in-time backups (restorable to any chosen moment, not only the time a nightly copy ran) can bring backup-and-restore RPO down to about 5 minutes in some cases. The difference between pilot light and warm standby is that pilot light cannot take traffic until you take action, while warm standby handles traffic at reduced capacity at once.
 
 ```mermaid Four strategies, from cheapest and slowest to costliest and fastest
 flowchart LR
@@ -820,16 +823,16 @@ Pilot light and above copy data to the recovery region continuously. This copyin
 When two regions both accept writes, the same record can be changed in both at once. The reliability pillar says such conflicts "must be avoided or handled, which can be complex". The AWS DR whitepaper names three write designs:
 
 1. Write global: all writes go to one region, and another is promoted if it fails.
-2. Write local: each region takes writes, and a conflict is settled by a rule. DynamoDB global tables use last writer wins.
+2. Write local: each region takes writes, and a conflict is settled by a rule. DynamoDB global tables use last write wins.
 3. Write partitioned: each record has one home region, chosen by a key such as user id, so two regions never write the same record.
 
-Last writer wins is simple but drops one of the two writes. Per-region ownership avoids conflicts but a user's home region going down needs its own plan. See [consistency models](/sd/docs/distributed/consistency-models) for what readers see meanwhile.
+Last write wins is simple but drops one of the two writes. Per-region ownership avoids conflicts but a user's home region going down needs its own plan. See [consistency models](/sd/docs/distributed/consistency-models) for what readers see meanwhile.
 
 ## Moving traffic
-Traffic moves by DNS or by anycast. With DNS, a health check watches the primary and the DNS service stops returning its address. Route 53 health checks run every 10 or 30 seconds and declare failure after a number of consecutive failures you set. After that, clients still hold the old answer until its TTL (time to live, how long an answer may be cached) runs out (see [DNS and the life of a request](/sd/docs/foundations/dns-and-the-request-path)). The whitepaper says Global Accelerator avoids these DNS caching issues. It also advises caution with automatic failover: a false alarm costs availability and data, so many teams keep a person in the loop and script the steps so the manual start is "like the push of a button". It also says to use data plane operations rather than control plane ones during recovery, because the data plane is built to higher availability.
+Traffic moves by DNS or by anycast. With anycast, one IP address is announced from several regions and the network sends each user to the nearest healthy one, so there is no cached DNS answer to wait out. With DNS, a health check watches the primary and the DNS service stops returning its address. Route 53 health checks run every 10 or 30 seconds and declare failure after a number of consecutive failures you set. After that, clients still hold the old answer until its TTL (time to live, how long an answer may be cached) runs out (see [DNS and the life of a request](/sd/docs/foundations/dns-and-the-request-path)). The whitepaper says AWS Global Accelerator, an anycast service, avoids these DNS caching issues. It also advises caution with automatic failover: a false alarm costs availability and data, so many teams keep a person in the loop and script the steps so the manual start is "like the push of a button". The control plane is the part of a cloud that creates and changes resources (launch an instance, edit a DNS record). The data plane serves requests with what already exists. The whitepaper says to use data plane operations rather than control plane ones during recovery, because the data plane is built to higher availability.
 
 ## Drills and failback
-A plan that was never run fails at the first surprise. Test the full failover on a schedule, including restoring from backup. Also plan failback, which means returning to the primary region after the disaster. The hard part is re-synchronizing data: the recovery region now holds the newest writes, so the old primary must become a replica of it. Some teams make the recovery region the new primary instead.
+A plan that was never run fails at the first surprise. Drill the full failover on a schedule, including restoring from backup. Also plan failback: returning to the primary region after the disaster. The hard part is re-synchronizing data: the recovery region now holds the newest writes, so the old primary must become a replica of it. Some teams make the recovery region the new primary instead.
 
 ## Split brain
 If the old primary comes back and still believes it is the leader, two regions accept writes and the data diverges. This is the same split brain as in [replication](/sd/docs/data/replication). Fence the old primary (cut its network or storage access) and let only one controller decide who is primary.
@@ -838,22 +841,22 @@ If the old primary comes back and still believes it is the leader, two regions a
 Assume a booking service with an RPO of 5 minutes and an RTO of 15 minutes. Assume the primary region costs 100 units a month: 60 for compute, 30 for the database, 10 for storage and network.
 
 1. Backup and restore: RTO is 24 hours or less. Fails the 15 minute RTO.
-2. Pilot light: RTO is tens of minutes. Borderline, since 15 minutes is below what "tens" suggests.
+2. Pilot light: same steps as warm standby below, except application servers must be launched first. Assume 15 minutes instead of 5 for that: 1.5 + 3 + 4 + 15 + 1 = 24.5 minutes. That misses 15, so pilot light is out.
 3. Warm standby: RTO is minutes, RPO is seconds. Fits both.
 4. Active-active: fits, but is more than the targets need.
 
 Cost multiples, all assumed. Backup storage only: 3 units, total 103, so 1.03 times. Pilot light: database copy 30 and replication 5, total 135, so 1.35 times. Warm standby: database copy 30, compute at 25 percent of 60 is 15, replication 5, so 50 extra, total 150, 1.5 times. Active-active: a second full region of 100 plus 10 for data transfer, total 210, 2.1 times.
 
-Check the RTO of warm standby with assumed steps: health check 30 s interval, 3 failures, 1.5 min. Human decision 3 min. Replica promotion "a few minutes" in the whitepaper, assume 4 min. Scale up 5 min. DNS TTL 60 s, 1 min. Total: 1.5 + 3 + 4 + 5 + 1 = 14.5 minutes. That is inside 15 but with 30 seconds spare, so the drill must prove it. For RPO, alarm when lag passes 60 s, well under 5 minutes. Choice: warm standby at about 1.5 times the cost.
+Check warm standby's RTO with assumed steps: health check 30 s interval, 3 failures, 1.5 min. Human decision 3 min. Replica promotion "a few minutes" in the whitepaper, assume 4 min. Scale up 5 min. DNS TTL 60 s, 1 min. Total: 1.5 + 3 + 4 + 5 + 1 = 14.5 minutes. That is inside 15 but with 30 seconds spare, so the drill must prove it. For RPO, alarm when lag passes 60 s, well under 5 minutes. Choice: warm standby at about 1.5 times the cost.
 
 ## What goes wrong
 The standby region has too little quota, so the scale-up fails. Config or secrets exist only in the primary. The runbook relies on a control plane call that is down in the outage.
 
 ## When it is the wrong tool
-If the data is cheap to recreate or a day of downtime is acceptable, backups to another region are enough. The Well-Architected page also says multi-AZ in one region protects against data centre loss. Multi-region adds cost every month for a risk that may not match your business. See [availability and redundancy](/sd/docs/reliability/availability-and-redundancy).
+If the data is cheap to recreate or a day of downtime is acceptable, backups to another region are enough. The Well-Architected page also says multi-AZ in one region protects against data centre loss. Multi-region adds monthly cost for a risk your business may not have. See [availability and redundancy](/sd/docs/reliability/availability-and-redundancy).
 
 ## Common mistake
-Choosing "active-active" because it sounds safest, without writing an RPO and RTO first. It is the most complex option, and conflict handling is hard to add later.
+Choosing active-active because it sounds safest, without writing an RPO and RTO first.
 
 ```resources
 docs | REL13-BP01 Define recovery objectives for downtime and data loss | https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html | AWS Well-Architected | Defines RTO and RPO and lists the anti-patterns of arbitrary or unrealistic objectives.
@@ -866,12 +869,12 @@ docs | Active-active and active-passive failover | https://docs.aws.amazon.com/R
 ```quiz
 A service has an RPO of 5 minutes and replicas run 40 seconds behind. Does it meet the RPO? | No, since any lag breaks the RPO ; Yes, as 40 seconds is under 5 minutes ; Only if replication is synchronous | 1 | Async lag is the data at risk. 40 seconds of lag means at most 40 seconds of writes lost, inside 5 minutes.
 Which strategy has an RTO of tens of minutes and keeps only data stores running? | Warm standby with a scaled copy ; Backup and restore only ; Pilot light | 2 | Pilot light keeps replicated data stores on and deploys application servers only at failover.
-Two regions both take writes and last writer wins. What is the cost? | One of two concurrent writes is dropped ; Every read becomes slower than before ; Writes must go to one region only | 0 | Last writer wins picks one value for a conflicting record, so the other update is lost.
-After DNS failover, some users still hit the dead region. Why? | The standby region has no data ; Cached answers last until their TTL runs out ; Health checks run only once per day | 1 | Resolvers and clients keep the old address until the time to live ends, which adds to the RTO.
+Two regions both take writes and last write wins. What is the cost? | One of two concurrent writes is dropped ; Reads must wait for both regions to agree ; Writes must go to one region only | 0 | Last writer wins picks one value for a conflicting record, so the other update is lost.
+Failover finished, and minutes later some users still hit the dead region. Why? | The standby has not finished promoting its database ; Cached answers last until their TTL runs out ; Health checks declare failure after several misses | 1 | Resolvers and clients keep the old address until the time to live ends, which adds to the RTO.
 ```
 
 ```story
-A retailer picks active-active across two regions because it sounds safest. Two customers edit the same address from different regions in the same second, and last writer wins quietly drops one edit. The team moves to write partitioned by customer id, so each customer has one home region. During the next drill they find the standby region cannot scale because its instance quota is too low, and they fix it before a real outage.
+A retailer picks active-active across two regions because it sounds safest. Two customers edit the same address from different regions in the same second, and last write wins quietly drops one edit. The team moves to write partitioned by customer id, so each customer has one home region. During the next drill they fail one region out and find the other cannot absorb its traffic because its instance quota is too low. They raise it before a real outage.
 ```
 
 ```interview
@@ -905,16 +908,16 @@ The loop is the same as [back-of-the-envelope estimates](/sd/docs/foundations/ba
 Running machines at 100 percent leaves no room for a spike, a failed neighbour or a slow deploy, and queues grow sharply near full load. Teams pick a target utilization, such as 60 percent at peak, and size to it. The right number depends on how fast you can add capacity: slow to add means a lower target. Pick it from your own load tests.
 
 ## Autoscaling and reserved capacity
-Autoscaling adds and removes instances as load changes, so you pay for what you use. It takes time to react, and scale-up can fail if quota or capacity is missing. Reserved or committed capacity is a discount for promising to pay for a baseline over a period. A common mix is to commit to the load that is always there and autoscale the rest. The Cost Optimization pillar groups this under selecting the best pricing model and managing demand and supply resources.
+Autoscaling adds and removes instances as load changes, so you pay for what you use. It takes time to react, and scale-up can fail if quota or capacity is missing. Reserved or committed capacity is a discount for promising to pay for a baseline over a period. A common mix is to commit to the load that is always there and autoscale the rest. The AWS Well-Architected Framework (AWS's published design guidance) splits advice into pillars, one per quality such as reliability or cost. Its Cost Optimization pillar groups this under selecting the best pricing model and managing demand and supply resources.
 
 ## The big cost levers
 Compute is the visible line. The surprises are elsewhere.
 
 - Egress is data leaving the provider's network to the internet. It is charged per GB and often becomes the largest line for a service that returns large responses. Compression, caching and a CDN reduce it.
 - Cross-AZ and cross-region traffic is charged between zones and regions, so chatty services in different zones add up. The pillar has a best practice, "Plan for data transfer", for this reason.
-- Storage tiers: data not read often can sit in a cheaper, slower tier.
+- Storage tiers: older, rarely read data can sit in a cheaper, slower class of storage.
 - Over-provisioned databases: a database sized for last year's peak runs 24 hours a day.
-- Log volume: logs are billed on ingest and storage. Logging every request at full detail costs real money.
+- Log volume: logs are billed on ingest (when they are received) and storage. Logging every request at full detail costs real money.
 
 ## Unit cost
 A monthly total tells you little. Divide it by what the service delivers, such as cost per million requests or per active user, and you can compare months, features and designs. If total cost doubles while users triple, unit cost fell and the system is healthy. If both double, nothing improved. The pillar's goal is "the best ratio between cost and business value", not the lowest bill.
@@ -941,7 +944,7 @@ Traffic per month.
 5. Seconds: 30 times 24 times 3,600 = 2,592,000.
 6. Requests: 100 times 2,592,000 = 259.2 million.
 
-Cost. Assume 730 hours in a month (the traffic figures use a 30-day month, a 1.6 percent difference we ignore).
+Cost. Assume 730 hours in a month (the traffic figures use a 30-day month, 720 hours, a 1.4 percent difference we ignore).
 
 | Line | Quantity and assumed price | Monthly |
 | --- | --- | --- |
@@ -952,19 +955,19 @@ Cost. Assume 730 hours in a month (the traffic figures use a 30-day month, a 1.6
 | Logs | 259.2 million x 1 KB = 259.2 GB at $0.50 per GB | $129.60 |
 | Total | | $1,251.32 |
 
-Recompute the sum: 438 + 219 = 657, plus 50 = 707, plus 414.72 = 1,121.72, plus 129.60 = 1,251.32. Unit cost: 1,251.32 / 259.2 million requests = about $4.83 per million requests.
+The sum is 438 + 219 + 50 + 414.72 + 129.60 = 1,251.32. Unit cost: 1,251.32 / 259.2 million requests = about $4.83 per million requests.
 
 Egress is almost as large as compute and is the line one change can cut most, so test that lever. If compression and caching cut response bytes in half, egress is 5,184 / 2 = 2,592 GB, which is $207.36. That saves 414.72 minus 207.36 = $207.36. The new total is 1,251.32 minus 207.36 = $1,043.96, and the unit cost is about $4.03.
 
-Headroom over time. With all six instances healthy, the 60 percent target carries 6 x 60 = 360 requests per second at peak. If one fails, the other five carry 300, which is already today's peak, so the spare protects you only until growth starts. Assume peak grows 10 percent a month. After 1 month: 330. After 2 months: 363, which passes 360. So the seventh instance is needed within 2 months. If buying or approving capacity takes one month, order it in month 1.
+Headroom over time. The spare exists so the service stays under the 60 percent target with one instance down. Five instances carry 300 at target, which is already today's peak. Assume peak grows 10 percent a month: 330 after 1 month, so the spare is used up by month 1. Six healthy instances carry 6 x 60 = 360, and 363 after 2 months passes that too. To keep the rule, the seventh instance should be running by month 1. If approval takes a month, ask now.
 
-A commitment. Assume baseline average load needs 100 / 60 = about 2 instances. If a one-year commitment is assumed to give 30 percent off, those two cost 2 x 73 x 0.7 = $102.20 instead of $146.00, saving $43.80 a month, and the other 4 stay on demand.
+A commitment. Assume baseline average load needs 100 / 60 = about 2 instances. If a one-year commitment is assumed to give 30 percent off, those two cost 2 x 73 x 0.7 = $102.20 instead of $146.00, saving $43.80 a month, and the other 4 stay on demand (paid by the hour with no commitment).
 
 ## What goes wrong
-Forecasts that assume today's growth continues miss a launch or a viral event. Autoscaling that reacts in minutes cannot absorb a spike that lasts seconds. A committed baseline gets stranded when the service shrinks. A debug log level left on in production multiplies log cost.
+Forecasts that assume today's growth continues miss a launch or a viral event. Autoscaling that reacts in minutes cannot absorb a spike that lasts seconds. A committed baseline gets stranded when the service shrinks: you still pay for it after you stop needing it. A debug log level left on in production multiplies log cost.
 
 ## When it is the wrong tool
-Detailed planning is wasted on a prototype or a service that costs less than an engineer's day. There, set a budget alert and move on. Precise forecasts also fail for spiky, unpredictable traffic. There, build headroom and fast scaling rather than a better forecast.
+Detailed planning is wasted on a prototype or a service that costs less than an engineer's day: set a budget alert and move on. For spiky, unpredictable traffic, build headroom and fast scaling rather than a better forecast.
 
 ## Common mistake
 Sizing for average load. Average here is 100 requests per second, which needs 2 instances, while the peak of 300 needs 5 and a spare. Size for the peak at the utilization target, then look at how much of the day you pay for the idle part.
@@ -978,7 +981,7 @@ docs | AWS Well-Architected Framework | https://docs.aws.amazon.com/wellarchitec
 A service handles 100 requests per second per instance and the utilization target is 60 percent. Peak is 300. How many instances before spares? | 3, since 300 / 100 is exact ; 5, since each takes 60 at target ; 6, since a spare is always added | 1 | 300 / 60 = 5 instances. A spare for one failure would bring it to 6.
 Total cost doubles and users triple. What happened to unit cost? | It fell, since cost per user went down ; It doubled along with the total cost ; It rose as users used more of it | 0 | Cost per user went from 1 to 2/3, so each user is cheaper to serve.
 Which line is most often a surprise on a service that returns large responses? | Fixed storage charges for stored data ; The monthly fee on the instance type ; Egress, billed per GB sent out | 2 | Data leaving the network is billed per GB, so large responses at high volume make it the biggest line.
-Peak is 300 and grows 10 percent a month, capacity is 360. When is it exceeded? | After about 2 months, at 363 ; After 6 months of steady growth ; Never, since 360 is above 300 | 0 | 300 x 1.1 = 330, then 330 x 1.1 = 363, which is over 360.
+Peak is 300 and grows 10 percent a month. With all six instances healthy, the target carries 360. When is it exceeded? | After about 2 months, at 363 ; After 6 months of steady growth ; Never, since 360 is above 300 | 0 | 300 x 1.1 = 330, then 330 x 1.1 = 363, which is over 360.
 ```
 
 ```story

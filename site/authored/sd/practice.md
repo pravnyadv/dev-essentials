@@ -106,6 +106,9 @@ Key decision | Measure, fix the worst bottleneck and repeat: separate tiers firs
 Main risk | Scaling up too slowly for a sudden spike, or adding machines that hide a slow query.
 ```
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#scaling-to-millions) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Adding machines before measuring, so the real bottleneck (a slow query, a single hot row) stays and the bill grows.
 
@@ -274,6 +277,9 @@ Key decision | An LRU cache (hash table plus doubly linked list) sharded across 
 Main risk | A hot entry expiring sends a herd of identical misses to the index, and resharding with hash mod N throws most of the cache away.
 ```
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#query-cache) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Forgetting to normalize the query before it becomes a key, so one search is stored as five different entries.
 
@@ -431,6 +437,9 @@ Key decision | Count in an hourly batch job and serve the top 100 products per c
 Main risk | A run that takes longer than the hour overlaps the next one, and readers see a half-written ranking.
 ```
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#sales-rank) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Ranking by total on the read path with `ORDER BY` over the whole transaction table for every request, instead of precomputing it.
 
@@ -585,6 +594,9 @@ Key decision | Person records sharded across servers with a lookup service, sear
 Main risk | A search that reaches an account with millions of friends floods the next ring and slows everyone who shares those servers.
 ```
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#social-graph) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Skipping the visited set. Friendship goes both ways, so A leads to B leads back to A, and the search loops forever.
 
@@ -732,6 +744,9 @@ Scale | The Primer's assumptions give 10 million users, 5 billion transactions a
 Key decision | A queue and worker pipeline with bank access through OAuth tokens, and a unique key per bank transaction so reruns do nothing.
 Main risk | Double counting after a retried job, and a leak of the stored bank tokens.
 ```
+
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#personal-finance) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
 
 ## Common mistake
 Storing money as floating-point numbers, where 0.1 plus 0.2 is not exactly 0.3, so totals drift by cents.

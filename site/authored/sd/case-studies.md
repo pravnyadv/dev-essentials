@@ -247,6 +247,9 @@ Key decision | Counter blocks encoded in base62 for keys, a memory cache and rea
 Main risk | One viral link expiring from the cache sends thousands of identical queries to the database at once.
 ```
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#url-shortener) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Using 301 and then wondering why click counts are far below the real traffic.
 
@@ -404,6 +407,9 @@ Scale | The Primer's assumptions give about 6,000 posts, 60,000 fan-out deliveri
 Key decision | Fan out on write into cached id lists for normal accounts, and merge celebrity posts at read time.
 Main risk | A cold or lost cache makes millions of timelines rebuild from SQL at once, and one celebrity post can clog the fan-out queue.
 ```
+
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#news-feed) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
 
 ## Common mistake
 Choosing fan-out on write for everyone and forgetting that one account with ten million followers turns a single post into ten million writes.
@@ -563,6 +569,9 @@ Key decision | Persistent WebSocket connections with a session store for routing
 Main risk | A restart of connection servers makes every client reconnect at once and overloads the servers and database that remain.
 ```
 
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#chat-system) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
+
 ## Common mistake
 Delivering to the recipient first and saving the message later, so a crash between the two loses it.
 
@@ -702,6 +711,9 @@ Scale | The Primer's assumptions give 1 billion links refreshed weekly, 4 billio
 Key decision | A frontier with a priority layer feeding per-host queues, a Bloom filter for seen URLs and content signatures for duplicate pages.
 Main risk | A crawler trap, such as an endless calendar, burns the crawl budget on one site and gets the crawler blocked.
 ```
+
+## Practice the follow-ups
+Interviewers rarely stop at the first design. The [follow-up questions for this design](/sd/docs/interview-kit/design-follow-ups#web-crawler) test scale, failure and trade-offs, each with a short model answer. Try them out loud before you read the answers.
 
 ## Common mistake
 Checking only URL duplicates and ignoring content duplicates, so mirrors and session-id pages fill the index.

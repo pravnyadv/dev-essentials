@@ -1,10 +1,10 @@
 # notification-system | Design a Notification System | 3 | 15
-A notification system sends push messages, SMS and email to users on behalf of other services, through third-party providers. The hard parts are not the sending. They are respecting each user's preferences, never sending the same message twice, keeping a marketing campaign from delaying a login code, and surviving a provider that fails.
+A notification system sends push messages, SMS and email to users on behalf of other services, through third-party providers. The hard parts are not the sending. They are respecting each user's preferences, keeping duplicates rare, keeping a marketing campaign from delaying a login code, and surviving a provider that fails.
 
 ## Use cases and constraints
-In scope: other services ask us to notify a user from a template ("order shipped"), we choose the channels the user allows, we respect quiet hours (a window, such as 22:00 to 07:00 local time, when non-urgent messages wait), we send through external providers, and we record what happened to each message. Out of scope: an in-app inbox, building our own SMTP or phone-network gateways, and click analytics.
+In scope: other services ask us to notify a user from a template ("order shipped"), we choose the channels the user allows, we respect quiet hours (a window, such as 22:00 to 07:00 local time, when non-urgent messages wait), we send through external providers, and we record what happened to each message. Out of scope: an in-app inbox, running our own email servers (SMTP is the protocol email servers use) or phone-network gateways, and click analytics.
 
-Constraints: a login code (an OTP, one-time password) must arrive in seconds. A marketing message may arrive an hour late. A message must not go out twice. A provider outage must not lose messages. Providers cap how fast we may send, and SMS costs money per message.
+Constraints: a login code (an OTP, one-time password) must arrive in seconds. A marketing message may arrive an hour late. A message should almost never go out twice. A provider outage must not lose messages. Providers cap how fast we may send, and SMS costs money per message.
 
 ## Estimates
 All numbers are assumptions.
@@ -25,15 +25,15 @@ POST /v1/notifications   { user_id, template: "order_shipped", data: {...},
                            priority: "high|normal|low", idempotency_key: "order-881:shipped" }
                          -> 202 Accepted { id }
 GET  /v1/notifications/{id}   -> per-channel delivery states
-POST /provider-callbacks/{provider}   (delivery receipts and bounces)
+POST /provider-callbacks/{provider}   (delivery receipts and bounces, which report an invalid address or a full mailbox)
 ```
 
-Tables: `notifications (id, user_id, template, priority, idempotency_key UNIQUE, expires_at)`, `deliveries (notification_id, channel, provider, state, attempts, provider_msg_id, UNIQUE (notification_id, channel))`, `preferences (user_id, channel, enabled, quiet_start, quiet_end, timezone)`, `devices (user_id, device_token, platform)` and `outbox`. A device token is the address a push provider gives an app install. The unique constraints do the deduplication, as in [delivery guarantees](/sd/docs/async/delivery-guarantees).
+Tables: `notifications (id, user_id, template, priority, idempotency_key UNIQUE, expires_at)`, `deliveries (notification_id, channel, provider, state, attempts, provider_msg_id, UNIQUE (notification_id, channel))`, `preferences (user_id, channel, enabled, quiet_start, quiet_end, timezone)`, `devices (user_id, device_token, platform)` and `outbox`. A device token is the address a push provider gives an app install. A unique constraint is a database rule that rejects a second row with the same value, so a duplicate insert fails. These constraints do the deduplication, as in [delivery guarantees](/sd/docs/async/delivery-guarantees). A delivery moves through the states QUEUED, SENDING, SENT, then DELIVERED or FAILED when the provider's receipt arrives.
 
 ## High level design
 1. A caller posts a request. In one transaction we insert the `notifications` row (a repeated idempotency key hits the unique constraint and returns the first result) and an outbox row, using the [outbox pattern](/sd/docs/async/delivery-guarantees).
-2. A relay publishes outbox rows to a planner queue.
-3. The planner loads preferences, drops disabled channels, renders the template in the user's language, and either enqueues one message per channel or schedules it for the end of quiet hours.
+2. A relay (a small process that reads new outbox rows and publishes them to the queue) publishes outbox rows to a planner queue.
+3. The planner, a service that decides what to send to this user and when, loads preferences, drops disabled channels, renders the template in the user's language, and either enqueues the message or schedules it for the end of quiet hours. Most notifications go out on one channel, the first the user allows in the order push, email, SMS, and a high-priority message that is not acknowledged falls back to the next. A security alert may use several channels at once. Each channel send is one row in `deliveries`.
 4. Each channel has a [priority queue](/sd/docs/cloud-messaging/priority-and-ordering) with high, normal and low lanes. Channel workers [compete for messages](/sd/docs/cloud-messaging/competing-consumers), check the per-user limit, and call the provider with a timeout.
 5. Provider receipts arrive on the callback endpoint and move the delivery state.
 
@@ -54,11 +54,11 @@ flowchart TD
 Check preferences before anything is queued, so a disabled channel costs nothing. Quiet hours are evaluated in the user's time zone, so store the zone, not an offset (offsets change with daylight saving). Security and OTP messages ignore quiet hours. Templates live in a store keyed by name, channel and language, so a service sends `order_shipped` plus data and never builds message text. A missing language falls back to a default.
 
 ## Retry, dedupe and failover
-Provider errors fall into two kinds. Transient ones (a timeout, a 5xx, a 429 from the provider) are retried. Permanent ones (an invalid device token, an unsubscribed address) are not: mark the device token dead and stop. Retries use [exponential backoff with jitter](/sd/docs/reliability/timeouts-and-retries): wait a random time between 0 and the smaller of a cap and base times 2 to the power of the attempt. We assume base 1 second, cap 60 seconds and 5 attempts: base 1 second doubling gives waits up to about 1, 2, 4, 8 and 16 seconds, so the 60-second cap does not bind here. AWS describes why the random part matters: without it, every failed client retries at the same moment. A message past its `expires_at` is dropped, since a code that arrives after it expired is noise.
+Provider errors fall into two kinds. Transient ones (a timeout, a 5xx, which is a server error on their side, or a 429 from the provider) are retried. Permanent ones (an invalid device token, an unsubscribed address) are not: mark the device token dead and stop. Retries use [exponential backoff with jitter](/sd/docs/reliability/timeouts-and-retries): wait a random time between 0 and the smaller of a cap and base times 2 to the power of the attempt. We assume base 1 second, cap 60 seconds and 5 attempts: base 1 second doubling gives waits up to about 1, 2, 4, 8 and 16 seconds, so the 60-second cap does not bind here. AWS describes why the random part matters: without it, every failed client retries at the same moment. A message past its `expires_at` is dropped, since a code that arrives after it expired is noise.
 
-The same message can reach a worker twice (a lost ack, a redelivery). The worker claims it with a conditional update, `state = QUEUED to SENDING`, and drops it if the row is already past QUEUED. One gap remains: the worker calls the provider, then crashes before writing SENT. The retry sends again. If the provider accepts our delivery id as its own idempotency key, pass it. If not, accept a rare duplicate rather than a lost message.
+The same message can reach a worker twice (a lost ack, a redelivery). The worker claims it with a conditional update, a write that only applies if the row is still in the expected state: `UPDATE deliveries SET state='SENDING' WHERE id=:id AND state='QUEUED'`. If it changes 0 rows, another worker has the message, so this one drops it. One gap remains: the worker calls the provider, then crashes before writing SENT. The retry sends again. If the provider accepts our delivery id as its own idempotency key, pass it. If not, accept a rare duplicate rather than a lost message.
 
-Failover applies to SMS and email, where several vendors exist. Push to an iPhone goes through Apple's APNs and to Android through Google's FCM, so there is no second provider for the same device. A [circuit breaker](/sd/docs/reliability/circuit-breakers) per provider opens when most calls fail, and new messages go to provider B. Failover has a cost: if A timed out after actually sending, B sends a second SMS.
+Failover applies to SMS and email, where several vendors exist. Push to an iPhone goes through Apple Push Notification service (APNs) and to Android through Firebase Cloud Messaging (FCM), so there is no second provider for the same device. A [circuit breaker](/sd/docs/reliability/circuit-breakers) per provider opens when most calls fail, and new messages go to provider B. Failover has a cost: if A timed out after actually sending, B sends a second SMS.
 
 Per-user limits stop a bug or a campaign from flooding one person: for example at most 3 marketing messages a day and 10 messages of any kind an hour. The counters are the same token bucket as in [rate limiting](/sd/docs/reliability/rate-limiting). A separate outbound limit per provider honours their cap.
 
@@ -117,7 +117,7 @@ docs | Firebase Cloud Messaging | https://firebase.google.com/docs/cloud-messagi
 
 ```quiz
 A login code and a 10 million message campaign share one queue. What goes wrong? | The code waits behind the campaign for minutes ; The whole campaign is rejected outright by the SMS provider ; The same code is sent twice to the user by mistake | 0 | One plain queue serves messages in arrival order, so urgent work waits behind bulk work. Separate lanes fix it.
-A worker calls an SMS provider, which times out, and the retry reaches the user too. Which design reduces this duplicate? | Retry at once with no delay between the attempts at all ; Pass our delivery id as the provider's idempotency key ; Delete the saved delivery row before every single retry attempt | 1 | The timeout hides whether the send happened. An idempotency key lets the provider recognise the repeat and skip it.
+A worker calls an SMS provider, which times out, and the retry reaches the user too. Which design reduces this duplicate? | Retry with a longer exponential backoff ; Pass our delivery id as the provider's idempotency key ; Wait for the provider's receipt before every retry | 1 | The timeout hides whether the send happened. An idempotency key lets the provider recognise the repeat and skip it.
 A user in UTC+5:30 has quiet hours from 22:00 to 07:00. A normal message is ready at 17:00 UTC. When does it go out? | At 17:00 UTC, because the user is awake ; At 07:00 UTC the next day ; At 01:30 UTC the next day | 2 | 17:00 UTC is 22:30 local, inside quiet hours. 07:00 local is 01:30 UTC.
 ```
 
@@ -179,13 +179,13 @@ flowchart LR
 ## The prefix index
 Three ways to answer "which queries start with this prefix, best first".
 
-A trie (a prefix tree, one node per character) finds a prefix by walking one node per typed character. Storing the top 10 at every node makes the answer immediate. It shares storage between prefixes, but a pointer-heavy tree uses more memory per entry than flat data.
+A trie (a prefix tree, one node per character) finds a prefix by walking one node per typed character. Storing the top 10 at every node makes the answer immediate. It shares storage between prefixes, but each node stores links (pointers) to its children, which costs more memory per entry than flat data.
 
 A map from prefix to its top-k list (the 10 best) needs one hash lookup and is trivial to ship as a file. It stores every prefix separately, which is fine at 6 GB.
 
-A sorted list of queries searched by binary search finds the range for a prefix quickly, but ranking the whole range at request time is slow for short prefixes, since "a" matches millions of queries. So we precompute.
+A sorted list of queries searched by binary search (repeatedly halving the range, like finding a word in a dictionary) finds the range for a prefix quickly, but ranking the whole range at request time is slow for short prefixes, since "a" matches millions of queries. So we precompute.
 
-We choose the map. It is immutable once built, which means no locks, and replacing it is one pointer swap.
+We choose the map. It is immutable (never changed after it is built), so readers never wait on a writer and need no locks. A new index is built on the side, and the service switches to it by changing one reference in a single step.
 
 ## Ranking and the update pipeline
 Each night a batch job counts queries over the last 7 days and writes the top 10 for each stored prefix. Rare queries are dropped, which keeps the index small (the 20 million prefixes assume this). Every few minutes a stream counter counts queries in the last 10 minutes and publishes a small overlay of rising terms.
@@ -195,10 +195,10 @@ At request time the service merges both lists. Our rule: a term's score is the l
 Filtering offensive terms happens twice. The build job drops blocklisted terms. The service also checks every suggestion against a small live blocklist, so a newly found bad term disappears in minutes without waiting for a rebuild. Google publishes the kinds of predictions it removes (dangerous, hateful and explicit content, among others), a useful checklist for what to block.
 
 ## Caching and the client
-A suggestion for "net" is the same for everyone, so it is cacheable. The response carries `Cache-Control: public, max-age=300`, and the CDN serves repeats. The client helps too. Debounce means waiting until the user pauses for about 150 ms (assumed) before sending, so typing "netflix" quickly sends one request, not seven. The client also keeps answers by prefix in memory, so backspacing costs nothing, and cancels a request that a newer keystroke makes obsolete. Prefixes of one or two characters are few (36 for one character), so they can be cached for hours or shipped inside the app.
+A suggestion for "net" is the same for everyone, so it is cacheable. The response carries `Cache-Control: public, max-age=300`, and the CDN serves repeats. The client helps too. Debounce means waiting until the user pauses for about 150 ms (assumed) before sending, so typing "netflix" quickly sends one request, not seven. The client also keeps answers by prefix in memory, so backspacing costs nothing, and cancels a request that a newer keystroke makes obsolete. Prefixes of one or two characters are few (26 letters plus 10 digits is 36 for one character, about 1,300 for two), so they can be cached for hours or shipped inside the app.
 
 ## Sharding by prefix
-All suggestions for a prefix live on one shard, so a request touches one machine. Both a hash and a range do that, since a request looks up one exact prefix. We choose ranges: related prefixes sit together, which keeps the routing table small and makes a rebuild or a cache warm local to one shard. Characters are not evenly used, so "th" gets far more traffic than "zq". Choose range boundaries from the logs so each shard gets about the same traffic, and keep a small routing table that clients or the service consult. A shard has replicas, and the routing table moves a range if it grows hot.
+All suggestions for a prefix live on one shard, so a request touches one machine. Both a hash and a range do that, since a request looks up one exact prefix. We choose ranges. As a user types n, ne, net, each keystroke is a different prefix. With a hash those requests scatter across shards. With ranges they usually hit the same shard, so one warm cache serves the whole typing session. The cost is a routing table (a list such as "a to c on shard 1") that hash sharding would not need. Characters are not evenly used, so "th" gets far more traffic than "zq". Choose range boundaries from the logs so each shard gets about the same traffic, and keep a small routing table that clients or the service consult. A shard has replicas, and the routing table moves a range if it grows hot.
 
 ## A worked example: a breaking term
 For the prefix "wor", the nightly job has 7-day counts. We convert to an hourly rate by dividing by 168 hours.
@@ -223,10 +223,10 @@ At 10 times the traffic, the CDN and replicas absorb it, since the data is read-
 | --- | --- | --- | --- |
 | Trie with top-k at each node | Shares prefixes, immediate answer | Pointer-heavy, harder to ship and swap | Memory is tight |
 | Prefix map of top-k lists (chosen) | One lookup, a file to ship, atomic swap | Stores every prefix | Index fits in memory |
-| Query the search database with LIKE 'net%' | No new system | Slow at volume, ranks at request time | A small site |
+| Query the database with `LIKE 'net%'` (starts with net) | No new system | Slow at volume, ranks at request time | A small site |
 | Search engine completion suggester | Built in | Ranking and trending are yours to bolt on, more to run | You already run the engine |
 
-Elasticsearch documents a completion suggester built for search-as-you-type, which is a reasonable start for a small system.
+Elasticsearch, a popular search engine, documents a completion suggester built for search-as-you-type, which is a reasonable start for a small system.
 
 ## Follow-up questions
 1. What changes at 10 times the traffic? The CDN hit rate matters most. I would raise the cache time for short prefixes, add replicas of the index, and keep the data read-only so replicas need no coordination.
@@ -253,7 +253,7 @@ docs | Cache-Control | https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers
 ```
 
 ```quiz
-Why precompute the top 10 for each prefix instead of ranking on request? | Ranking all matches is slow for short prefixes ; Databases cannot filter any text by prefix at all ; The CDN outright refuses to cache computed answers | 0 | A short prefix such as "a" matches millions of queries, so ranking them on every keystroke cannot meet a 100 ms budget.
+Why precompute the top 10 for each prefix instead of ranking on request? | Ranking all matches is slow for short prefixes ; A CDN cannot cache a ranked list ; A trie cannot hold more than a few million entries | 0 | A short prefix such as "a" matches millions of queries, so ranking them on every keystroke cannot meet a 100 ms budget.
 A client types "netflix" in one quick burst. With a 150 ms debounce, how many requests does it send? | One request per letter typed ; None until the user presses Enter ; About one, after the pause | 2 | Debounce waits until typing pauses, then sends one request for the current text.
 A term has a 7-day rate of 400 an hour and 1,200 searches in the last 10 minutes. What is its recent rate per hour? | 1,200 times 6, which is 7,200 ; 1,200 divided by 6, which is 200 ; 1,200 times 60, which is 72,000 | 0 | There are six 10-minute periods in an hour, so multiply by 6.
 ```
@@ -264,7 +264,7 @@ At 9 pm a celebrity announces a surprise album. Searches for the name jump from 
 
 ```interview
 Why store the top suggestions for each prefix instead of searching live | A short prefix like "a" matches millions of queries, so ranking them at request time would blow a 100 ms budget. I rank offline and store the top 10 for each prefix, so a request is one lookup in memory. The cost is some staleness, which I cover with a small trending overlay. The index is only about 6 GB in my estimate, so it fits in memory.
-How do you shard the index and why not by hash | I shard by prefix range so every suggestion for a prefix is on one machine and a request touches one shard. A hash would also hit one shard, since a request is one exact prefix, but it scatters related prefixes; a range keeps them together, which keeps the routing table small and a rebuild local to one shard. The cost is uneven traffic, since "th" is far busier than "zq", so I choose the range boundaries from the logs and keep a routing table I can change.
+How do you shard the index and why not by hash | I shard by prefix range so every suggestion for a prefix is on one machine and a request touches one shard. A hash would also hit one shard, since a request is one exact prefix, but it scatters the prefixes typed one after another; a range keeps consecutive keystrokes on one shard, at the cost of a routing table. The other cost is uneven traffic, since "th" is far busier than "zq", so I choose the range boundaries from the logs and keep a routing table I can change.
 After a nightly build, many users get no suggestions. What do you do | I check the empty-response rate by build version and compare the new snapshot's prefix count with the old one. If the new file is much smaller, I roll back to the previous snapshot and clear the empty answers cached at the CDN. Then I add a validation step so a snapshot is only swapped in when its size and a set of known prefixes look right.
 ```
 
@@ -321,10 +321,12 @@ Algorithms in one line each (details in the concept lesson):
 | Sliding window counter | Two integers | Smoothed, approximate | You want smooth limits cheaply |
 | Token bucket | Tokens plus a timestamp | Allows a set burst | APIs where short bursts are normal |
 
+A fixed window counts requests in each clock minute and resets at :00. A client can send the full limit at 12:00:59 and again at 12:01:00, which is twice the limit in two seconds. A sliding window weighs the previous minute's count by how much of it still overlaps the last 60 seconds, which removes that jump.
+
 We choose the token bucket. It allows bursts and stores only two values.
 
 ## Counters in Redis
-Do not read, compute and write from the gateway: two nodes will read the same tokens and both allow. Redis documents a counter-based limiter that uses INCR with EXPIRE inside MULTI and EXEC, and notes that a version doing INCR and EXPIRE as separate calls can leak the key until the same client returns, if the client dies between them. For a token bucket, we need to read, refill and write as one step, so use a Lua script. Redis guarantees a script's atomic execution: while it runs, other activity waits.
+Do not read, compute and write from the gateway: two nodes will read the same tokens and both allow. Redis's own docs show the simple version: INCR adds 1 to a counter, EXPIRE makes the counter delete itself after some seconds, and MULTI/EXEC runs both commands as one unit. The docs note that doing INCR and EXPIRE as separate calls can leak the key until the same client returns, if the client dies between them. For a token bucket, we need to read, refill and write as one step, so use a Lua script. Redis guarantees a script's atomic execution: while it runs, other activity waits.
 
 ```lua
 -- KEYS[1] bucket key; ARGV[1] capacity, ARGV[2] refill per second, ARGV[3] cost
@@ -344,7 +346,7 @@ if not allowed then retry = math.ceil((cost - tokens) / rate) end
 return { allowed and 1 or 0, math.floor(tokens), retry }
 ```
 
-Points about it. A missing key means a full bucket, so the key can expire once the bucket would have refilled, which is cap divided by rate seconds. One key per call keeps the script safe on Redis Cluster, which wants every key a script touches passed in KEYS. The gateway calls it with EVALSHA and reloads the script if Redis answers that it is unknown, which happens after a restart or failover. Scripts can read the server clock with TIME in current Redis versions (check the version you run). Only the script's write effects are replicated, so non-deterministic commands are allowed.
+Points about it. A missing key means a full bucket, so the key can expire once the bucket would have refilled, which is cap divided by rate seconds. The gateway sends the script with EVALSHA (run a script Redis already stored, by its hash) and re-sends the full script if Redis replies that it does not know it, which happens after a restart or failover. Reading the clock with TIME inside the script gives every gateway the same clock (current Redis versions allow it; check yours). Use one key per call, so the script also works if Redis is split across several servers (Redis Cluster).
 
 ## Clock skew
 If each gateway node used its own clock to refill, two nodes 300 ms apart would disagree on how many tokens exist, and a fixed window would start at different instants. Taking the time from Redis TIME inside the script gives all nodes one clock. The refill uses `max(0, now - ts)` so a clock that steps backwards never removes tokens.
@@ -382,7 +384,7 @@ Rule: capacity 10, refill 5 tokens a second. Key `user:7` has no state, so it is
 4. After 2 quiet seconds the bucket would hold 10 tokens again (the cap). That is also how long the key lives (10 divided by 5 is 2 seconds), after which Redis drops it.
 
 ## What goes wrong: Redis slows down
-A latency spike on one primary raises every limiter call from 1 ms to 200 ms. Each gateway thread waits, the connection pool fills, and the whole API times out even though the backend is healthy. Symptoms: API latency tracks the limiter call latency, and the 429 rate is flat. Confirm by comparing gateway latency with Redis command latency. Fixes: the 5 ms timeout and a fail-open or local fallback, a circuit breaker around the limiter ([circuit breakers](/sd/docs/reliability/circuit-breakers)), and an alert on the fallback count. A rule written too low causes the opposite problem, a spike in 429s to paying customers, so roll rules out in a log-only mode first.
+A latency spike on one primary raises every limiter call from 1 ms to 200 ms. Each gateway thread waits, the connection pool fills, and the whole API times out even though the backend is healthy. Symptoms: API latency tracks the limiter call latency, and the 429 rate is flat. Confirm by comparing gateway latency with Redis command latency. Fixes: the 5 ms timeout and a fail-open or local fallback, a circuit breaker around the limiter ([circuit breakers](/sd/docs/reliability/circuit-breakers)), and an alert on the fallback count. A rule written too low causes the opposite problem, a spike in 429s to paying customers, so roll rules out in a log-only mode first (count what would be rejected but allow everything, then switch on rejecting).
 
 ## Scaling the design
 Each check touches one key, so counters spread by key hash across Redis primaries, and gateway nodes hold no shared state. The follow-up questions below cover ten times the load.
@@ -421,7 +423,7 @@ article | Scaling your API with rate limiters | https://stripe.com/blog/rate-lim
 ```
 
 ```quiz
-Why does the limiter use one Lua script instead of GET then SET from the gateway? | Lua is simply faster than any single Redis command call ; The script reads and writes as one atomic step ; Redis refuses to store hashes at all without loading a script | 1 | Two nodes using GET then SET can both read the last token and both allow. A script runs without other commands in between.
+Why does the limiter use one Lua script instead of GET then SET from the gateway? | Lua is simply faster than any single Redis command call ; The script reads and writes as one atomic step ; A script keeps counters for all keys in one place | 1 | Two nodes using GET then SET can both read the last token and both allow. A script runs without other commands in between.
 Rule: capacity 10, refill 5 a second. The bucket is empty. What Retry-After does the script return for one token? | 1 second, as 0.2 rounds up ; 0 seconds, as one token is nearly ready ; 5 seconds, as the refill rate is 5 | 0 | One token takes 1 divided by 5, which is 0.2 seconds, and the header is a whole number of seconds, rounded up.
 Three regions each admit up to 100 a second before syncing, with a global limit of 100. What is the worst overshoot? | 100 over the limit ; 200 over the limit ; 300 over the limit | 1 | 3 times 100 is 300 requests admitted, which is 200 more than the limit.
 ```
@@ -450,7 +452,7 @@ All numbers are assumptions.
 1. Volume: 10,000,000 payments a day.
 2. Average rate: 10,000,000 divided by 86,400 seconds is about 116 payments a second, call it 120.
 3. Peak at 10 times average: 1,200 payments a second.
-4. Ledger rows: 4 per payment (customer side, merchant side, fee, tax), so 10,000,000 times 4 is 40,000,000 rows a day.
+4. Ledger rows: 4 per payment (PSP receivable, merchant payable, fee, tax), so 10,000,000 times 4 is 40,000,000 rows a day.
 5. Ledger storage at 100 bytes a row: 40,000,000 times 100 is 4,000,000,000 bytes, which is 4 GB a day, and 4 GB times 365 is 1,460 GB, about 1.5 TB a year.
 6. Webhooks: 3 events per payment gives 30,000,000 a day, about 347 a second (30,000,000 divided by 86,400).
 7. Idempotency records kept for 24 hours at 500 bytes: 10,000,000 times 500 is 5 GB.
@@ -465,16 +467,16 @@ GET  /v1/payments/{id}
 POST /v1/payments/{id}/refunds   Idempotency-Key: <client uuid>
 ```
 
-Amounts are integers in the smallest unit (cents), never floats. `payment_token` comes from the PSP's hosted fields or SDK, so card numbers never touch our servers.
+Amounts are integers in the smallest unit (cents), never floats. `payment_token` comes from the PSP's code running in the customer's browser or app, so card numbers never touch our servers.
 
-Tables: `payments (id, merchant_id, amount_minor, currency, state, psp_ref)`, `idempotency_keys (key UNIQUE, request_hash, response)`, `ledger_entries (id, payment_id, account, amount_minor)` and `outbox (id, payload, sent)`.
+Tables: `payments (id, merchant_id, amount_minor, currency, state, psp_ref)`, `idempotency_keys (key UNIQUE, request_hash, response)`, `ledger_entries (id, payment_id, account, amount_minor)` and `outbox (id, payload, sent)`. In the ledger, `amount_minor` is signed: a debit is positive, a credit is negative, and the entries of one payment add up to 0.
 
 ## High level design
 1. The client sends the request with an idempotency key.
 2. In one transaction the service inserts the idempotency row and a `payments` row in state CREATED. A duplicate key fails the unique constraint.
 3. The service calls the PSP with a timeout, passing our payment id as the PSP's own idempotency key.
 4. The result (or a webhook later) moves the payment state, and a ledger write plus an outbox row commit in one transaction.
-5. A relay publishes outbox rows to a queue for the order service and notifications.
+5. A relay (a small process that reads new outbox rows and publishes them) sends them to a queue for the order service and notifications.
 
 ```mermaid The request is recorded before the PSP is called, and the ledger and outbox commit together
 flowchart TD
@@ -508,8 +510,9 @@ stateDiagram-v2
   Pending --> Unknown: timeout
   Unknown --> Succeeded: webhook or status check
   Unknown --> Failed: webhook or status check
-  Succeeded --> Refunded: refund done
+  Succeeded --> Refunded: refunds add up to the full amount
 ```
+A partial refund leaves the payment Succeeded and adds a refund record with its own ledger entries.
 Each transition is an `UPDATE ... WHERE state = the expected prior state`, so a late duplicate event cannot move a payment backwards. The move from Unknown to Succeeded or Failed starts from Unknown. Stripe's PaymentIntent lifecycle has a comparable shape (requires_payment_method, processing, succeeded, canceled).
 
 ## The unknown outcome
@@ -523,24 +526,24 @@ The PSP call times out after 10 seconds. Did the card get charged? You cannot te
 Webhooks are at-least-once and unordered. Stripe documents retries for up to three days with exponential backoff, no ordering guarantee and duplicate deliveries, and says to track event ids, verify the signature and return 2xx quickly before heavy work. So the handler verifies, stores the event id (unique), enqueues and answers 200.
 
 ## The double-entry ledger
-Every money movement writes entries that sum to zero: each entry is a debit or a credit on an account, and the debits equal the credits. Rows are never updated. A refund adds new entries.
+In double-entry bookkeeping every money movement is written as equal debits and credits across accounts, so the signed entries sum to zero. Rows are never updated. A refund adds new entries.
 
 ## Never store card numbers
 The customer's browser sends the card straight to the PSP, which returns a token. Our servers only see the token, so most of the card-data rules (PCI DSS) shrink. Stripe's security guide says handling raw card numbers can mean meeting more than 300 controls, and lets you store the card type, last four digits and expiry. Keep the token, last four and expiry, nothing else.
 
 ## A worked example
-Customer pays 100.00 USD. Assume the PSP fee is 3.00 and 1.00 of the price is tax. Amounts in cents.
+Customer pays 100.00 USD. Assume the PSP fee is 3.00 and 1.00 of the price is tax. Amounts in cents. The PSP now owes us the full 100.00 (a debit). We owe 96.00 to the merchant, keep 3.00 as fee income and owe 1.00 tax (three credits).
 
-1. Debit `psp_receivable` 10,000.
-2. Credit `merchant_payable` 9,600.
-3. Credit `fee_revenue` 300.
-4. Credit `tax_payable` 100.
-5. Check: debits 10,000, credits 9,600 plus 300 plus 100 is 10,000. The difference is 0.
+1. Debit `psp_receivable` +10,000.
+2. Credit `merchant_payable` -9,600.
+3. Credit `fee_revenue` -300.
+4. Credit `tax_payable` -100.
+5. Check: 10,000 minus 9,600 minus 300 minus 100 is 0.
 
 That is four rows for this payment, as in the estimate. The PSP call times out at step 3 of the flow above. State Unknown, no ledger rows yet. Two seconds later the webhook arrives with `succeeded`. The handler moves Unknown to Succeeded and writes the four rows in the same transaction as the outbox row. The client, retrying with the same key, gets the current state of that payment back: processing while the state is Unknown, Succeeded once the PSP result is known. The card is charged once.
 
 ## What goes wrong: the payment the PSP has and we do not
-Symptom: a customer complains of a charge and the merchant shows no order. Cause: the PSP charged, our timeout fired, and the code marked the payment Failed, then the webhook was dropped. Confirm with the reconciliation job. It compares our payments against the PSP's daily settlement file (the PSP's own list of what it charged and settled). On a sample day, assume 1,000,002 lines in the file against 1,000,000 succeeded payments on our side. Two PSP lines have no matching succeeded payment, and a query on `psp_ref` finds both marked Failed. Fix: move them to Succeeded with ledger entries, or refund them, and alert. Prevention: never mark Failed on a timeout.
+Symptom: a customer complains of a charge and the merchant shows no order. Cause: the PSP charged, our timeout fired, and the code marked the payment Failed, then the webhook was dropped. Confirm with the reconciliation job. It compares our payments against the PSP's daily settlement file (the PSP's own list of what it charged and settled). On a test day with 1,000,000 payments, assume the file has 1,000,002 lines against 1,000,000 succeeded payments on our side. Two PSP lines have no matching succeeded payment, and a query on `psp_ref` finds both marked Failed. Fix: move them to Succeeded with ledger entries, or refund them, and alert. Prevention: never mark Failed on a timeout.
 
 ## Scaling the design
 Partition payments by merchant id when one database is not enough ([sharding](/sd/docs/data/sharding)); the idempotency key and ledger rows for a payment live on the same shard so the transaction stays local. Put retries behind [timeouts and backoff](/sd/docs/reliability/timeouts-and-retries). For payments spanning several services (hold stock, charge, ship), use a [saga](/sd/docs/cloud-messaging/compensating-transactions) with a refund as the compensation.
@@ -584,9 +587,9 @@ article | Double-entry bookkeeping | https://en.wikipedia.org/wiki/Double-entry_
 ```
 
 ```quiz
-A PSP call times out after 10 seconds. What should the payment state become? | Failed, so the customer can try again at once ; Unknown, until a retry or webhook says more ; Succeeded, since most calls do succeed | 1 | The timeout says nothing about whether the card was charged. Failed risks a double charge and Succeeded risks a free order.
+A PSP call times out after 10 seconds. What should the payment state become? | Failed, so the customer can try again at once ; Unknown, until a retry or webhook says more ; Pending, with a second charge sent to be sure | 1 | The timeout says nothing about whether the card was charged. Failed risks a double charge, and a second charge risks one too.
 A ledger entry for 100.00 debits one account. What must the same transaction do? | Credit accounts for a total of 100.00 ; Update a balance column on the debited account ; Delete the oldest entry to keep the table small | 0 | Debits and credits must sum to zero, and rows are never edited or removed.
-Two requests with the same idempotency key arrive at the same instant. What decides the winner? | The request that reaches the payment provider first ; The first insert into a unique-keyed table ; The server that happens to hold the lower clock time | 1 | The unique constraint lets only one insert succeed, and the loser reads the winner's saved row.
+Two requests with the same idempotency key arrive at the same instant. What decides the winner? | The request with the larger payload ; The first insert into a unique-keyed table ; The one with the earlier timestamp in its idempotency key | 1 | The unique constraint lets only one insert succeed, and the loser reads the winner's saved row.
 ```
 
 ```story
@@ -613,7 +616,7 @@ All numbers are assumptions.
 1. Event: 50,000 seats, average order 2 seats, so 25,000 orders sell it out (50,000 divided by 2).
 2. Arrivals: 500,000 people open the page in the first minute, about 8,300 a second (500,000 divided by 60).
 3. Seat map reads: each person loads the map 3 times, 1,500,000 reads in a minute, 25,000 a second (1,500,000 divided by 60).
-4. Shopper cap: 10,000 people active at once, an average session of 5 minutes, so the waiting room admits 10,000 divided by 5, which is 2,000 a minute.
+4. Shopper cap: 10,000 people active at once, an average session of 5 minutes, so each minute 10,000 divided by 5, which is 2,000, finish and make room. The waiting room admits 2,000 a minute (Little's law again).
 5. Sell-out at best: 25,000 orders divided by 2,000 a minute is 12.5 minutes. Most of the 500,000 will not get seats.
 6. Hold TTL: 10 minutes, which is longer than the 5-minute session. Worst case holds: 2,000 shoppers a minute times 10 minutes of hold TTL times 2 seats is 40,000 seats, still under the 50,000 total.
 
@@ -634,9 +637,9 @@ Status is AVAILABLE, HELD or SOLD. The unique constraint on `orders (event_id, s
 ## High level design
 1. The user enters the virtual waiting room (a queue page that admits users to the shop at a fixed rate).
 2. An admitted user gets a signed token and sees the seat map, served from a cache that is a few seconds stale.
-3. Choosing seats calls the hold endpoint, which runs a conditional update in the database.
+3. Choosing seats calls the hold endpoint, which runs a conditional update, a write that only applies if the seat is still in the state the buyer saw (shown below).
 4. Payment starts. On success the confirm endpoint turns HELD into SOLD and inserts the order in one transaction.
-5. A sweeper (or the next buyer's update) treats expired holds as available.
+5. A sweeper (a background job that runs every minute and sets expired holds back to AVAILABLE) or the next buyer's update treats expired holds as available.
 
 ```mermaid The waiting room limits arrivals, and only the hold and confirm steps write to the seat table
 flowchart TD
@@ -666,6 +669,8 @@ UPDATE seats SET status='HELD', held_by=:me,
 WHERE event_id=:e AND seat_id=:s AND version=:v
   AND (status='AVAILABLE' OR (status='HELD' AND hold_expires_at < now()))
 ```
+To hold two seats, run one such statement per seat in a single transaction. If any statement changes 0 rows, roll the transaction back, so the buyer gets both seats or none, and tell them which seat was taken.
+
 `now()` is the database's clock, so app servers with skewed clocks cannot disagree about expiry (see [clocks and ordering](/sd/docs/distributed/clocks-and-ordering)).
 
 ## The double-booking race, step by step
@@ -692,7 +697,7 @@ sequenceDiagram
 3. B's update looks for version 3 and finds 4. Zero rows changed.
 4. B is told "seat just taken" and shown the map again.
 
-Without the check, step 3 would also succeed, and both buyers would believe they hold 12A. See [transactions and isolation](/sd/docs/data/transactions-and-isolation) for why read then write is unsafe at read committed.
+Without the check, step 3 would also succeed, and both buyers would believe they hold 12A. See [transactions and isolation](/sd/docs/data/transactions-and-isolation) for why read then write is unsafe at read committed, the usual default isolation level, where each statement sees the latest committed data.
 
 ## The on-sale spike
 The database sees only admitted users: 2,000 a minute is about 33 new shoppers a second (2,000 divided by 60), not 8,300 a second. The waiting room itself is cheap: a static page, a queue position in a fast store, and a token. Add [rate limiting](/sd/docs/reliability/rate-limiting) per user and per IP on the hold endpoint so a script cannot grab seats faster than a person. Serve the seat map from cache and let a few seconds of staleness pass; the conditional update is the truth.
@@ -761,7 +766,7 @@ docs | Redis SET command | https://redis.io/docs/latest/commands/set/ | Redis | 
 ```quiz
 Two buyers read seat 12A as AVAILABLE at version 3. Buyer A's update is applied first. What does Buyer B's update, which checks version 3, do? | Overwrites A's hold with B's name ; Waits until A pays, then succeeds ; Changes zero rows and so fails | 2 | A set the version to 4, so the version 3 check matches nothing and B learns the seat is gone.
 The waiting room admits 2,000 users a minute. About how many hold requests a second reach the database? | About 33 a second from admitted users ; About 8,300 a second of all visitors ; About 25,000 a second of seat map reads | 0 | 2,000 divided by 60 is about 33. The queue absorbs the rest.
-A buyer's payment finishes after the hold expired, and nobody else has the seat. What should confirm do? | Always refund, since the hold was lost ; Sell the seat, as it is still held by them ; Ask support to decide on every case | 1 | The update matches held_by and HELD, so it succeeds. Only a seat taken by another buyer forces a refund.
+A buyer's payment finishes after the hold expired, and nobody else has the seat. What should confirm do? | Always refund, since the hold was lost ; Sell the seat, as it is still held by them ; Extend the hold by 10 minutes and ask the buyer to pay again | 1 | The update matches held_by and HELD, so it succeeds. Only a seat taken by another buyer forces a refund.
 ```
 
 ```story
@@ -786,7 +791,7 @@ The goal is availability and latency over strict consistency. Dynamo's paper des
 All numbers are assumptions.
 
 1. Keys: 1,000,000,000 at 1 KB each is 1 TB of raw data.
-2. Replication N = 3: 3 TB stored.
+2. Replication N = 3 means every key is stored on 3 nodes: 3 TB stored.
 3. Traffic: 200,000 requests a second at peak. Each touches 3 replicas, so 600,000 replica operations a second.
 4. A node handles 10,000 operations a second, so 600,000 divided by 10,000 is 60 nodes.
 5. Storage per node: 3 TB divided by 60 is 50 GB.
@@ -804,7 +809,7 @@ get(key) -> [ (value, context), ... ]
 ## High level design
 Keys are hashed onto a ring (see [consistent hashing](/sd/docs/data/consistent-hashing)). Each physical node owns many virtual nodes, say 100 each, so 60 nodes give 6,000 ring positions. A key's replicas are the next N distinct physical nodes clockwise from its position. That list is the preference list.
 
-Any node can be the coordinator for a request. It sends the operation to the N replicas and answers when R (for a read) or W (for a write) have replied.
+Any node can be the coordinator for a request. It sends the operation to the N replicas and answers when R (for a read) or W (for a write) of them have replied. The quorum section below sets R and W.
 
 ```mermaid A key is stored on the next three distinct nodes clockwise from its hash
 flowchart TD
@@ -817,17 +822,19 @@ flowchart TD
 ```
 
 ## Quorums, sloppy quorums and hinted handoff
-With N replicas, R reads and W writes, R plus W greater than N means every read set overlaps the latest write set. Dynamo's common setting is (3, 2, 2): 2 plus 2 is 4, which is more than 3. Lower values favour latency, because an operation waits only for the slowest of R or W replicas. R=1 and W=1 gives 2, which is not more than 3, so reads can be stale.
+With N replicas, R reads and W writes, with a strict quorum (always the same N nodes), R plus W greater than N means every read set overlaps the latest write set. Dynamo's common setting is (3, 2, 2): 2 plus 2 is 4, which is more than 3. Lower values favour latency, because an operation waits only for the slowest of R or W replicas. R=1 and W=1 gives 2, which is not more than 3, so reads can be stale.
 
-A strict quorum fails when replicas are down. Dynamo uses a sloppy quorum: operations go to the first N healthy nodes on the list. If A is down, its replica goes to D with a hint naming A. When A returns, D hands the data back (hinted handoff) and deletes its copy.
+A strict quorum fails when replicas are down. Dynamo uses a sloppy quorum: operations go to the first N healthy nodes on the list. If A is down, its replica goes to D with a hint naming A. When A returns, D hands the data back (hinted handoff) and deletes its copy. While stand-ins hold writes, the overlap guarantee above does not hold, so a read can miss the newest version until handoff finishes.
 
 ## Conflicts: vector clocks or last write wins
+A vector clock is a list of (node, counter) pairs. A node that coordinates a write adds 1 to its own counter. Clock X includes clock Y if each counter in X is at least the matching counter in Y (a missing counter counts as 0). If X includes Y, X is a newer version and replaces Y (Y is its ancestor). If neither includes the other, the writes were concurrent and the store keeps both as siblings, two versions of one key that the client must merge.
+
 Two clients write the same key through different coordinators during a partition.
 
 1. Version v1 is `[A:1]`.
 2. Client X writes through A, giving `[A:2]`.
 3. Client Y writes through B from v1, giving `[A:1, B:1]`.
-4. Neither clock includes the other, so the writes are concurrent. A read returns both as siblings.
+4. `[A:2]` has A at 2 but no B, and `[A:1, B:1]` has B at 1 but A only at 1, so neither includes the other. The writes are concurrent, and a read returns both as siblings.
 5. The client merges them (a shopping cart takes the union) and writes back with both contexts.
 
 Last write wins (LWW) keeps only the newer timestamp, which is simple but silently drops a write and trusts clocks that can skew ([clocks and ordering](/sd/docs/distributed/clocks-and-ordering)). The paper truncates a vector clock once it passes a threshold (its example is 10 pairs) by dropping the oldest pair. See [consistency models](/sd/docs/distributed/consistency-models).
@@ -835,7 +842,7 @@ Last write wins (LWW) keeps only the newer timestamp, which is simple but silent
 ## Repair: read repair, Merkle trees and gossip
 Read repair: if a read finds a replica with an older version, the coordinator writes the newer one to it. Anti-entropy runs in the background for keys nobody reads. Each node keeps a Merkle tree (a tree of hashes, where each parent hashes its children) per key range and compares roots with a replica. Equal roots mean no work. Different roots mean it descends into the children until it reaches the differing keys. For a range of 1,048,576 keys (2 to the 20th leaves), finding one stale key takes about 20 comparisons, not a million, since each step halves the range.
 
-Membership uses gossip: each node contacts a random peer every second and they exchange what they know. In the usual model a change reaches 60 nodes in roughly 6 to 10 rounds, with log2 of 60, about 5.9, as the lower bound.
+Membership uses gossip: each node contacts a random peer every second and they exchange what they know. In the usual model a change reaches all 60 nodes in a few rounds: about log2 of 60 (a little under 6) plus some extra.
 
 ## A worked example
 Write "cart:9" with (3, 2, 2). Preference list A, B, C.
@@ -862,17 +869,17 @@ Add nodes in steps. The new node takes virtual nodes from many neighbours, so th
 | LWW instead of vector clocks | No siblings | Loses concurrent writes |
 
 ## Part 2: a unique ID generator
-The need: ids for rows, orders and messages that are unique across many machines without asking one server every time.
+The need: ids for rows, orders and messages that are unique across many machines without asking one server every time. A bit is one binary digit. A 64-bit id fits in one 8-byte integer, a 128-bit id needs 16 bytes. A UUID (universally unique identifier) is a 128-bit id made without any coordination.
 
 | Method | Size | Sorted by time | Weakness |
 | --- | --- | --- | --- |
-| UUID v4 | 128 bits, 122 random | No | Random order hurts index locality |
+| UUID v4 | 128 bits, 122 random | No | Random ids land at random places in the database index, so inserts are slower |
 | Auto-increment | 64 bits | Yes | One database is a bottleneck and a single point of failure |
-| Ranges or ticket server | 64 bits | Roughly | Each server leases a block, so a crash wastes the rest of it |
+| Ranges or ticket server | 64 bits | Roughly | A central server hands each app server a block of ids to use up, so a crash wastes the rest of its block |
 | Snowflake style | 64 bits | Roughly | Needs machine ids and a sane clock |
 | UUID v7 | 128 bits | Yes | Larger than 64 bits |
 
-Twitter's Snowflake README describes the layout: 41 bits of milliseconds since a custom epoch, 10 bits of machine id and 12 bits of sequence (a counter per millisecond). Those three fields use 63 bits, which is why the README says the id stays under 64 bits.
+Twitter's Snowflake README describes the layout: 41 bits of milliseconds since a custom epoch (a start date you choose, rather than 1970), 10 bits of machine id and 12 bits of sequence (a counter per millisecond). Those three fields use 63 bits, which is why the README says the id stays under 64 bits.
 
 1. 2 to the 41st milliseconds is about 2.2 trillion, which is about 69.7 years.
 2. 2 to the 10th is 1,024 machines.
@@ -899,7 +906,7 @@ docs | RFC 9562: Universally Unique IDentifiers | https://www.rfc-editor.org/rfc
 ```
 
 ```quiz
-With N=3, which setting guarantees every read overlaps the latest write? | R=1 and W=1, the fastest choice ; R=2 and W=2, since the sum exceeds 3 ; R=1 and W=2, since writes are rarer | 1 | R plus W must be greater than N. 2 plus 2 is 4. 1 plus 2 is 3, which is not enough.
+With N=3 and a strict quorum, which setting guarantees every read overlaps the latest write? | R=1 and W=1, the fastest choice ; R=2 and W=2, since the sum exceeds 3 ; R=1 and W=2, since writes are rarer | 1 | R plus W must be greater than N. 2 plus 2 is 4. 1 plus 2 is 3, which is not enough.
 Two clients write one key through different nodes during a partition, with clocks [A:2] and [A:1, B:1]. What does the store do? | Keeps both as siblings for the client to merge ; Keeps the one written most recently by wall clock ; Rejects the second write with an error code | 0 | Neither clock includes the other, so the writes are concurrent and both are kept.
 A Snowflake style generator sees its clock move back 5 ms. What should it do? | Reuse the old sequence numbers to continue ; Wait until the clock passes its last timestamp ; Reset the sequence to zero and carry on | 1 | The README says it refuses to issue ids until the time is later than the last one, which avoids repeats.
 ```
@@ -915,7 +922,7 @@ One key range is slow while others are fine. How do you find the cause? | I woul
 ```
 
 # llm-rag-system | Design a RAG Question-Answering System | 3 | 15
-A RAG system (retrieval-augmented generation) answers questions from a company's own documents by finding relevant passages and handing them to a language model. This lesson covers the system around the model: the ingestion pipeline, the query path, capacity, cost and failure handling. How retrieval itself works is taught in the AI track: [Retrieval-augmented generation](/ai/docs/rag-foundations/rag).
+A RAG system (retrieval-augmented generation) answers questions from a company's own documents by finding relevant passages (chunks, a few hundred tokens each, embedded and searched on their own) and handing them to a language model. This lesson covers the system around the model: the ingestion pipeline, the query path, capacity, cost and failure handling. How retrieval itself works is taught in the AI track: [Retrieval-augmented generation](/ai/docs/rag-foundations/rag).
 
 ## Use cases and constraints
 In scope: a multi-tenant assistant inside a business product. Users ask questions in chat and get a streamed answer with citations. Answers may use only documents that user is allowed to read. Edited documents must be searchable within 5 minutes (an assumed target). Out of scope: agents that take actions, and training models.
@@ -923,7 +930,7 @@ In scope: a multi-tenant assistant inside a business product. Users ask question
 Non-functional: first words in under 2 seconds at p95 (the time 95 percent of requests beat), no cross-tenant leaks, and a useful degraded mode when the model provider is down.
 
 ## Estimates
-Every number is an assumption. The $3 per million input and $15 per million output prices come from the [cost and latency](/ai/docs/production/cost-and-latency) lesson; assume $0.10 per million embedding tokens.
+Every number is an assumption. Input tokens are the prompt you send and output tokens the reply, and the model charges them differently. The $3 per million input and $15 per million output prices come from the [cost and latency](/ai/docs/production/cost-and-latency) lesson; assume $0.10 per million embedding tokens.
 
 1. Traffic: 40,000 daily users times 5 questions is 200,000 questions a day.
 2. Average rate: 200,000 divided by 86,400 seconds is 2.3 a second. Peak at 5 times average is 11.6, call it 12 a second.
@@ -931,10 +938,10 @@ Every number is an assumption. The $3 per million input and $15 per million outp
 4. Corpus: 500 tenants, 10,000 documents each, is 5,000,000 documents. At 10 chunks each that is 50,000,000 chunks. At 300 tokens each that is 15,000,000,000 tokens.
 5. First embedding run: 15,000 million tokens times $0.10 per million is $1,500.
 6. Vectors at 1,024 numbers, 4 bytes each: 4,096 bytes. Times 50,000,000 is 204.8 GB.
-7. Index links add about 50 percent (assumed for a graph index): 204.8 times 1.5 is 307.2 GB. int8 storage, 4 times smaller than 32-bit floats, is this lesson's own assumption, not the AI lesson's: 51.2 times 1.5 is 76.8 GB. See [vector databases](/ai/docs/rag-search/vector-databases) for quantising.
+7. Index links add about 50 percent (assumed for a graph index, which stores links between nearby vectors to make search fast): 204.8 times 1.5 is 307.2 GB. int8 stores each number in 1 byte instead of 4, so 204.8 divided by 4 is 51.2 GB, times 1.5 for links is 76.8 GB. This 4 times saving is this lesson's assumption, not taken from the AI lesson. See [vector databases](/ai/docs/rag-search/vector-databases) for quantising.
 8. Nodes with 64 GB of RAM, 75 percent usable for the index (48 GB): 307.2 divided by 48 is 6.4, so 7 shards at float32. 76.8 divided by 48 is 1.6, so 2 shards at int8. Add one replica of each.
 9. Chunk text and metadata at 1.4 KB each: 70 GB, kept on disk, not in RAM.
-10. Edits: 2 percent of documents a day is 100,000 documents. Hashing means about 3 chunks re-embed per edit: 300,000 chunks a day, or 3.5 a second. At 300 tokens that is 90 million tokens, $9 a day.
+10. Edits: 2 percent of documents a day is 100,000 documents. Comparing content hashes means about 3 chunks re-embed per edit: 300,000 chunks a day, or 3.5 a second. At 300 tokens that is 90 million tokens, $9 a day.
 11. Answer cost: 4,000 input tokens times $3 per million is $0.012. 400 output tokens times $15 per million is $0.006. Total $0.018 per question.
 12. Daily: 200,000 times $0.018 is $3,600, so $108,000 a month. A small model rewriting the question adds 200,000 times $0.0001, about $20 a day.
 
@@ -948,7 +955,7 @@ GET  /v1/documents/{id}/status                    -> indexed_version, indexed_at
 ```
 Streaming uses [server-sent events](/sd/docs/foundations/client-server-http) so tokens reach the browser as they are produced. The `sources` event goes first, so citations render before the first word.
 
-Tables: `documents(id, tenant_id, version, content_hash, acl_groups, source_uri)`, `chunks(id = doc_id:position, doc_id, tenant_id, acl_groups, text, content_hash, embedding_model, doc_version, embedding)` and `answers(id, tenant_id, user_id, chunk_ids, model, tokens, latency_ms)`. Chunks store group ids, not user ids. A user's groups are looked up on each request, so removing someone from a group takes effect on their next question with no re-indexing.
+Tables: `documents(id, tenant_id, version, content_hash, acl_groups, source_uri)`, `chunks(id = doc_id:position, doc_id, tenant_id, acl_groups, text, content_hash, embedding_model, doc_version, embedding)` and `answers(id, tenant_id, user_id, chunk_ids, model, tokens, latency_ms)`. Chunks store group ids, not user ids. A user's groups are looked up on each request and cached for 60 seconds, so removing someone from a group takes effect within about a minute with no re-indexing. For an instant cutoff on sensitive groups, skip the cache and pay one extra lookup per request.
 
 ## High level design
 Two paths share the vector store and nothing else. The ingestion path is asynchronous and tolerates delay. The query path is synchronous and has a latency budget.
@@ -988,9 +995,9 @@ sequenceDiagram
 ```
 
 ## Ingestion in depth
-A change event (webhook or nightly sweep) lands in a queue, so a burst of edits waits instead of overloading the parser. Delivery is at least once, so every step must be safe to run twice (see [delivery guarantees](/sd/docs/async/delivery-guarantees)). The chunk id is the document id plus position, and the upsert replaces by id. Chunks are hashed, so an unchanged chunk skips the embedding call. After upserting, the job deletes chunk ids missing from the new version, then bumps the document's `indexed_version`. Details: [parsing](/ai/docs/rag-ingestion/document-parsing), [chunking](/ai/docs/rag-ingestion/chunking) and [freshness](/ai/docs/rag-ingestion/rag-freshness-and-reindexing).
+A change event (webhook or nightly sweep) lands in a queue, so a burst of edits waits instead of overloading the parser. Delivery is at least once, so every step must be safe to run twice (see [delivery guarantees](/sd/docs/async/delivery-guarantees)). The chunk id is the document id plus position, and the upsert (write a row, replacing any row with the same id) replaces by id. Each chunk also has a content hash, and chunks are compared by hash, not by position. A chunk whose hash already exists in that document keeps its stored vector and only gets its new position, so it skips the embedding call. Without this, inserting a paragraph near the top would shift every later chunk and re-embed them all. After upserting, the job deletes chunk ids missing from the new version, then bumps the document's `indexed_version`. Details: [parsing](/ai/docs/rag-ingestion/document-parsing), [chunking](/ai/docs/rag-ingestion/chunking) and [freshness](/ai/docs/rag-ingestion/rag-freshness-and-reindexing).
 
-A file that cannot be parsed goes to a dead letter queue after a few attempts, with an alert, so one bad PDF never blocks the line. Every chunk carries `embedding_model`. Changing the model means a second index built beside the first, checked against the golden set, then switched by alias. A new tenant with 100,000 documents is 1,000,000 chunks. At an assumed 200 chunks a second that is 5,000 seconds, 83 minutes.
+A file that cannot be parsed goes to a dead letter queue after a few attempts, with an alert, so one bad PDF never blocks the line. Every chunk carries `embedding_model`. Changing the model means a second index built beside the first, checked against the golden set (a fixed list of test questions, each with the chunk that should answer it), then switched by alias (a movable name such as `chunks-current` that points at one index, so switching is one change). A new tenant with 100,000 documents is 1,000,000 chunks. At an assumed 200 chunks a second that is 5,000 seconds, 83 minutes.
 
 ## Query path in depth
 1. Resolve tenant and groups from the session. Never read them from the question or the model.
@@ -1007,7 +1014,7 @@ Target: first token at p95 in 2,000 ms. All stage times are assumptions.
 
 | Stage | Budget (ms) |
 | --- | --- |
-| Auth and group lookup (cached session) | 15 |
+| Auth and group lookup (groups cached for 60 seconds) | 15 |
 | Rewrite with a small model | 300 |
 | Embed the question | 50 |
 | Vector and keyword search in parallel (the slower one) | 80 |
@@ -1025,16 +1032,16 @@ Priya (tenant 17, group `hr`) asks about parental leave for contractors. The sea
 Failure: a customer imports a large archive. Ingest and embed queues are shared, so 1,000,000 chunks sit ahead of everyone's edits. Symptom: support tickets saying "the answer is old", with the oldest message in the embed queue at 80 minutes against a 5-minute target. Confirm by plotting oldest-message age per tenant. Fix: one queue (or one weighted share) per tenant, a cap on concurrent embeds per tenant, and bulk imports at lower priority ([priority queues](/sd/docs/cloud-messaging/priority-and-ordering), [competing consumers](/sd/docs/cloud-messaging/competing-consumers)). Alert on queue age, not queue length.
 
 Other failures, each with a planned response:
-- Reranker down: use the fused search order. Quality drops, answers continue.
+- Reranker down: use the order from the search itself, where the keyword and vector rankings are merged (fused). Quality drops, answers continue.
 - Vector node down: a replica serves, and a [circuit breaker](/sd/docs/reliability/circuit-breakers) stops calls to the failed node.
-- Poisoned document: scan at ingestion, fence retrieved text, give the model no tools, allow only your own domains in answers ([prompt injection](/ai/docs/rag-advanced/rag-prompt-injection)).
+- Poisoned document (a file with hidden instructions meant to hijack the model): scan at ingestion, mark retrieved text as quoted data in the prompt, give the model no tools, allow only your own domains in answers ([prompt injection](/ai/docs/rag-advanced/rag-prompt-injection)).
 - Model provider outage: a breaker opens and requests move to a second provider. If that fails too, the user gets the ranked sources with a notice, since search works without the model.
 
 ## Evals and the feedback loop
-Keep a golden set of questions with the chunk that answers each. Run it on every change to chunking, the embedding model, the reranker or the prompt, and block a change that lowers recall at 5. That gate is this lesson's own rule, built on the recall at k measured in [evaluating RAG](/ai/docs/rag-quality/rag-evaluation). Online, record thumbs, "no answer" rate and citation clicks next to chunk ids. Read 50 thumbs-down answers a week and turn failures into golden questions. Debug with the [runbook](/ai/docs/rag-quality/rag-debugging-runbook).
+Run the golden set on every change to chunking, the embedding model, the reranker or the prompt, and block a change that lowers recall at 5 (the share of questions whose right chunk is in the top 5 results). That gate is this lesson's own rule, built on the recall at k measured in [evaluating RAG](/ai/docs/rag-quality/rag-evaluation). Online, record thumbs, "no answer" rate and citation clicks next to chunk ids. Read 50 thumbs-down answers a week and turn failures into golden questions. Debug with the [runbook](/ai/docs/rag-quality/rag-debugging-runbook).
 
 ## Multi-tenancy
-Start with one shared index and a tenant filter, plus [row-level security](/ai/docs/rag-search/multi-tenant-rag) if the store is Postgres. Move a very large or regulated tenant to its own shard. Cache keys include the tenant, and per-tenant limits stop one tenant using the shared model quota. A CI test asks as tenant A for a phrase that exists only in tenant B and expects zero chunks. Deleting a tenant means chunks, cached answers, traces and logs ([privacy](/ai/docs/rag-advanced/pii-and-privacy-in-rag)).
+Start with one shared index and a tenant filter, plus [row-level security](/ai/docs/rag-search/multi-tenant-rag) (a database feature that hides rows unless a policy allows the user to see them) if the store is Postgres. Move a very large or regulated tenant to its own shard. Cache keys include the tenant, and per-tenant limits stop one tenant using the shared model quota. A CI test asks as tenant A for a phrase that exists only in tenant B and expects zero chunks. Deleting a tenant means chunks, cached answers, traces and logs ([privacy](/ai/docs/rag-advanced/pii-and-privacy-in-rag)).
 
 ## Scaling the design
 Search scales by [sharding](/sd/docs/data/sharding) per tenant, adding replicas and quantising vectors. Model cost scales linearly with questions, so spend effort there: a [semantic cache](/ai/docs/rag-advanced/semantic-caching) per tenant (an assumed 20 percent hit rate gives 0.8 times $3,600, $2,880 a day, $86,400 a month) and [routing easy questions to a small model](/ai/docs/rag-advanced/request-routing-and-cascades).
@@ -1045,12 +1052,12 @@ Search scales by [sharding](/sd/docs/data/sharding) per tenant, adding replicas 
 | Postgres with pgvector | One database to run, row-level security | Memory pressure past tens of millions of vectors |
 | Dedicated vector database | Built for sharding and filters | Another system to operate and back up |
 | Shared index with filter (chosen) | Cheapest, one pipeline | A missing filter leaks, so test it |
-| Whole corpus in the prompt | No pipeline | Does not fit any context window: 10,000 docs times 3,000 tokens is 30 million tokens; no per-user filter |
+| Whole corpus in the prompt | No pipeline | Does not fit any context window (the most text a model reads in one call): 10,000 docs times 3,000 tokens is 30 million tokens; no per-user filter |
 
 ## Follow-up questions
 1. What changes at 10 times the corpus? 500,000,000 chunks needs about 10 times the shards, or int8 plus more nodes. Shard by tenant so a query touches one shard, and re-measure recall after quantising.
 2. The model provider is down for an hour. What do users see? The breaker opens and the fallback provider takes traffic. If both fail, users see ranked sources and a notice. Ingestion is unaffected.
-3. A user is removed from a group. When does it apply? On the next question, because groups are resolved per request and chunks hold group ids.
+3. A user is removed from a group. When does it apply? Within about a minute, when the cached group list expires, because groups are resolved per request and chunks hold group ids.
 4. Cut the bill by a third. The model call is about $3,630 a day, almost all of it generation. Add a per-tenant semantic cache, route easy questions to a small model, and shorten the prompt. Measure quality on the golden set after each.
 5. A tenant needs its data kept in one region. Run a separate stamp (index, queues, workers) there and route the tenant to it ([deployment stamps](/sd/docs/cloud-architecture/stamps-and-geodes)). The model call must use a regional endpoint too.
 
@@ -1074,9 +1081,9 @@ article | OWASP Top 10 for LLM applications | https://genai.owasp.org/llm-top-10
 ```
 
 ```quiz
-A user is removed from a group at 10:00. Chunks store group ids and groups are looked up per request. When does the change apply? | After the next nightly re-index of every chunk ; On the user's next question, with no re-indexing ; After the document owner next edits the file | 1 | Group membership is resolved on each request, and chunks only hold group ids, so nothing needs re-embedding.
+A user is removed from a group at 10:00. Chunks store group ids, and groups are looked up per request with a 60-second cache. When does the change apply? | After the next nightly re-index of every chunk ; Within about a minute, with no re-indexing ; After the document owner next edits the file | 1 | Group membership is resolved on each request and cached briefly, and chunks only hold group ids, so nothing needs re-embedding.
 Peak load is 12 questions a second and each stream lasts 8 seconds. About how many streams are open at once? | About 96 streams open at the same time ; About 12 streams open at the same time ; About 1.5 streams open at the same time | 0 | Open streams equal arrival rate times duration: 12 times 8 is 96.
-The model provider fails for ten minutes. What is the best experience for users? | A blank page until the provider fully recovers ; An error message from the breaker with no content ; Ranked source passages, or an answer from a second provider | 2 | Search does not need the answer model, so the system can still show sources, and a second provider can take over.
+The model provider fails for ten minutes. What is the best experience for users? | Serve the last cached answer to a similar question ; An error message from the breaker with no content ; Ranked sources, or a second provider's answer | 2 | Search does not need the answer model, so the system can still show sources, and a second provider can take over.
 ```
 
 ```story
@@ -1085,7 +1092,7 @@ A customer imports a 100,000-document archive on a Monday morning. The embed que
 
 ```interview
 Walk me through the two paths of a RAG system. | The ingestion path is asynchronous. A change event goes into a queue, a worker parses and chunks the file, hashes each chunk, and only changed chunks go to the embedding call and then an upsert by chunk id. The query path is synchronous. It resolves the tenant and groups, rewrites the question, runs hybrid search with a filter inside the search, reranks to 8 chunks, builds the prompt and streams the answer with sources first. The two share only the vector store.
-Why store group ids on chunks and not user ids? | With group ids, a membership change takes effect on the user's next question, because I look up their groups on each request. No chunk needs re-embedding or even rewriting. With user ids, every membership change would mean updating many chunks, and the index would lag behind the permissions. The cost is one cached group lookup per request, about 15 ms in my budget.
+Why store group ids on chunks and not user ids? | With group ids, a membership change takes effect within about a minute, because I look up their groups on each request behind a short cache. No chunk needs re-embedding or even rewriting. With user ids, every membership change would mean updating many chunks, and the index would lag behind the permissions. The cost is one cached group lookup per request, about 15 ms in my budget.
 Users say answers are out of date. What do you check? | I check the oldest message age in the embed queue per tenant, because the target is 5 minutes. If one tenant imported a large archive, a shared queue would put a million chunks ahead of everyone's edits, and in my estimate that reaches 80 minutes. I would confirm with each document's indexed_at against its source edit time. The fix is a queue or weighted share per tenant, a cap on concurrent embeds and lower priority for bulk imports.
 ```
 
@@ -1115,7 +1122,7 @@ POST /v1/chat/completions   Authorization: Bearer <virtual key>
 Response headers: x-request-id, x-cache: hit|miss, x-served-by: <provider/model>
 ```
 
-`model` is an alias. Config maps it to an ordered list of providers. Tables: `teams(id, monthly_budget_usd, tpm_limit)`, `keys(hash, team_id, allowed_aliases)`, `aliases(name, routes[])`, `prices(model, input_per_m, output_per_m, version)` and `usage(request_id, team_id, provider, model, input_tokens, output_tokens, cached_tokens, cost_usd, cache, status, latency_ms)`. Nodes are stateless. Counters live in Redis, the cache index in a vector store partitioned by team, and config in a relational database.
+`temperature` sets how random replies are (0 gives nearly the same reply to the same input), and `max_tokens` caps the length of the reply. `model` is an alias (a stable name such as `chat-large`). Config maps it to an ordered list of providers. Tables: `teams(id, monthly_budget_usd, tokens_per_minute_limit)`, `keys(hash, team_id, allowed_aliases)`, `aliases(name, routes[])`, `prices(model, input_per_m, output_per_m, version)` and `usage(request_id, team_id, provider, model, input_tokens, output_tokens, cached_tokens, cost_usd, cache, status, latency_ms)`. Nodes are stateless. Counters live in Redis, the cache index in a vector store partitioned by team, and config in a relational database.
 
 ## High level design
 ```mermaid A request passes auth, limits and cache before any provider call, and usage is written off the request path
@@ -1141,7 +1148,7 @@ flowchart TD
 ## Rate limits by tokens
 A request limit treats a 50-token ping and a 100,000-token document the same. Anthropic's limits are in requests, input tokens and output tokens per minute, and a 429 usually carries a `retry-after` header when one is exceeded. The gateway applies the same idea per team as a token bucket (see [rate limiting](/sd/docs/reliability/rate-limiting)).
 
-The output length is unknown at the start, so the gateway reserves first and settles after. Reserve input tokens plus `max_tokens`, and refund the difference when the real usage arrives. That reservation is the gateway's own rule, not how the provider counts: Anthropic counts output tokens as they are generated, and `max_tokens` does not enter its output limit. Cached input tokens are not counted against Anthropic's input limit either, so a gateway that limits on raw input is stricter than the provider. Assume a team limit of 200,000 tokens a minute and a request with 2,000 input tokens and `max_tokens` of 1,000.
+The output length is unknown at the start, so the gateway reserves first and settles after (replaces the reserve with the real usage). Reserve input tokens plus `max_tokens`, and refund the difference when the real usage arrives. That reservation is the gateway's own rule, not how the provider counts: Anthropic counts output tokens as they are generated, and `max_tokens` does not enter its output limit. Cached input tokens are not counted against Anthropic's input limit either, so a gateway that limits on raw input is stricter than the provider. Assume a team limit of 200,000 tokens a minute and a request with 2,000 input tokens and `max_tokens` of 1,000.
 
 1. Reserve 2,000 plus 1,000, which is 3,000.
 2. The reply uses 400 output tokens, so the real cost is 2,400.
@@ -1154,13 +1161,13 @@ Budgets work at settlement. A $5,000 monthly budget is $166.67 a day, which at $
 ## The cache
 Two layers, cheapest first.
 
-Exact cache: the key hashes team, model alias, normalised messages, sampling parameters and prompt version. It costs about 2 ms and has no wrong hits, but helps only when requests repeat exactly, so it applies to temperature 0 or an opt-in.
+Exact cache: the key hashes team, model alias, normalised messages, sampling parameters and prompt version. It costs about 2 ms and has no wrong hits, but helps only when requests repeat exactly, so it applies to temperature 0 requests, where the same input gives the same reply, or to teams that opt in.
 
-Semantic cache: for eligible requests, embed the last user message and search earlier ones. The search filters on team, alias, a hash of the system prompt and tool list, and the index version, so a hit is inside the same context. A hit above the threshold replays the stored answer as a stream. A miss stores the new pair after the answer completes.
+Semantic cache: for eligible requests, embed the last user message and search earlier ones. Each match has a similarity score (how close the two embeddings are, from 0 to 1). The search filters on team, alias, a hash of the system prompt and tool list, and the index version, so a hit is inside the same context. A hit needs a score above the threshold and replays the stored answer as a stream. A miss stores the new pair after the answer completes.
 
 The threshold decides the wrong-hit risk, because similarity measures topic, not intent. Find the highest score among look-alike requests that need different answers, and set the threshold above it. Then measure. Assume 40 percent of requests are eligible (800,000), 20 percent of those hit (160,000, or 8 percent of all), and a wrong-hit rate of 0.5 percent. That is 800 wrong answers a day, so the semantic layer is opt-in per team, and a weekly sample of 50 hits is reviewed by hand ([choosing the threshold](/ai/docs/rag-advanced/semantic-caching)).
 
-Isolation: never search across teams and filter afterwards, because the nearest neighbour is already chosen. Partition the index by team. Never cache requests with user-specific data, tool calls or live facts, and give every entry a time to live (assume 24 hours; see [invalidation](/sd/docs/caching/cache-invalidation)).
+Isolation: never search across teams and filter afterwards, because the closest match (the nearest neighbour) is already chosen and may belong to another team. Partition the index by team. Never cache requests with user-specific data, tool calls or live facts, and give every entry a time to live (assume 24 hours; see [invalidation](/sd/docs/caching/cache-invalidation)).
 
 ## Routing, retries and breakers
 An alias lists routes in order: provider A first, provider B second (a model of similar capability). A [circuit breaker](/sd/docs/reliability/circuit-breakers) per provider and model tracks results. Assume it opens when more than half of the last 20 calls in 30 seconds fail with a timeout, 5xx or 429, stays open 30 seconds, then lets one probe through.
@@ -1170,7 +1177,7 @@ Timeouts: a time-to-first-token limit of 10 seconds (assumed) and a total limit 
 Retries: on a failure before any token is sent, try the next route once, with jitter, honouring `retry-after`. After the first token reaches the client the gateway cannot switch, since the client holds half an answer. It ends the stream with an error event. Fallback needs a normalised request format, because providers differ in message and tool-call formats. Open source gateways such as LiteLLM offer the same features (virtual keys, budgets, cooldowns, fallbacks), which helps when judging build against buy.
 
 ## Streaming and logging
-Forward each event as it arrives, with response buffering off at every proxy hop. Read token usage from the provider's final events (Anthropic reports cumulative counts in `message_delta`). If the client disconnects, close the upstream request so generation stops.
+Forward each event as it arrives, and turn off response buffering (a proxy holding output until it has a full chunk) at every hop, or users see nothing until the end. Read token usage from the provider's final events (Anthropic reports cumulative counts in `message_delta`). If the client disconnects, close the upstream request so generation stops.
 
 Usage events go to a queue after settlement and are written idempotently by request id ([delivery guarantees](/sd/docs/async/delivery-guarantees)), so a retry never double-counts spend. Prompt and reply bodies are off by default. A team can opt in, and emails, card numbers and keys are redacted before storage in a separate store with short retention (assume 14 days) ([privacy](/ai/docs/rag-advanced/pii-and-privacy-in-rag)).
 
@@ -1181,7 +1188,7 @@ Team Search sends 2,000 input tokens, `max_tokens` 1,000, temperature 0. Auth ta
 Failure: provider A does not fail but slows, with 40 seconds to first token. The gateway holds each stream open. By Little's law, 116 arrivals a second times 40 seconds is 4,640 open streams, against 3,000 slots across 6 nodes. Slots run out and teams that use only provider B start failing too. Symptoms: open connections at the limit, rising p99 for every alias, no errors from provider A. Confirm with open streams broken down by provider. Fix: count time-to-first-token timeouts as failures in the breaker, so it opens and traffic moves to B. Cap each provider at a share of the slots (a [bulkhead](/sd/docs/cloud-architecture/bulkhead-throttling-health)), say 60 percent, so one slow provider cannot take all of them. With a 10-second limit, no request waits longer than 10 seconds for a first token, so at most 116 times 10, 1,160, are waiting. Those 1,160 plus the 1,392 streams already generating at normal load is about 2,550, still under the 3,000 slots.
 
 ## Scaling the design
-Nodes are stateless, so 10 times the load is 60 nodes. Shard Redis counters by team, and keep a conservative in-memory limit on each node as a fallback if Redis is down. Give cache entries a TTL and a cap per team. Use connection draining on the load balancer so deploys do not cut streams.
+Nodes are stateless, so 10 times the load is 60 nodes. Shard Redis counters by team, and keep a conservative in-memory limit on each node as a fallback if Redis is down. Give cache entries a TTL and a cap per team. Use connection draining (the load balancer stops sending new requests to a node but lets open streams finish) so deploys do not cut streams.
 
 ## Alternatives considered
 | Option | For | Against |
@@ -1196,7 +1203,7 @@ Nodes are stateless, so 10 times the load is 60 nodes. Shard Redis counters by t
 1. What changes at 10 times the traffic? Add stateless nodes, shard counters by team, and expect provider quotas to become the limit. Ask for higher quotas and add a second provider route.
 2. Redis goes down. What happens? Nodes use the conservative local limit, and budgets catch up from the usage store afterwards. A short window of over-spend is the cost of staying up.
 3. Is the budget exact? No. Reservations settle after the reply, so the overshoot is bounded by what is in flight.
-4. How do you halve the bill? Raise cache hits, route easy requests to a small model ([routing](/ai/docs/rag-advanced/request-routing-and-cascades)), cut `max_tokens` and use provider prompt caching for repeated prefixes. Measure quality after each.
+4. How do you halve the bill? Raise cache hits, route easy requests to a small model ([routing](/ai/docs/rag-advanced/request-routing-and-cascades)), cut `max_tokens` and use provider prompt caching, which reuses a repeated prompt prefix at a lower price. Measure quality after each.
 5. A team's key leaks. Revoke it at the gateway, since teams never hold provider keys. Per-key limits and a spend-spike alert cap the damage until then.
 
 ```card LLM Gateway
@@ -1221,7 +1228,7 @@ docs | Server-sent events | https://html.spec.whatwg.org/multipage/server-sent-e
 ```quiz
 A team has a 200,000 token a minute limit. A request has 2,000 input tokens and max_tokens of 1,000, and the reply uses 400. How many tokens are refunded after settling? | 2,400 tokens return to the team's bucket ; 1,000 tokens return to the team's bucket ; 600 tokens return to the team's bucket | 2 | Reserved 3,000, real use 2,400, so 600 are refunded.
 Why must a semantic cache be partitioned by team inside the search rather than filtered after it? | Filtering later would be slower on a large index ; The nearest match could belong to another team already ; Teams would need separate embedding models to compare | 1 | If the nearest neighbour comes from another team, filtering afterwards either leaks it or returns nothing useful. Partition or filter inside the search.
-A provider answers correctly but takes 40 seconds to first token. What protects the other teams? | A first-token timeout that trips the breaker, plus a per-provider cap on slots ; A retry on every slow request, plus a far longer deadline on each call ; A lower temperature, plus a wait for the provider to recover on its own | 0 | Slow calls hold streams open, so a timeout and a bulkhead stop one provider from using every slot.
+A provider answers correctly but takes 40 seconds to first token. What protects the other teams? | A first-token timeout that opens the breaker, and a slot cap per provider ; Retry every slow request on the same provider and keep the 120 second deadline ; Cache the slow provider's replies for 24 hours so fewer calls reach it | 0 | Slow calls hold streams open, so a timeout and a bulkhead stop one provider from using every slot.
 ```
 
 ```story

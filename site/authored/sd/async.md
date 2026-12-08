@@ -522,12 +522,12 @@ Azure Architecture Center (Microsoft) | https://learn.microsoft.com/en-us/azure/
 ```
 
 # batch-and-stream | Batch and Stream Processing | 3 | 14
-Batch processing runs a job over a bounded pile of data and produces a result when it finishes. Stream processing runs continuously over events as they arrive and keeps results up to date. The hard part of streaming is that events arrive late and out of order, so the system must decide when a result is complete.
+Batch processing runs a job over a bounded pile of data and produces a result when it finishes. Stream processing runs continuously over events as they arrive. The hard part is that events arrive late and out of order, so the system must decide when a result is complete.
 
 ## Batch: the MapReduce idea
-The MapReduce paper (Google, 2004) describes two user-supplied functions. A map function processes a key/value pair to produce intermediate key/value pairs. A reduce function merges all intermediate values with the same key. The library handles splitting, data movement and failures.
+The MapReduce paper (Google, 2004) describes two user-supplied functions. A map function processes a key/value pair to produce intermediate key/value pairs. A reduce function merges all intermediate values with the same key.
 
-Batch is simple because the input is fixed. When the map and reduce functions are deterministic, the paper says the distributed run produces the same output as a sequential run without faults. A crashed task is run again, and a bug fix is a re-run. This replayability is the main reason to prefer batch when you can wait.
+Batch is simple because the input is fixed. When the map and reduce functions are deterministic (the same input always gives the same output), the paper says the distributed run produces the same output as a sequential run without faults. A crashed task is run again. Replayability is the main reason to prefer batch when you can wait.
 
 ## A worked example: word count by hand
 Two input lines (assume), one per map task.
@@ -538,33 +538,33 @@ Map emits (word, 1) for each word.
 1. Task 1: (to,1) (be,1) (or,1) (not,1) (to,1) (be,1). That is 6 records.
 2. Task 2: (to,1) (do,1) (or,1) (not,1) (to,1) (do,1). That is 6 records.
 
-Shuffle groups all values by key, so each word goes to one reducer. Reduce sums.
+Shuffle sends all values for a key to one reducer, which sums them.
 - to: [1,1,1,1] gives 4
 - be: [1,1] gives 2
 - or: [1,1] gives 2
 - not: [1,1] gives 2
 - do: [1,1] gives 2
 
-Check: 4 + 2 + 2 + 2 + 2 = 12, the number of words.
+Check: 4 + 2 + 2 + 2 + 2 = 12 words.
 
-The paper adds an optional combiner, which merges counts on each map machine before the shuffle. With it, task 1 sends (to,2) (be,2) (or,1) (not,1), 4 records, and task 2 sends (to,2) (do,2) (or,1) (not,1), 4 records. The shuffle carries 8 records, not 12, and the answer stays the same. That works because addition is commutative and associative.
+The paper adds an optional combiner, which merges counts on each map machine before the shuffle. Task 1 then sends (to,2) (be,2) (or,1) (not,1) and task 2 sends (to,2) (do,2) (or,1) (not,1): 4 + 4 = 8 records, not 12, and the answer stays the same. That works because the total does not depend on the order or grouping of the additions: (2 + 2) + 4 equals 2 + (2 + 4).
 
 ## Stream processing
-A stream job reads an unbounded sequence of events, for example from a log such as [Kafka](/sd/docs/async/event-streams), and updates results as events arrive. Dashboards, fraud checks and alerts need answers in seconds.
+A stream job reads an unbounded sequence of events, for example from a log such as [Kafka](/sd/docs/async/event-streams), and updates results as events arrive. The examples here use Apache Flink, a widely used stream processing engine: you write the job as a chain of steps (operators), such as filter, count or window, and Flink runs them on many machines.
 
 ## Event time and processing time
-Flink defines two clocks. Processing time is the system time of the machine running the operator. Event time is when the event happened on its producing device. A phone may record a tap at 10:00:55 and upload it at 10:01:15 because the network was slow. Counting by processing time puts the tap in the wrong minute. Counting by event time puts it in the right one, and gives the same result on a replay.
+Flink defines two clocks. Processing time is the system time of the machine running the operator. Event time is when the event happened on its producing device. A phone may record a tap at 10:00:55 and upload it at 10:01:15 because the network was slow. Processing time puts the tap in the wrong minute. Event time puts it in the right one, and gives the same result on a replay.
 
 ## Windows
-An unbounded stream has no end, so you aggregate over windows (Flink's definitions).
+An unbounded stream has no end, so you aggregate over windows.
 - Tumbling window: fixed size, no overlap. Each event is in exactly one window.
-- Sliding window: fixed size that starts every slide interval. They overlap if the slide is smaller than the size, so one event can fall in several.
-- Session window: closes when no event arrives for a set gap.
+- Sliding window: fixed size that starts every slide interval. They overlap if the slide is smaller than the size, so one event can fall in several. With 10-minute windows starting every 5 minutes, an event at 10:07 falls in both 10:00 to 10:10 and 10:05 to 10:15.
+- Session window: closes when no event arrives for a set gap. With a 5-minute gap, taps at 10:00, 10:02 and 10:03 form one session that closes at 10:08, and a tap at 10:20 starts a new one.
 
 ## Watermarks and late data
-When can the system close the window for 10:00 to 10:01? Events for that minute may still be on the way. A watermark answers this. In Flink, a watermark of time t declares that event time has reached t in the stream, and the window operator computes the windows that end before it. The Dataflow paper notes a watermark is often a heuristic lower bound.
+When can the system close the window for 10:00 to 10:01? Events for that minute may still be on the way. In Flink, a watermark of time t declares that event time has reached t in the stream, and the window operator computes the windows that end before it. The Dataflow paper notes a watermark is often a heuristic lower bound: a best guess, not a promise, that no older events are still coming.
 
-An event that arrives after its window has fired is late. By default Flink drops it, unless allowed lateness keeps the window state a while longer, so the window can fire again with an updated result. Dropped late events can go to a side output.
+An event that arrives after its window has fired is late. By default Flink drops it, unless allowed lateness keeps the window state a while longer, so the window can fire again with an updated result. Dropped late events can go to a side output (a separate stream for them).
 
 ## A worked example: a tumbling count with one late event
 One-minute tumbling windows by event time. Assume the watermark is the largest event time seen minus 10 seconds, and allowed lateness is 30 seconds. Events in arrival order:
@@ -580,7 +580,7 @@ One-minute tumbling windows by event time. Assume the watermark is the largest e
 
 Final: window 10:00 has 3 (events 1, 2 and 5), window 10:01 has 2 (events 3 and 4), and window 10:02 holds event 6 and has not fired. Check: 3 + 2 + 1 = 6 events.
 
-With allowed lateness 0, event 5 is dropped (or sent to a side output), and window 10:00 stays at 2 while the true count is 3. Longer lateness is more accurate and costs memory and a later final answer.
+With allowed lateness 0, event 5 is dropped and window 10:00 stays at 2 while the true count is 3. Longer lateness is more accurate but costs memory.
 
 ```mermaid A late event is added to its window if the window state is still kept, and dropped after that
 flowchart TD
@@ -592,10 +592,10 @@ flowchart TD
 ```
 
 ## Exactly-once in practice
-Kafka's documentation warns that the fine print on exactly-once matters. Flink's guarantee covers its own state: after a failure it restores a checkpoint and replays the source, and each event affects Flink's state once. It does not mean every event is processed once. For the output to be right, Flink says sources must be replayable and sinks must be transactional or idempotent. Kafka's own transactions cover reading from Kafka and writing back to Kafka. For an external system, Kafka says it needs that system's cooperation, for example storing the consumer's offset with the output. So in practice: checkpoints plus idempotent or transactional sinks. See [delivery guarantees](/sd/docs/async/delivery-guarantees).
+Exactly-once has limits that are easy to miss. A checkpoint is a saved copy of the job's state plus the position it had reached in the input. A source is where the job reads from (a Kafka topic, say) and a sink is where it writes results (a database or a topic). After a failure Flink goes back to the last checkpoint and reads the input again from that position, so each event affects Flink's state once. It does not mean every event is processed once: events after the checkpoint run twice. So Flink says sources must be replayable and sinks must be transactional (apply a write once) or idempotent (a repeat gives the same result). Kafka's own transactions cover reading from Kafka and writing back to Kafka. For an external system, Kafka says it needs that system's cooperation, for example storing the consumer's offset with the output. So in practice: checkpoints plus idempotent or transactional sinks. See [delivery guarantees](/sd/docs/async/delivery-guarantees).
 
 ## Lambda and kappa
-The Lambda architecture runs the same data through a batch system and a stream system. Jay Kreps argued the weakness is that keeping code written in two different systems in sync is very hard. He calls reprocessing one of the key challenges of stream processing, and often ignored. His alternative (the name kappa architecture came later, and we have not checked who coined it) is one stream pipeline over a retained log: when code changes, start a second instance of the job that processes from the beginning of the retained data, direct its output to a new table, and when it has caught up, switch the application to read from the new table.
+The Lambda architecture runs the same data through a batch system and a stream system. Jay Kreps argued the weakness is that keeping code in two different systems in sync is very hard, and he calls reprocessing a key and often ignored challenge of streaming. His alternative (the name kappa architecture came later) is one stream pipeline over a retained log. When code changes, start a second instance of the job from the beginning of the retained data, send its output to a new table, and switch the application to the new table once it has caught up.
 
 ## Choosing
 | Need | Pick |
@@ -606,13 +606,13 @@ The Lambda architecture runs the same data through a batch system and a stream s
 | Late or out-of-order events matter | Stream with event time and watermarks |
 
 ## What goes wrong: the watermark that never moves
-A Kafka source partition goes quiet. Flink's [watermark generation docs](https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/event-time/generating_watermarks/) call this an idle source: the watermark is the minimum over all parallel inputs, so the quiet one holds it back, and no window fires while other partitions still carry events. Confirm by watching watermark lag per partition, and mark idle inputs as idle so they stop blocking.
+A Kafka source partition goes quiet. Flink's [watermark generation docs](https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/event-time/generating_watermarks/) call this an idle source: the watermark is the minimum over all parallel inputs, so the quiet one holds it back, and no window fires while other partitions still carry events. Watch watermark lag per partition, and mark idle inputs as idle so they stop blocking.
 
 ## When streaming is the wrong tool
-If nobody needs the answer before tomorrow, a nightly batch job is easier to test, re-run and debug. Use streaming when freshness has a value you can name.
+If nobody needs the answer before tomorrow, a nightly batch job is easier to test and re-run.
 
 ## Common mistake
-Counting by processing time and calling it a metric. A delay or a restart moves events into the wrong window, and a replay gives different numbers. Use event time for "what happened in this minute".
+Counting by processing time. A delay or restart moves events into the wrong window, and a replay gives different numbers.
 
 ```resources
 paper | MapReduce: Simplified Data Processing on Large Clusters | https://static.googleusercontent.com/media/research.google.com/en//archive/mapreduce-osdi04.pdf | Jeffrey Dean, Sanjay Ghemawat | The map and reduce functions, re-execution after failure, the combiner and deterministic semantics.
@@ -628,7 +628,7 @@ article | Questioning the Lambda Architecture | https://www.oreilly.com/radar/qu
 ```quiz
 Why does a combiner help in word count? | It merges counts per map machine, so the shuffle carries fewer records ; It replaces the reduce step with a faster local pass ; It sorts records by word before the map step | 0 | The 12 map records become 8 before the shuffle, and the totals do not change.
 A tumbling window has fired, then an event for it arrives with allowed lateness 0. What happens by default? | It joins the window and fires it again ; It is dropped by default ; It is counted in the next open window | 1 | By default late elements are dropped once the watermark has passed the window end.
-What makes a stream job's output effectively exactly-once? | A broker that promises to deliver each message once ; Frequent checkpoints, whatever sink the job writes to ; Replayable sources and idempotent or transactional sinks | 2 | The job replays after a failure, so the sink must tolerate repeats or commit atomically.
+What makes a stream job's output effectively exactly-once? | A broker that promises to deliver each message once ; Frequent checkpoints, with any kind of sink ; Checkpoints, replayable sources and repeat-safe sinks | 2 | After a failure the job replays from the checkpoint, so the sink must tolerate repeats or commit atomically. Checkpoints alone are not enough.
 ```
 
 ```story
