@@ -260,6 +260,8 @@ Even the delete approach has a gap, which the Facebook paper calls a stale set. 
 
 The cache now holds the old value, and no delete is queued to fix it. It stays wrong until the next write to that row deletes the key, or the TTL ends, whichever comes first. The diagram shows the order of events.
 
+Facebook's memcache adds a lease: a get can return a lease token or data marked as stale, so an application that can work with slightly old data does not wait for a database fetch. The paper notes a cached value is usually a monotonic snapshot of the database, so most applications can use a stale value unchanged.
+
 ```mermaid The stale set: reader A's late write puts the old name back after B's delete
 sequenceDiagram
   participant A as Reader A
@@ -331,6 +333,7 @@ paper | Scaling Memcache at Facebook | https://www.usenix.org/system/files/confe
 paper | Optimal Probabilistic Cache Stampede Prevention | https://www.vldb.org/pvldb/vol8/p886-vattani.pdf | Vattani, Chierichetti, Lowenstein (VLDB 2015) | Defines stampedes and gives the XFetch early-expiration algorithm, with a recompute test of the form time minus delta times beta times log of a random number, at or past expiry.
 article | Caching challenges and strategies | https://builder.aws.com/content/3K9TeXp6strMiJ4vhakpRD7BQWO/caching-challenges-and-strategies | Jas Chhabra (AWS) | Covers request coalescing and negative caching.
 article | How can cache systems go wrong | https://bytebytego.com/guides/how-can-cache-systems-go-wrong | ByteByteGo | A short visual list of cache failures (read for comparison, linked as an extra explainer).
+paper | Scaling Memcache at Facebook | https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf | Nishtala et al. (NSDI 2013) | Section 3.2.1 explains how leases prevent stale sets and let a read return a stale value.
 ```
 
 ```quiz

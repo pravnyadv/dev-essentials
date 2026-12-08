@@ -113,6 +113,8 @@ flowchart LR
 ## The log
 Apache Kafka takes a third approach, based on a very simple idea. Jay Kreps, who helped build Kafka at LinkedIn, describes a log as an append-only, totally ordered sequence of records. New records go at the end, and each gets a sequence number. Readers start at some position and move forward.
 
+LinkedIn ran into the limits of its monolithic, centralized database and built Kafka as one central, multi-subscriber event log, so a new data system is wired to that single pipeline instead of to every consumer. That 2013 post reports over 60 billion unique message writes a day across several hundred event types.
+
 ```mermaid A log keeps events; each reader tracks its own offset
 flowchart LR
   subgraph Log
@@ -181,6 +183,7 @@ Expecting ordering across a whole topic. Order exists only inside one partition,
 paper | The Log: What every software engineer should know about real-time data's unifying abstraction | https://web.archive.org/web/2023/https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying | Jay Kreps | Defines the log, its ordering by position, and the lack of global order across partitions.
 docs | Apache Kafka introduction | https://kafka.apache.org/intro/ | Apache Kafka | Defines events, topics, partitions, key-based ordering, retention and why events are not deleted after reading.
 article | System Design 101: The ultimate Kafka 101 | https://bytebytego.com/guides/the-ultimate-kafka-101-you-cannot-miss | ByteByteGo | A short picture-led overview of Kafka messages, topics and partitions.
+paper | The Log: What every software engineer should know about real-time data's unifying abstraction | https://web.archive.org/web/2023/https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying | Jay Kreps, LinkedIn | Describes building Kafka as LinkedIn's central multi-subscriber event log, its partitions and retention.
 ```
 
 ```quiz

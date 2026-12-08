@@ -2,7 +2,7 @@
 
 dsa: 124 lessons, 17 chapters, 72910 words
 ai: 172 lessons, 27 chapters, 133077 words
-sd: 97 lessons, 15 chapters, 125920 words
+sd: 97 lessons, 15 chapters, 126296 words
 
 ## dsa
 
@@ -715,21 +715,21 @@ reverse-proxies-and-gateways | Reverse Proxies and API Gateways | L2 | 10m | 848
   h2: What a reverse proxy is; Load balancer or reverse proxy; What an API gateway adds; A worked example: bytes saved at the proxy; What goes wrong: the gateway becomes the bottleneck; When a gateway or proxy is the wrong tool; Common mistake
 stateless-services | Stateless Services and Sessions | L2 | 10m | 936w | quiz:y | interview:3 | demo:- | after:foundations | resources:4
   h2: What state is, and where it can live; Three ways to handle sessions; Why stateless pays off; A worked example: a sticky server dies; What goes wrong: the session store fails; When stateless is the wrong tool; Common mistake
-cdn-and-edge | CDNs and the Edge | L1 | 10m | 1178w | quiz:y | interview:3 | demo:- | after:foundations | resources:5
+cdn-and-edge | CDNs and the Edge | L1 | 10m | 1220w | quiz:y | interview:3 | demo:- | after:foundations | resources:6
   h2: What a CDN does; Push and pull; Cache keys, TTLs and headers; Static Content Hosting; A worked example: an image-heavy page; What goes wrong: stale content; When a CDN is the wrong tool; Common mistake
-microservices | Microservices and Service Discovery | L3 | 12m | 869w | quiz:y | interview:3 | demo:- | after:foundations | resources:4
+microservices | Microservices and Service Discovery | L3 | 12m | 913w | quiz:y | interview:3 | demo:- | after:foundations | resources:5
   h2: Application layer and microservices; What you pay for; Service discovery; A worked example: availability of a chain; What goes wrong: the pipeline that drowned its team; When microservices are the wrong tool; Common mistake
 
 ### Storing Data (8 lessons)
-sql-vs-nosql | Relational vs NoSQL | L1 | 12m | 1181w | quiz:y | interview:3 | demo:- | after:foundations | resources:4
+sql-vs-nosql | Relational vs NoSQL | L1 | 12m | 1226w | quiz:y | interview:3 | demo:- | after:foundations | resources:5
   h2: The relational model; The four NoSQL families; Reasons to pick each; A worked example: a shopping cart both ways; What goes wrong: a join-heavy report on a store with no joins; When NoSQL is the wrong tool; Common mistake
 indexes | Indexes | L2 | 10m | 1144w | quiz:y | interview:3 | demo:- | after:foundations | resources:5
   h2: What an index is; How a B-tree lookup works; Composite indexes and column order; Covering indexes; The write cost; A worked example: 10 million rows; What goes wrong: the index that is never used; When an index is the wrong tool; Common mistake
 replication | Replication | L2 | 12m | 1421w | quiz:y | interview:3 | demo:- | after:foundations | resources:7
   h2: Leader and followers; Multi-leader; Synchronous or asynchronous; Replication lag and read-your-writes; Failover; Erasure coding; A worked example: a user edits a profile and reads a stale replica; What goes wrong: lag grows without anyone noticing; When replication is the wrong tool; Common mistake
-sharding | Sharding, Federation and Denormalization | L2 | 12m | 1033w | quiz:y | interview:3 | demo:shardkey | after:foundations | resources:5
+sharding | Sharding, Federation and Denormalization | L2 | 12m | 1087w | quiz:y | interview:3 | demo:shardkey | after:foundations | resources:6
   h2: Federation; Sharding; Choosing a shard key; Hot spots; Cross-shard queries and resharding; Denormalization; A worked example: sizing shard count; What goes wrong: a hot shard that range sharding created; When sharding is the wrong tool; Common mistake
-consistent-hashing | Consistent Hashing | L3 | 10m | 1043w | quiz:y | interview:3 | demo:ring | after:foundations | resources:5
+consistent-hashing | Consistent Hashing | L3 | 10m | 1083w | quiz:y | interview:3 | demo:ring | after:foundations | resources:6
   h2: The problem with hash mod N; The ring; Virtual nodes; Where it is used; A worked example: going from 4 to 5 servers; What goes wrong: uneven arcs and a cascade; When consistent hashing is the wrong tool; Practice the follow-ups; Common mistake
 transactions-and-isolation | Transactions and Isolation | L3 | 12m | 1116w | quiz:y | interview:3 | demo:isolation | after:foundations | resources:5
   h2: ACID properly; The anomalies; Isolation levels; Optimistic and pessimistic locking; A worked example: two ways to fix the lost update; What goes wrong: write skew in production; When strong isolation is the wrong tool; Common mistake
@@ -743,13 +743,13 @@ caching-basics | Why Caches Work | L1 | 10m | 1143w | quiz:y | interview:3 | dem
   h2: How it works; Where caches live; The math; A worked example: 90 percent versus 99 percent; Eviction: what to throw out when full; What goes wrong: a cache that never hits; When a cache is the wrong tool; Common mistake
 cache-patterns | Cache-Aside, Write-Through and Write-Behind | L2 | 12m | 861w | quiz:y | interview:3 | demo:- | after:data | resources:4
   h2: The four strategies; Comparing them; A worked example: what write-behind buys and risks; What goes wrong: stale reads and silent loss; When these patterns are the wrong tool; Common mistake
-cache-invalidation | Invalidation, TTLs and Stampedes | L2 | 12m | 1253w | quiz:y | interview:3 | demo:- | after:data | resources:5
+cache-invalidation | Invalidation, TTLs and Stampedes | L2 | 12m | 1310w | quiz:y | interview:3 | demo:- | after:data | resources:6
   h2: Why invalidation is hard; The delete race; Stampedes; Negative caching; A worked example: a hot key and a mass expiry; What goes wrong: the database falls over on the hour; When these fixes are the wrong tool; Common mistake
 
 ### Queues and Events (7 lessons)
 message-queues | Message Queues and Task Queues | L2 | 10m | 948w | quiz:y | interview:3 | demo:- | after:scaling,data | resources:4
   h2: The idea; What happens to one message; Which broker; A worked example: a burst of uploads; What goes wrong: the job that runs twice; When a queue is the wrong tool; Common mistake
-event-streams | Pub/Sub and Event Streams | L2 | 12m | 931w | quiz:y | interview:3 | demo:- | after:scaling,data | resources:3
+event-streams | Pub/Sub and Event Streams | L2 | 12m | 983w | quiz:y | interview:3 | demo:- | after:scaling,data | resources:4
   h2: Queue versus pub/sub; The log; Partitions, offsets and consumer groups; A worked example: sizing partitions; What goes wrong: one hot key; When a log is the wrong tool; Common mistake
 delivery-guarantees | Delivery Guarantees and Idempotency | L3 | 12m | 1103w | quiz:y | interview:3 | demo:- | after:scaling,data | resources:4
   h2: The three guarantees; Where duplicates come from; Idempotency; The outbox pattern; A worked example: charged twice; What goes wrong: the check that races; When idempotency keys are the wrong tool; Common mistake
@@ -861,7 +861,7 @@ payment-system | Design a Payment System | L3 | 15m | 1559w | quiz:y | interview
   h2: Use cases and constraints; Estimates; API and data model; High level design; Idempotency keys; The payment state machine; The unknown outcome; The double-entry ledger; Never store card numbers; A worked example; What goes wrong: the payment the PSP has and we do not; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
 ticket-booking | Design Ticket Booking Without Double Sales | L3 | 15m | 1463w | quiz:y | interview:3 | demo:- | after:case-studies | resources:2
   h2: Use cases and constraints; Estimates; API and data model; High level design; Three ways to stop a double sale; The double-booking race, step by step; The on-sale spike; Payment timeouts and idempotent confirm; A worked example; What goes wrong: phantom sold-out; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
-key-value-store-and-ids | Design a Key-Value Store and a Unique ID Generator | L3 | 15m | 1612w | quiz:y | interview:3 | demo:- | after:case-studies | resources:3
+key-value-store-and-ids | Design a Key-Value Store and a Unique ID Generator | L3 | 15m | 1654w | quiz:y | interview:3 | demo:- | after:case-studies | resources:4
   h2: Use cases and constraints; Estimates; API and data model; High level design; Quorums, sloppy quorums and hinted handoff; Conflicts: vector clocks or last write wins; Repair: read repair, Merkle trees and gossip; A worked example; What goes wrong: a hot key and a slow replica; Scaling the design; Alternatives considered; Part 2: a unique ID generator; Common mistake
 llm-rag-system | Design a RAG Question-Answering System | L3 | 15m | 2020w | quiz:y | interview:3 | demo:- | after:case-studies | resources:6
   h2: Use cases and constraints; Estimates; API and data model; High level design; Ingestion in depth; Query path in depth; Latency budget; A worked example; What goes wrong; Evals and the feedback loop; Multi-tenancy; Scaling the design; Alternatives considered; Follow-up questions; Common mistake
