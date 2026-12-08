@@ -889,6 +889,8 @@ If the clock moves backwards, a naive generator repeats ids. The README says Sno
 
 RFC 9562 (May 2024, obsoleting RFC 4122) defines UUID v7: 48 bits of Unix milliseconds, 4 version bits, 12 random, 2 variant bits and 62 random, which is 128 in total. It sorts by time with no machine ids, at the cost of 16 bytes.
 
+Twitter built Snowflake while moving from MySQL to Cassandra, which has no sequential id generator, so machines mint ids without coordinating with each other. The ids still had to sort roughly by time, since its APIs look things up "since this id".
+
 ```card Key-Value Store
 Requirements | Put and get by key, always accept writes, survive node loss and add nodes without downtime.
 Scale | Assumed 1 billion keys of 1 KB, 3 replicas, 200,000 requests a second and about 60 nodes.
@@ -903,6 +905,7 @@ Picking replica counts without checking that reads and writes must overlap, then
 paper | Dynamo: Amazon's Highly Available Key-value Store | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | DeCandia et al. | Source for the ring, (3,2,2), sloppy quorum, vector clocks, Merkle trees and gossip.
 repo | Snowflake (2010 README) | https://github.com/twitter-archive/snowflake/tree/snowflake-2010 | Twitter | The 41, 10 and 12 bit layout and the clock-backwards rule.
 docs | RFC 9562: Universally Unique IDentifiers | https://www.rfc-editor.org/rfc/rfc9562 | IETF | The UUID v7 layout and the rule that it replaces RFC 4122.
+docs | Snowflake README, 2010 tag | https://raw.githubusercontent.com/twitter-archive/snowflake/snowflake-2010/README.mkd | Twitter | Gives the reasons behind the id layout: no sequential ids in Cassandra, no coordination between machines, and roughly time ordered ids.
 ```
 
 ```quiz

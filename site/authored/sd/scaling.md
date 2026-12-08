@@ -429,6 +429,8 @@ Push CDN: you upload content to the CDN yourself whenever it changes and rewrite
 
 Pull CDN: you leave files on your own server and point URLs at the CDN. The first user to ask an edge server for a file makes that server fetch it from your origin, so that request is slower. Each edge server fills its own cache, so the first user in each region pays this cost. After that, users near that edge get the cached copy. A time-to-live (TTL) decides how long. Pull CDNs use less storage but can create redundant traffic if files expire before they actually change. They suit high-traffic sites, since only recently requested content stays cached.
 
+Netflix pushes further: it gets Open Connect Appliances installed inside ISP networks, pre-filled with the content for that region and refreshed nightly. It hands the hardware to qualifying ISPs at no charge because each appliance offloads traffic from peering or transport circuits.
+
 ```mermaid A pull CDN fetches from the origin on the first request, then answers from its cache
 sequenceDiagram
   participant U as User
@@ -512,6 +514,7 @@ docs | HTTP caching | https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/C
 paper | RFC 9111: HTTP Caching | https://www.rfc-editor.org/rfc/rfc9111.html | IETF | The standard behind Cache-Control, including shared-cache rules such as s-maxage.
 docs | Static Content Hosting pattern | https://learn.microsoft.com/en-us/azure/architecture/patterns/static-content-hosting | Azure Architecture Center | Explains serving static files from storage, with CDN, URL and access control considerations.
 docs | Hosting a static website using Amazon S3 | https://docs.aws.amazon.com/AmazonS3/latest/userguide/WebsiteHosting.html | AWS | Shows object storage hosting a static website, and recommends a managed CDN-backed host (Amplify Hosting) for it.
+docs | Welcome to Open Connect | https://openconnect.netflix.com/en/ | Netflix | Explains embedding Open Connect Appliances in ISP networks, pre-filling them per region and updating them nightly.
 ```
 
 ```quiz
@@ -562,6 +565,8 @@ flowchart TD
 3. Data ownership. Each service should own its data. You lose joins and easy transactions across services.
 4. Operations. More deployments, dashboards, pipelines and on-call rotations.
 5. Testing a whole flow needs many services running together.
+
+Uber, at around 2,200 critical microservices, felt the complexity that critics describe. Its Domain-Oriented Microservice Architecture groups related services into domains, collects domains into layers and gives each domain a single point of entry, to cut that complexity while keeping the flexibility of microservices.
 
 ## Service discovery
 Instances come and go as services scale and restart, so addresses change. Service discovery tracks which instances exist. Systems like Consul, etcd and ZooKeeper keep a registry of names, addresses and ports, and health checks (often an HTTP endpoint) verify an instance still works. Consul and etcd also include a key-value store for config.
@@ -615,6 +620,7 @@ article | System Design Primer: Application layer | https://github.com/donnemart
 article | Goodbye Microservices: From 100s of problem children to 1 superstar | https://segment.com/blog/goodbye-microservices/ | Alexandra Noonan, Twilio Segment | First-hand account of moving over 140 services back into a monolith.
 docs | Service discovery explained | https://developer.hashicorp.com/consul/docs/concepts/service-discovery | HashiCorp | Describes a service catalog, registration, health checks and DNS lookups in Consul.
 article | Is Microservice Architecture the Silver Bullet? | https://bytebytego.com/guides/is-microservice-architecture-the-silver-bullet/ | ByteByteGo | Short list of applications that suit a monolith better.
+article | Introducing Domain-Oriented Microservice Architecture | https://www.uber.com/blog/microservice-architecture/ | Adam Gluck, Uber | Explains how Uber grouped around 2,200 microservices into domains, layers and gateways to reduce system complexity.
 ```
 
 ```quiz

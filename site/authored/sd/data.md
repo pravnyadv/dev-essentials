@@ -27,6 +27,8 @@ Key-value stores give very fast reads and writes by key and little else. If you 
 
 The lines blur. DynamoDB handles both key-value and document data, and many key-value stores can look inside values.
 
+Discord moved its messages from MongoDB to Cassandra in 2017 because it wanted a database that was scalable, fault-tolerant and low maintenance. At 177 nodes and trillions of messages it was high-toil, so Discord migrated to ScyllaDB, a Cassandra-compatible store, and now runs 72 nodes.
+
 ```mermaid One question, two shapes: a cart read joins three tables in SQL and is one lookup as a document
 flowchart LR
   subgraph SQL
@@ -97,6 +99,7 @@ article | System Design Primer: SQL or NoSQL | https://github.com/donnemartin/sy
 article | System Design Primer: NoSQL | https://github.com/donnemartin/system-design-primer#nosql | Donne Martin | Describes key-value, document, wide-column and graph stores and BASE.
 docs | MongoDB data modeling introduction | https://www.mongodb.com/docs/manual/core/data-modeling-introduction/ | MongoDB | States that the flexible schema lets you map the data model directly to objects in your code.
 paper | Dynamo: Amazon's Highly Available Key-value Store | https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf | DeCandia et al. | The paper that shaped many key-value and wide-column designs.
+article | How Discord Stores Trillions of Messages | https://discord.com/blog/how-discord-stores-trillions-of-messages | Bo Ingram (Discord) | A wide-column message store at trillions of messages, and Discord's move from Cassandra to ScyllaDB.
 ```
 
 ```quiz
@@ -404,6 +407,8 @@ A hot spot is one shard with much more load than others. The famous case is the 
 ## Cross-shard queries and resharding
 A query that needs data from several shards must ask all of them and merge the answers. A transaction across shards needs extra machinery and is much slower, so most designs keep transactions inside one shard. Resharding means changing the shard count and moving data while the service runs. It is slow and risky, which is why sizing matters from the start.
 
+Figma isolated logical sharding at the application layer from physical sharding in Postgres, representing each shard as a view over the unsharded table, so the logical step could be tested and rolled back with a configuration change before any data moved. A Go service, DBProxy, parses SQL and routes each query to a shard.
+
 ## Denormalization
 Denormalization improves read speed at the cost of some write speed. You store redundant copies of data in several tables to avoid expensive joins. Some databases, including PostgreSQL and Oracle, offer materialized views, which store the result of a query as a table. PostgreSQL does not update one by itself when the base tables change. You refresh it on a schedule or on demand. Once data is split across shards, joins across them get much harder, and denormalization can remove the need for them. In most systems reads outnumber writes by a lot, so paying on writes is often worth it.
 
@@ -448,6 +453,7 @@ article | System Design Primer: Sharding | https://github.com/donnemartin/system
 article | System Design Primer: Denormalization | https://github.com/donnemartin/system-design-primer#denormalization | Donne Martin | Base text for trading write speed for read speed with redundant copies.
 article | Herding elephants: Lessons learned from sharding Postgres at Notion | https://www.notion.so/blog/sharding-postgres-at-notion | Garrett Fidalgo, Notion | Describes choosing workspace ID as the partition key, an upper bound of 500 GB per table, and 480 logical shards over 32 databases.
 article | An Unorthodox Approach to Database Design: The Coming of the Shard | http://highscalability.com/blog/2009/8/6/an-unorthodox-approach-to-database-design-the-coming-of-the.html | Todd Hoff, High Scalability | Summarizes Dathan Pattishall's account of sharding at Flickr, plus Dan Pritchett's sharding lessons such as using math on shard counts.
+article | How Figma's databases team lived to tell the scale | https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/ | Sammy Steele, Figma | Shows separating logical sharding with Postgres views from the physical shard split, and a proxy that routes SQL queries.
 ```
 
 ```quiz
@@ -500,6 +506,8 @@ Each server owns the arc between it and its predecessor. When a server is added,
 With a few servers at random positions, arcs have uneven length, so some servers get much more data. The Dynamo paper also notes the basic algorithm ignores differences in machine power. The fix is virtual nodes: each physical server gets many positions on the ring (Dynamo calls them tokens). Load evens out because many small arcs average out. A bigger machine gets more virtual nodes. When a server dies, its many small arcs are picked up by many different neighbors, so no single server takes all the extra load. Cassandra also assigns each node tokens on a ring and walks the ring to find a key's owner.
 
 The demo above lets you add and remove a server and watch which keys move, next to `hash mod N`.
+
+Amazon's engineers ran through three partitioning strategies before settling on a fixed set of equal sized partitions, each node getting an equal share of tokens, because random token placement left ranges uneven. A joining node takes tokens from the others.
 
 ## Where it is used
 Dynamo, and Cassandra which follows its design, partition data this way. CDNs and caches use it to pick which cache holds a URL. Load balancers use it for sticky routing, so the same client or key keeps landing on the same backend ([load balancing](/sd/docs/scaling/load-balancing)). It is also used in sharded caches ([caching basics](/sd/docs/caching/caching-basics)).
@@ -562,6 +570,7 @@ docs | Apache Cassandra: Dynamo architecture | https://cassandra.apache.org/doc/
 paper | Consistent Hashing and Random Trees | https://cs.brown.edu/courses/csci2950-u/f09/papers/chash97stoc.pdf | Karger et al. (STOC 1997) | The original paper, which introduces consistent hashing for caching protocols that relieve web hot spots.
 article | The Simple Magic of Consistent Hashing | http://www.paperplanes.de/2011/12/9/the-magic-of-consistent-hashing.html | Mathias Meyer | Source cited by the Primer, covers hot spots and practical use in databases and caches.
 article | ByteByteGo: Consistent Hashing Explained | https://bytebytego.com/guides/consistent-hashing | ByteByteGo | Short illustrated guide that frames the hash mod N problem and the clockwise lookup on the ring.
+paper | Dynamo: Amazon's Highly Available Key-value Store (full text) | https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html | DeCandia et al., Amazon | Full paper text, including section 6.2 on load distribution across token strategies.
 ```
 
 ```quiz
