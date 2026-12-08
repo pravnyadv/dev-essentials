@@ -473,3 +473,58 @@ backward compatibility [backward compatible] | A new consumer can read data writ
 forward compatibility [forward compatible] | An old consumer can read data written with the new schema.
 full compatibility [full compatible] | Both backward and forward compatibility hold, so old and new readers and writers can be mixed.
 dual write | Saving to a database and publishing an event in separate calls, where one can succeed while the other fails.
+operational transformation [OT, operational transforms] | A merge method for shared documents where one server orders the edits and rewrites each late edit's position against the edits it has already applied.
+conflict free replicated data type [CRDT, CRDTs, conflict-free replicated data type] | A replicated data structure whose copies can be updated without coordination and merged in any order to the same final state.
+position identifier [position identifiers, position ID] | In a sequence CRDT, the unique id of the character an insert goes after, used in place of a numeric index so the insert survives concurrent edits.
+CRDT tombstone [CRDT tombstones] | An invisible placeholder kept where a character was deleted in a sequence CRDT, so a later insert can still anchor to that spot.
+convergence [converge, converges, converged] | The property that replicas which received the same updates, in any order, end with the same state.
+operation log [operation logs, op log] | An append-only list of accepted edits in version order, replayed from a snapshot to rebuild a document at any past version.
+proximity service [proximity search, nearby search] | A service that answers "what is near this point", returning places or moving points inside a radius.
+radius search [nearby query] | A query that returns the points inside a circle, usually run as a cell lookup plus an exact distance check.
+cell cover [cover, covering] | The set of map cells that overlaps the search shape, chosen so the whole circle is inside their union.
+S2 cell [S2 cells, S2] | A cell in the sphere-wide hierarchy from Google's S2 library, where a parent cell is split into four children at each level.
+H3 cell [H3 cells] | A cell in Uber's geospatial index, which divides the world into hexagonal cells at 16 resolutions.
+Haversine formula [Haversine] | The formula for the shortest distance between two points on a sphere, computed from their latitude and longitude.
+moving points [moving objects] | Objects whose position changes constantly, such as drivers or phones, and whose old positions are worthless.
+PostGIS | An extension that adds spatial types, indexes and geometry functions to the PostgreSQL database.
+transcode [transcoding, transcoded] | To decode a video and encode it again, usually smaller or at a lower bitrate, to make a version that is cheaper to send.
+rendition | One encoded version of a video at a fixed resolution and bitrate, such as 720p at 2.8 Mbps.
+bitrate [bit rate] | The number of bits a stream uses per second; higher means better quality and a larger file.
+keyframe [key frames, IDR frame] | A full video frame a decoder can start from without earlier frames, so it is used as a cut point.
+container index | The table inside a video file listing where each frame's data sits, so a tool can cut the file without decoding all of it.
+media playlist | A text file listing the segments of one rendition, with their addresses and durations.
+multivariant playlist [master playlist] | A text file listing every rendition of a video, each pointing to its own media playlist.
+segment | A short piece of a video, often a few seconds, that a player fetches and plays in order.
+adaptive bitrate streaming [ABR, adaptive streaming] | A player choosing a rendition per segment from measured download speed and buffer, so quality follows the connection.
+multipart upload | An upload split into numbered parts that storage joins into one object, so a failed part can be retried alone.
+part | One numbered piece of a multipart upload; storage joins the parts in order to form the object.
+upload session | A server-side record of an upload in progress, holding the storage upload id, expected parts and an expiry.
+cold storage | A cheaper storage tier for data read rarely, with slower access and a lower price per GB.
+machine-hour | One hour of work on one machine, used to compare compute cost across designs.
+analyzer | The ordered steps that turn text into index terms: splitting, lowercasing, folding accents, and optional stemming or stop-word removal.
+translog [transaction log] | The write-ahead log a shard keeps so an acknowledged write survives a crash before the next commit.
+flush | Writing search segments to disk with fsync and starting a new translog generation. Expensive, so it runs rarely, not on every write.
+index alias [alias, aliases] | A name that points at one or more indexes, so clients query a stable name and a new index can be swapped in.
+scatter-gather | Sending one query to every shard and merging their partial answers, used when no single shard holds all the matches.
+primary shard [primary] | The shard copy that accepts writes, validates them and forwards them to its replicas.
+replica shard [replica shard, replica shards] | A copy of a primary shard that can serve reads and becomes primary if the node holding the primary fails.
+routing value [routing] | The value whose hash picks a document's shard, by default the document id.
+backfill | Loading existing rows into a new index in batches while the old index keeps serving traffic.
+stemming [stem, stemmed] | Cutting a word to a common root, so "refunds" and "refunding" match "refund".
+stop words [stop word] | Very common words such as "the" and "of" that some analyzers drop because they rarely help ranking.
+near real time [NRT] | Searchable within about a second of a write rather than immediately, because of the refresh interval.
+indexer | The service that analyzes changed documents and writes each one to the shard chosen by its id.
+experiment platform | The system that assigns users to variants, serves feature flags, logs exposures and computes the result of each test.
+feature flag [feature flags] | A switch read by code at run time that turns a feature on or off or picks a variant for a user, set from a config service without a deploy.
+variant [variants] | One version of a change that a test compares with the current version.
+control group [control arm] | The group that keeps the current behaviour, so a result can be compared against it.
+ramp [ramping, ramped] | Raising the share of traffic that receives a change from a small slice to a larger one while keeping earlier users in.
+exposure event [exposure, exposures] | A log record written when a user actually sees a variant, used as the denominator of that variant's metric.
+sample ratio mismatch [SRM] | A split between variants that differs from the configured split by more than chance, usually caused by a bug in assignment or logging.
+peeking | Checking a test's results repeatedly and stopping when they look significant, which raises the chance of a false win.
+novelty effect | An early change in behaviour caused by users reacting to the change itself, which fades over the following weeks.
+statistical power [power] | The chance that a test of a given size detects a real effect of a given size.
+statistical significance [significance] | How unlikely the observed result would be if there were no real difference; 5 percent is the usual cutoff.
+aggregate [aggregates] | A stored summary of many events, such as a count or a sum per variant, that a dashboard can read cheaply.
+hash function | A function that turns any input into a fixed-size number, so the same input always gives the same result.
+event stream [event streams] | An append-only log of events that several consumers read at their own position.
