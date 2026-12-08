@@ -528,3 +528,67 @@ statistical significance [significance] | How unlikely the observed result would
 aggregate [aggregates] | A stored summary of many events, such as a count or a sum per variant, that a dashboard can read cheaply.
 hash function | A function that turns any input into a fixed-size number, so the same input always gives the same result.
 event stream [event streams] | An append-only log of events that several consumers read at their own position.
+aggregate root [aggregate roots] | The one object in an aggregate that outside code may hold, and the only door for changes to the cluster.
+bounded context [bounded contexts] | The boundary inside which one domain model and one shared vocabulary apply, owning its own model and data.
+context map [context maps] | A drawing of the bounded contexts in a system and how each pair integrates.
+domain event [domain events] | A past-tense record that something happened in the domain, published for other parts of the system to react to.
+domain-driven design [DDD] | A design approach that builds the software model around the business domain, with a shared language and explicit boundaries.
+event storming | A workshop that maps a business flow as a timeline of domain events, used to find bounded contexts.
+ubiquitous language | The shared vocabulary that developers and domain experts use in conversation, documents and code inside one context.
+value object [value objects] | A domain object with no identity, compared by its values and replaced when it changes, such as an amount of money.
+deployment pipeline [deployment pipelines] | The automated stages a change passes through from commit to production: build, tests, artifact, staging, production.
+artifact registry [artifact registries, container registry] | A store that keeps built images under a version or digest, so every environment pulls the same bytes.
+container image [container images] | A file holding an application with its runtime, libraries, system packages and own files, so it runs the same on any machine.
+image layer [image layers] | One read-only step in a container image, such as a base system or a group of installed packages, which images built on the same base share.
+image digest [image digests] | A hash of an image's content that never changes, unlike a tag, so a deployment can name exact bytes.
+Kubernetes Deployment | A Kubernetes object that keeps a chosen number of identical pods running and swaps them for a new version.
+replica count [replica counts] | The number of identical pods a Deployment keeps running.
+Kubernetes Service | A stable name and address in front of a changing set of pods, so callers do not track individual pod addresses.
+rolling update [rolling updates] | Replacing pods a few at a time so the service keeps serving during a release.
+maxSurge [max surge] | The most pods a rolling update may add above the desired count, extra capacity while new pods start.
+maxUnavailable [max unavailable] | The furthest availability may fall below the desired count during a rolling update.
+recreate [recreate rollout] | A rollout that stops every old pod before starting new ones, accepting downtime so two versions never run together.
+horizontal pod autoscaler [HPA] | A Kubernetes controller that changes a Deployment's replica count to match a metric such as CPU use, within a minimum and maximum.
+database migration [database migrations] | A versioned change to a database's schema or data, applied as part of a release.
+expand and contract [parallel change] | A migration in three steps, add the new shape, write both, then remove the old one, so old and new code run together.
+rollback [rollbacks] | Redeploying the previous artifact when a release misbehaves.
+roll-forward [roll forwards] | Fixing a bad release with a new version, used when rolling back would read data the old code cannot handle.
+Twelve-Factor App [12-factor, 12-factor app] | A set of rules for deployable services, including config in the environment, stateless processes and logs written as a stream.
+allocation rate [allocation rates] | How much memory a program creates per second. A higher rate makes the garbage collector run more often.
+Amdahl's law | The rule that the serial part of a job caps the speedup: a 10 percent serial share caps it at 10 times, however many cores you add.
+contention | Threads waiting for the same lock or resource, so extra threads add waiting instead of work.
+context switch | Saving one thread's state and loading another's so a core can change task, which costs time and cache locality.
+core [CPU core, cores] | One independent execution unit in a CPU. Eight cores can run eight instruction streams at the same instant.
+CPU-bound | Work limited by CPU instructions, such as arithmetic or compression, with little time waiting on I/O.
+G1 [Garbage-First, G1GC] | The default Java garbage collector since JDK 9, which collects in stop-the-world pauses and aims for pauses of a few hundred milliseconds.
+GC log [garbage collection log] | A log of garbage collection runs with pause times and heap sizes, used to match latency spikes to collection cycles.
+GIL [global interpreter lock] | Python's global interpreter lock, which lets only one thread run Python bytecode at a time, so threads do not give parallel CPU work.
+heap [heaps] | The pool of memory where a program keeps objects whose size or lifetime the compiler cannot predict, managed by the runtime.
+hedged request [hedged requests] | Sending a second copy of a slow request to another replica and using whichever answer arrives first.
+I/O-bound | Work limited by waiting for disk, network or another service while the CPU sits idle.
+off-heap | Memory outside the garbage-collected heap, such as native memory or a separate cache, which the collector does not scan.
+parallelism [parallel] | Running several tasks at the same instant, which needs more than one CPU core.
+pause target [pause-time target, pause time target] | The longest stop-the-world pause a collector is asked to aim for, such as 200 ms in G1.
+process [processes] | A running program with its own memory space, so it cannot read another process's variables directly.
+runtime | The code that runs alongside a program and manages memory, threads and the garbage collector.
+shared state | Data that more than one thread or process can read and write, which needs coordination to stay correct.
+Shenandoah | A Java garbage collector that compacts the heap alongside the application to keep pauses short and mostly independent of heap size.
+stop-the-world pause [STW, stop-the-world, stop the world] | A moment when a runtime stops every application thread to do work such as garbage collection, so no request makes progress.
+ZGC | A Java garbage collector that does its work alongside the application and keeps pauses under about a millisecond, even on very large heaps.
+virtual private cloud [VPC, VPCs] | A private network you define inside a cloud provider, with your own address range, subnets and routing, isolated from other customers.
+CIDR block [CIDR, CIDR blocks] | An address range written as an address and a slash with a bit count, such as 10.0.0.0/16, where the bits not fixed by the count are free addresses.
+subnet | A slice of a VPC's address range that sits in one availability zone and holds resources with its own route table and filter rules.
+public subnet | A subnet whose route table sends traffic to an internet gateway, so resources in it can be reached from the internet.
+private subnet | A subnet with no route to an internet gateway, so resources in it can be reached only from inside the network or through a NAT gateway.
+internet gateway | The VPC component that connects a network to the public internet.
+NAT gateway | A managed service that lets resources in a private subnet make outbound connections while blocking connections started from outside.
+bastion host [bastion, jump host] | A hardened server in a public subnet that administrators connect through to reach machines in private subnets.
+security group [security groups] | An allow list of ports, protocols and sources attached to an instance or load balancer; replies to allowed traffic pass automatically.
+network ACL [network ACLs, NACL, NACLs] | An allow and deny list applied to a whole subnet, checked in both directions with no memory of earlier traffic.
+erasure coding [erasure code, erasure codes] | Storing data as k data pieces plus m parity pieces, so any k pieces rebuild the data and up to m can be lost.
+data shard [data shards] | One of the k equal pieces an erasure code cuts an object into.
+parity shard [parity shards] | An extra piece computed from the data shards by an erasure code, used to rebuild a missing piece.
+Reed-Solomon | The common erasure code family used in storage, which computes parity with matrix arithmetic over bytes.
+replication factor [effective replication factor] | How many bytes of disk and network a system uses per logical byte stored, so three copies is 3x and a 10+4 code is 1.4x.
+local reconstruction code [LRC] | An erasure code that groups shards, each group with its own parity, so rebuilding one lost shard reads only its group.
+XOR [exclusive or] | A bit operation that outputs 1 when two bits differ; applied to bytes it gives a parity byte that recovers any one lost byte.

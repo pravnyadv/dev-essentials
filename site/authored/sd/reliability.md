@@ -727,6 +727,31 @@ sequenceDiagram
 
 When login is delegated to another provider, or a gateway checks identity for you, see [Federated Identity, Gatekeeper, Valet Key and Quarantine](/sd/docs/cloud-architecture/security-patterns).
 
+## A VPC and network layout
+A virtual private cloud (VPC) is a private network you define inside a cloud provider. You choose its address range, and nothing outside reaches it unless you open a path. AWS calls it a logically isolated virtual network much like one in your own data centre.
+
+The address range is a CIDR block: an address, a slash, and the number of fixed leading bits. In 10.0.0.0/16, 16 bits are fixed and 16 are free, so the block holds 2^16 = 65,536 addresses. Split it into /24 subnets, each with 8 free bits and 256 addresses, and you get 65,536 / 256 = 256 subnets. AWS reserves 5 addresses in every subnet (the network address, the router, the DNS server, one held back, and broadcast), so a /24 offers 251 to instances. Other providers reserve their own few.
+
+A subnet is public when its route table points at an internet gateway, the door to the internet. Load balancers and a bastion host (a hardened admin jump server) sit there. A private subnet has no route to that gateway. App servers and databases sit there and reach the internet only through a NAT gateway, which allows outbound connections and starts none from outside.
+
+Copy that layout into at least two availability zones, so one zone failing leaves the other serving. An availability zone is an isolated data centre location inside a region, with its own power and network ([availability and failover](/sd/docs/reliability/availability-and-redundancy)).
+
+Two filters apply. A security group is an allow list attached to an instance or load balancer, and it is stateful, so the reply to an allowed request returns without a rule of its own. A network ACL is an allow and deny list per subnet, and it is stateless, so you allow each direction yourself.
+
+Then keep databases in private subnets with no public address at all. That one rule removes most ways in.
+
+```mermaid Only the load balancer and the NAT gateway sit in public subnets; app servers and databases have no route in from the internet
+flowchart TD
+  U[Users] --> IGW[Internet gateway]
+  IGW --> LB[Load balancer, public subnets in two zones]
+  LB --> APP[App servers, private subnets]
+  APP --> NAT[NAT gateway, public subnet]
+  NAT --> IGW
+  APP --> DB[(Database, private subnet, no public address)]
+  class NAT warn
+  class DB good
+```
+
 ## Secrets and TLS
 Secrets are passwords, API keys and signing keys. Keep them out of source control, and load them from a secrets manager or environment at runtime. Give each service its own key and rotate keys on a schedule, so a leak has an end date.
 
@@ -765,6 +790,7 @@ article | System Design Primer: Security | https://github.com/donnemartin/system
 docs | OWASP Top 10:2025 | https://owasp.org/Top10/2025/ | OWASP | The current list of ten critical web application risks, from broken access control to mishandled exceptions.
 repo | API Security Checklist | https://github.com/shieldfy/API-Security-Checklist | Shieldfy | A checkbox list covering authentication, TLS, input validation and throttling for APIs.
 repo | Security guide for developers | https://github.com/FallibleInc/security-guide-for-developers | FallibleInc | A practical guide to hashing, sessions, configuration mistakes and least privilege.
+docs | Amazon VPC User Guide: What is Amazon VPC? | https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html | Amazon Web Services | The definition of a VPC and the subnets, route tables, security groups and network ACLs it is built from.
 ```
 
 ```quiz
@@ -899,6 +925,144 @@ How do you choose between RBAC, ABAC and ReBAC? | I start with RBAC when job fun
 
 ```story
 A support agent edits an order URL from /orders/812 to /orders/813 and sees a stranger's address. The app knew she was logged in, so it rendered the page. One ownership check in the service that owns orders would have returned 403, and hiding the link would not have helped.
+```
+
+# deployment-and-release | Deployment and Release | 2 | 14
+
+A deployment moves a tested change from commit to production without downtime: one artifact built once, containers that keep the runtime identical, and a rollout that replaces old copies a few at a time.
+
+## One build, promoted through the pipeline
+
+A deployment pipeline is the automated stages a change passes through, the CD half of CI/CD: build the image once, unit tests, integration and end to end tests, push to the artifact registry, deploy to staging, promote the same digest to production. A rebuild in production runs different bytes from the ones the tests passed. Google's SRE book builds its release engineering chapter on self-service releases, high velocity and hermetic builds, meaning the same revision gives identical output on any machine. Each stage catches a bad change while it is a red build, not an incident.
+
+```mermaid The image is built once; staging and production pull the same digest from the registry
+flowchart TD
+  A[Commit and push] --> B[Build image once]
+  B --> C[Unit tests]
+  C --> D[Integration and end to end tests]
+  D --> E[Artifact registry]
+  E --> F[Staging, same digest]
+  F --> G[Production, same digest]
+  class E focus
+  class G good
+```
+
+## Containers: one image for every environment
+
+A container image packs an application with its runtime, libraries, system packages and files. Kubernetes describes it as an application and all its software dependencies.
+
+An image is built in image layers, one read-only step per base system, package set and code copy, and images sharing a base share those layers. An image digest is a hash of the content and never changes; a tag such as `latest` is a label that can move, so deploy by digest. Images are never edited in place. You build a new one and replace the pods, so a server cannot drift into a state nobody tested.
+
+## The Kubernetes objects a design needs
+
+- A pod is one or more containers that start and stop together on one machine, holding nothing durable.
+- A Kubernetes Deployment keeps a replica count of identical pods and owns the switch to a new image.
+- A Kubernetes Service is one stable name and address in front of pods that come and go.
+- The horizontal pod autoscaler changes the replica count from a metric such as CPU, between a minimum and a maximum ([stateless services](/sd/docs/scaling/stateless-services)).
+- Probes: readiness decides traffic, liveness decides a restart, startup allows a slow boot first.
+
+The split matters: a live pod that is not ready stays out of rotation; a stuck one restarts.
+
+## Rollouts: rolling and recreate
+
+A rolling update replaces pods in batches. Max surge bounds the extra pods above the desired count, and max unavailable bounds how far availability may drop. With 10 pods, a surge of 2 and an unavailable of 1, at most 12 exist and at least 9 stay available.
+
+A recreate stops every old pod before starting new ones. No two versions run together, at the cost of downtime.
+
+Canary and blue-green split traffic at the gateway. [Gateways and BFF](/sd/docs/cloud-architecture/gateways-and-bff) covers both, so this lesson does not.
+
+## A worked example: ten pods and a 5 percent canary
+
+Invented numbers, recomputed.
+
+Part one, the rolling update. Desired 10 pods, max surge 2, max unavailable 1, readiness takes 30 seconds. Available means ready pods.
+
+1. Start 2 new pods: old 10 ready, new 0 of 2 ready, total 12, available 10.
+2. After 30 seconds both are ready. Available 12, so 3 old pods can stop and leave 9: old 7, new 2, total 9, available 9.
+3. Start 3 new, since 12 minus 9 leaves room: old 7, new 5 (2 ready), total 12, available 9.
+4. After 30 seconds: available 12, stop 3 old: old 4, new 5, total 9, available 9.
+5. Start 3 new: old 4, new 8 (5 ready), total 12, available 9.
+6. After 30 seconds: available 12, stop 3 old: old 1, new 8, total 9, available 9.
+7. Start 2 new, since the Deployment caps the new count at 10: old 1, new 10 (8 ready), total 11, available 9.
+8. After 30 seconds all 10 are ready and the last old pod stops: total 10, available 10.
+
+Four readiness waits, so 4 x 30 = 120 seconds, about 2 minutes. A controller that replaces one pod per wait takes 10 x 30 = 300 seconds; the surge buys the batching. A recreate would leave zero pods for at least 30 seconds.
+
+Part two, the canary. The service takes 2,000 requests a second.
+
+1. Five percent is 100 requests a second to the canary, and 1,900 to the control.
+2. The new version fails 20 percent, so the canary produces 20 errors a second.
+3. A 30 second window holds 100 x 30 = 3,000 canary requests and 600 failures. The control holds 1,900 x 30 = 57,000 requests; at a 0.1 percent baseline that is 57 failures.
+4. The contrast, 20 percent against 0.1 percent, is clear in one window. With 10 seconds to move traffic back, users see about 40 seconds of the bad version, or 800 failed requests.
+5. Overall error rate while the canary runs is 20 percent x 5 percent = 1 percent, not 20 percent. A 99.9 percent SLO allows 0.1 percent errors, so 1 percent burns the budget 10 times faster than allowed: 40 seconds uses what 400 seconds of normal running would. The same 40 seconds at 20 percent burns it 200 times faster, the equivalent of 8,000 seconds, about 2.2 hours.
+
+The last number is why canaries are cheap: exposure, not diagnosis, is what users pay for.
+
+## Feature flags: shipping code without turning it on
+
+A feature flag is a switch read at run time that picks a variant for a user. Code deploys dark, then one account, then 1 percent, then everyone, and a bad feature is switched off in seconds. [Designing an experiment platform](/sd/docs/more-designs/experiment-platform) covers how the ruleset reaches every process.
+
+## Database migrations: expand and contract
+
+Data outlives code, so the database is where a deploy most often breaks something. A migration is a versioned schema or data change applied as part of a release. Old and new pods overlap during a rollout, so each change must be backward compatible: old code keeps working against the new schema. The safe pattern is expand and contract, also called parallel change.
+
+1. Add the new column or table and leave the old one; new code writes both.
+2. Backfill, then read the new shape while still writing both.
+3. After every old pod is gone, in a later release, drop the old column.
+
+Never rename in one step: a rename is a drop plus an add, and an old pod still writes the old name. Dropping a column in the release that stops using it fails the same way, because a rollback brings the old code back without it. [Change data capture](/sd/docs/async/change-data-capture) covers the same constraint for stored events.
+
+## Rollback or roll forward
+
+A rollback redeploys the previous digest: one action, seconds, which is why the last few are kept. A roll-forward ships a fix instead, when the bad version already wrote data the old one cannot read.
+
+Code rolls back; data usually does not, so the destructive step gets its own release.
+
+## Config in the environment, stateless processes, logs as streams
+
+The Twelve-Factor App collects habits that make a service easy to deploy. Config is everything likely to vary between deploys: database addresses, credentials, hostnames. It belongs in environment variables, not code, and the test is whether the repository could be made public today without exposing a credential. Processes are stateless and share nothing; anything that must survive a restart goes to a shared store, and the book calls sticky sessions a violation. Logs are streams: the process writes to standard output, and the platform ships and stores the lines.
+
+## What goes wrong: a liveness probe that restarts the fleet
+
+A team points its liveness probe at the database. Queries slow to 2 seconds, the probe times out after 1 second, and all 10 pods restart with cold caches. The database gets a burst of uncached work, the probes fail again, and a slow read becomes an outage. The Kubernetes docs warn about this: a liveness probe should show that the process itself is stuck, not that a dependency is slow, or a fleet restarts itself into a retry storm ([retries and backoff](/sd/docs/reliability/timeouts-and-retries)). Dependencies belong in readiness. A missing readiness probe is the mirror image: a cold pod takes traffic after every deploy.
+
+## When this pipeline is the wrong tool
+
+- A single virtual machine or a static site does not need a registry and an orchestrator. The pipeline becomes more code than the product.
+- A change that cannot have two versions live, such as an incompatible schema change, defeats a rolling update. Use a short maintenance window, or expand and contract first.
+- A canary needs traffic. Five percent of 40 requests a second is 2 a second, or 60 in a 30 second window, too few to judge 20 percent failures against noise.
+- Environment variables are a poor place for large secrets or whole key files. Use a secrets manager, as [security basics](/sd/docs/reliability/security-basics) describes.
+
+## Common mistake
+
+Deploying the `latest` tag, or rebuilding the image in the production job. A push moves the tag, and a rebuild compiles the branch as it stands, so production no longer runs what the tests passed. Tag the image with the commit, promote that digest, and deploy by digest.
+
+```resources
+docs | Deployments | https://kubernetes.io/docs/concepts/workloads/controllers/deployment/ | Kubernetes | What a Deployment controls, and how maxUnavailable and maxSurge bound a rolling update.
+docs | Liveness, Readiness, and Startup Probes | https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/ | Kubernetes | What each probe decides, and why a careless liveness probe causes restarts and cascading failures.
+docs | Images | https://kubernetes.io/docs/concepts/containers/images/ | Kubernetes | Images as an application plus its dependencies, and why digests are fixed while tags can move.
+article | Release Engineering | https://sre.google/sre-book/release-engineering/ | Google SRE (Dinah McNutt) | Self-service, high velocity and hermetic builds as the basis of release engineering at Google.
+article | Canarying Releases | https://sre.google/workbook/canarying-releases/ | Google SRE (Warner and Davidovič) | Release engineering principles, and a canary model where 20 percent errors on 5 percent of traffic adds 1 percent to the overall error rate.
+docs | The Twelve-Factor App | https://12factor.net/ | Adam Wiggins | The rules this lesson uses: config in the environment, stateless processes and logs written as a stream.
+article | Blue Green Deployment | https://martinfowler.com/bliki/BlueGreenDeployment.html | Martin Fowler | Two identical environments and a router switch, which gives an instant rollback by switching back.
+article | Continuous Delivery | https://martinfowler.com/bliki/ContinuousDelivery.html | Martin Fowler | Software that can be released at any time, with push button deployment of any version to any environment.
+article | CI/CD Pipeline Explained in Simple Terms | https://bytebytego.com/guides/cicd-pipeline-explained-in-simple-terms | ByteByteGo | An introduction to the pipeline stages a change passes through on its way to production.
+```
+
+```quiz
+Why does the pipeline build the image only once? | To keep the container registry small ; So production runs the tested bytes ; To make the unit tests run faster | 1 | Rebuilding produces different bytes, so the tests no longer prove anything about what production runs.
+A Deployment has 10 pods, maxSurge 2 and maxUnavailable 1. How many pods may exist and how many must stay available? | At most 12 exist, at least 9 available ; At most 11 exist, at least 10 available ; At most 12 exist, at least 10 available | 0 | Surge adds up to 2 above the desired count, and unavailable allows 1 below it.
+A new version needs a column that older code does not know about. What goes first? | Drop the old column first, then deploy the new code ; Add the new column, then deploy code that uses it ; Rename the old column outright in the same release | 1 | The expand step adds the new shape while old code keeps working, and the old column is dropped in a later release.
+```
+
+```interview
+Walk me through what happens from a commit to production. | A commit starts the pipeline, which builds a container image once and runs unit tests, then integration and end to end tests against that image. The image is pushed to a registry under a digest, deployed to staging, and the same digest is promoted to production. Configuration comes from the environment, so the bytes never change between stages. Production therefore runs exactly what was tested, and each stage stops a bad change early.
+How does a rolling update avoid downtime? | The Deployment starts new pods above the desired count, bounded by max surge, and only removes old pods while availability stays at or above desired minus max unavailable. With 10 pods, a surge of 2 and an unavailable of 1, there are never more than 12 pods and never fewer than 9 ready. New pods count as available only after their readiness probe passes, which keeps cold pods out of rotation. The cost is that two versions run together, so the schema has to fit both.
+A release went bad. Do you roll back or roll forward? | I would roll back first if the previous digest is stored and the data is still readable by the old code, because redeploying is one action and takes seconds. I would roll forward when the new version has already written data the old one cannot parse, such as a required new column, or when the fix is quicker. Either way I would stop the rollout so only a share of users saw the bad version. That is why destructive migrations go in their own release.
+```
+
+```story
+A team ships a new version on a Friday evening. Each pod answers on its port as soon as the process starts, so Kubernetes marks it ready, but its cache is empty and the first requests take four seconds. Checkout crawls for ten minutes while the caches fill. One readiness endpoint that waited for a warm cache would have kept traffic on the old pods until the new ones could answer at speed.
 ```
 
 # multi-region-and-dr | Multi-Region and Disaster Recovery | 3 | 13

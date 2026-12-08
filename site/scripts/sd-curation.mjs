@@ -75,7 +75,7 @@ export const STYLES = {
 }
 
 // Lessons that differ from their chapter's style: the design framework teaches the method, it is not a design.
-export const LESSON_STYLES = { 'design-framework': 'concept' }
+export const LESSON_STYLES = { 'design-framework': 'concept', 'domain-driven-design': 'concept' }
 
 // The cloud design catalog's patterns and the performance antipatterns, by their catalog names. Each needs a card in the
 // lesson that teaches it; the pattern catalog page is built from those cards.
